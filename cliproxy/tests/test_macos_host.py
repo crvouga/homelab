@@ -130,7 +130,7 @@ class TrackedAgents(unittest.TestCase):
         self.assertEqual(agents["dev.homelab.cliproxy-vault-renew"]["StartInterval"], 900)
         self.assertEqual(
             [entry["Minute"] for entry in agents["dev.homelab.cliproxy-backup"]["StartCalendarInterval"]],
-            [0, 15, 30, 45],
+            [0],
         )
         self.assertEqual(
             agents["dev.homelab.cliproxy-gc"]["StartCalendarInterval"],

@@ -205,7 +205,7 @@ class CloudOperations(unittest.TestCase):
         self.gc_time = self.snapshot["time"]
         self.snapshot["time"] = (
             datetime.datetime.now(datetime.timezone.utc)
-            - datetime.timedelta(minutes=46)
+            - datetime.timedelta(hours=3, minutes=1)
         ).isoformat()
         with self.assertRaises(ValueError):
             health.cloud_health(self.restic)
