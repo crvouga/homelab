@@ -34,8 +34,8 @@ if not f.exists():
 else:
     try:
         t = datetime.datetime.fromisoformat(json.loads(f.read_text())["time"])
-        if (datetime.datetime.now(datetime.timezone.utc) - t).total_seconds() > 45 * 60:
-            issues.append("Cloud checkpoint older than 45 minutes.")
+        if (datetime.datetime.now(datetime.timezone.utc) - t).total_seconds() > 3 * 60 * 60:
+            issues.append("Cloud checkpoint older than 3 hours.")
     except Exception:
         issues.append("Invalid backup status record.")
 if (r / "state/status/vault-failed").exists():

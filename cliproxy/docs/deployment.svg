@@ -53,7 +53,7 @@
   <text x="435" y="720" text-anchor="middle" class="label">Working cache</text>
   <text x="435" y="746" text-anchor="middle" class="detail">OAuth + config</text>
   <path d="M 550 728 H 516" class="storage" marker-start="url(#arrow)"/>
-  <text x="356" y="818" class="detail">Health monitoring · Vault renewal · cloud checkpoint every 15 minutes</text>
+  <text x="356" y="818" class="detail">Health monitoring · Vault renewal · cloud checkpoint every hour</text>
 
   <rect x="1140" y="686" width="246" height="104" rx="15" class="box"/>
   <text x="1263" y="719" text-anchor="middle" class="label">AI provider</text>
