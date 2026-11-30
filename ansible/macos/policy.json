@@ -49,13 +49,46 @@
     "intervalSeconds": 60
   },
   "legacyAgents": [
-    "cliproxy-fleet",
-    "cliproxy-vault-renew",
-    "cliproxy-backup",
-    "cliproxy-monitor",
-    "cliproxy-gc",
-    "cliproxy-backup-check",
-    "disk-gc"
+    {
+      "legacy": "dev.devfleet.cliproxy-fleet",
+      "replacement": "dev.homelab.cliproxy-fleet"
+    },
+    {
+      "legacy": "dev.devfleet.cliproxy-vault-renew",
+      "replacement": "dev.homelab.cliproxy-vault-renew"
+    },
+    {
+      "legacy": "dev.devfleet.cliproxy-backup",
+      "replacement": "dev.homelab.cliproxy-backup"
+    },
+    {
+      "legacy": "dev.devfleet.cliproxy-monitor",
+      "replacement": "dev.homelab.cliproxy-monitor"
+    },
+    {
+      "legacy": "dev.devfleet.cliproxy-gc",
+      "replacement": "dev.homelab.cliproxy-gc"
+    },
+    {
+      "legacy": "dev.devfleet.cliproxy-backup-check",
+      "replacement": "dev.homelab.cliproxy-backup-check"
+    },
+    {
+      "legacy": "dev.devfleet.disk-gc",
+      "replacement": "dev.homelab.disk-gc"
+    },
+    {
+      "legacy": "dev.devfleet.vault-renew",
+      "replacement": "dev.homelab.vault-renew"
+    },
+    {
+      "legacy": "dev.devfleet.container-watchdog",
+      "replacement": "dev.homelab.container-watchdog"
+    },
+    {
+      "legacy": "dev.devfleet.fleet-watch",
+      "replacement": "dev.homelab.notify"
+    }
   ],
   "resourceCoverage": {
     "cpuAdmission": false,

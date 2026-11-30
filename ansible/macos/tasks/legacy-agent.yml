@@ -5,7 +5,7 @@
       [
         /bin/launchctl,
         print,
-        'gui/{{ migration_uid.stdout }}/dev.homelab.{{ legacy_suffix }}',
+        'gui/{{ migration_uid.stdout }}/{{ legacy_agent.replacement }}',
       ]
   changed_when: false
   check_mode: false
@@ -17,7 +17,7 @@
       [
         /bin/launchctl,
         print,
-        'gui/{{ migration_uid.stdout }}/dev.devfleet.{{ legacy_suffix }}',
+        'gui/{{ migration_uid.stdout }}/{{ legacy_agent.legacy }}',
       ]
   changed_when: false
   check_mode: false
@@ -29,12 +29,12 @@
       [
         /bin/launchctl,
         bootout,
-        'gui/{{ migration_uid.stdout }}/dev.devfleet.{{ legacy_suffix }}',
+        'gui/{{ migration_uid.stdout }}/{{ legacy_agent.legacy }}',
       ]
   when: replacement_loaded.rc == 0 and legacy_loaded.rc == 0
   changed_when: true
 - name: Remove the replaced legacy definition
   ansible.builtin.file:
-    path: '{{ migration_home }}/Library/LaunchAgents/dev.devfleet.{{ legacy_suffix }}.plist'
+    path: '{{ migration_home }}/Library/LaunchAgents/{{ legacy_agent.legacy }}.plist'
     state: absent
   when: replacement_loaded.rc == 0

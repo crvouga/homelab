@@ -474,8 +474,7 @@ export async function managerLegacyAgents(
   uid: number
 ): Promise<Check> {
   const remaining: string[] = [];
-  for (const suffix of macos.legacyAgents) {
-    const label = `dev.devfleet.${suffix}`;
+  for (const { legacy: label } of macos.legacyAgents) {
     const installed = await run([
       'test',
       '-e',
