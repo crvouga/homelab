@@ -3,7 +3,7 @@
 # min_version is also the mise bootstrap/bootstrap.sh installs on a machine
 # that has none or an older one (a newer one is kept); the mise_*_sha256
 # digests under [vars] move with it (bun bootstrap/pins.ts mise).
-min_version = "2026.11.12"
+min_version = "2026.11.15"
 
 [settings]
 lockfile = true
@@ -101,10 +101,10 @@ BUN_INSTALL_CACHE_DIR = "{{env.HOME}}/.bun/install/cache"
 # mise itself, installed by bootstrap/bootstrap.sh before mise can read this
 # file: the version is min_version above, these are its release archives
 # (SHASUMS256.txt of that release).
-mise_linux_x64_sha256 = "4b029e19afc575875a4962dfe5d5e31cc93ab0317242768d0234adec219d3e14"
-mise_linux_arm64_sha256 = "9a125763f8445ea28d2da0e943fe5ad7d81b397d78f173cc07c1cc18ee2bee47"
-mise_macos_x64_sha256 = "19c0e3dff9eddaab7a3519e9556be35580ade53b2bffb550f307343cb6b678ef"
-mise_macos_arm64_sha256 = "f7bd19aa4e6b7a58d7296f98e2c6af68b2e2643dfd608b0bc46c2b5fdbc8749b"
+mise_linux_x64_sha256 = "5f70c8b281b4b1d1a4e69c4e80ae9f41c3fe80c5adaf7078ea11411a43e2dd5d"
+mise_linux_arm64_sha256 = "f69e0c172e312dc9c2a193d1e654f9853a2fa71d23b9ec0bbea066211c7de12a"
+mise_macos_x64_sha256 = "35f818040fd88c2ce7f2a6d4e04ae05c0b1d5e104ce94e884024c04f3b1a82df"
+mise_macos_arm64_sha256 = "67b3b4ed4cbef2b67f077ca2f418886bc0ede86c88dcd606d8a7c3c908046b1a"
 # Official native server distribution (Ubuntu workers, and the manager's
 # pinned CLI); bootstrap/native-t3.ts owns installation. From the release's SHA256SUMS.
 t3_version = "0.1.14-nightly.20261128.5372"
