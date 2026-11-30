@@ -518,4 +518,4 @@
       ansible.builtin.include_tasks: tasks/legacy-agent.yml
       loop: '{{ legacyAgents }}'
       loop_control:
-        loop_var: legacy_suffix
+        loop_var: legacy_agent

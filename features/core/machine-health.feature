@@ -347,11 +347,19 @@ Feature: The health of a machine itself
     When the health of the manager is checked
     Then the check "manager:job-logs" passes
 
-  Scenario: A legacy job that is still loaded is reported
-    Given the command "/bin/launchctl print gui/501/dev.devfleet.cliproxy-backup" prints "state = waiting"
+  Scenario Outline: A legacy job that is still loaded is reported
+    Given the command "/bin/launchctl print gui/501/<legacy>" prints "state = waiting"
     When the health of the manager is checked
     Then the check "manager:legacy-agents" warns
-    And the summary of the check "manager:legacy-agents" mentions "dev.devfleet.cliproxy-backup"
+    And the summary of the check "manager:legacy-agents" mentions "<legacy>"
+
+    Examples:
+      | legacy |
+      | dev.devfleet.cliproxy-backup |
+      | dev.devfleet.disk-gc |
+      | dev.devfleet.fleet-watch |
+      | dev.devfleet.vault-renew |
+      | dev.devfleet.container-watchdog |
 
   Scenario: Failed collector operations remain visible after a completed run
     Given the command "/bin/launchctl print gui/501/dev.homelab.disk-gc" prints "state = waiting"
