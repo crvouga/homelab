@@ -227,6 +227,7 @@
       "intervalSeconds": 2,
       "refusedExitCode": 75
     },
+    "diskGuardScript": "/usr/local/lib/personal-fleet-disk-guard.py",
     "diskGuardWriteMiB": 32,
     "diskGuardIntervalSeconds": 5,
     "diskGcIdleDays": 7,

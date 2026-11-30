@@ -343,6 +343,14 @@
     checksum_algorithm: sha256
   register: disk_guard_source
   when: development_source is defined
+- name: Install the tracked disk guard outside pruned revisions
+  ansible.builtin.copy:
+    src: '{{ playbook_dir }}/disk-guard.py'
+    dest: '{{ resourceSafety.diskGuardScript }}'
+    owner: root
+    group: root
+    mode: '0644'
+  when: development_source is defined and disk_guard_source.stat.exists
 - name: Declare the disk guard service
   ansible.builtin.copy:
     dest: /etc/systemd/system/personal-fleet-disk-guard.service
@@ -357,7 +365,7 @@
       StartLimitIntervalSec=0
       [Service]
       Type=simple
-      ExecStart=/usr/bin/python3 -I -B {{ disk_guard_source.stat.path }} --path / --path {{ development_home }} --floor-mib {{ worker_disk_guard_floor_mib }} --inode-floor-percent {{ resourceSafety.inodeFailFreePercent }} --managed-cgroup /sys/fs/cgroup/system.slice/personal-fleet-disk-gc.service --write-mib {{ resourceSafety.diskGuardWriteMiB }} --interval {{ resourceSafety.diskGuardIntervalSeconds }}
+      ExecStart=/usr/bin/python3 -I -B {{ resourceSafety.diskGuardScript }} --path / --path {{ development_home }} --floor-mib {{ worker_disk_guard_floor_mib }} --inode-floor-percent {{ resourceSafety.inodeFailFreePercent }} --managed-cgroup /sys/fs/cgroup/system.slice/personal-fleet-disk-gc.service --write-mib {{ resourceSafety.diskGuardWriteMiB }} --interval {{ resourceSafety.diskGuardIntervalSeconds }}
       Restart=always
       RestartSec=5
       OOMScoreAdjust=-1000
