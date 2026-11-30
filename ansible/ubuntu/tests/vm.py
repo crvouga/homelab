@@ -58,15 +58,13 @@ BUSY = 'homelab-pressure-fixture.service'
 
 
 def check_slice_policy(ssh):
-    limit = json.loads(Path('/workspace/ansible/ubuntu/policy.json').read_text())['resourceSafety']['agentSlice']['oomPressurePercent']
     for name in [AGENTS, THREAD]:
         unit = name + '.slice'
         run(ssh + [f'systemctl --user start {unit}'])
-        # systemd exposes the percentage as a fraction of UINT32_MAX on D-Bus.
-        value = run(ssh + [f'systemctl --user show {unit} -p ManagedOOMMemoryPressureLimit --value']).stdout.strip()
-        percent = float(value[:-1]) if value.endswith('%') else int(value) * 100 / (2**32 - 1)
-        assert abs(percent - limit) < 0.1, (unit, percent, limit)
-        assert run(ssh + [f'systemctl --user show {unit} -p ManagedOOMMemoryPressure --value']).stdout.strip() == 'kill'
+        assert run(ssh + [f'systemctl --user show {unit} -p ManagedOOMMemoryPressure --value']).stdout.strip() == 'auto'
+        for prop in ('MemoryHigh', 'MemoryMax'):
+            value = run(ssh + [f'systemctl --user show {unit} -p {prop} --value']).stdout.strip()
+            assert value.isdigit() and int(value) > 0, (unit, prop, value)
 
     for mode in ('--pipe --wait', '--scope'):
         actual = run(ssh + [f'systemd-run --user --quiet {mode} cat /proc/self/cgroup']).stdout.strip()
@@ -112,9 +110,9 @@ with tempfile.TemporaryFile() as f:
                 for i in range(start, start + 1024 * 1024, 4096):
                     pages[i] = (pages[i] + 1) % 256
                 if controlled:
-                    # Pace the fixture at 52% full PSI, between the historical
-                    # and candidate limits. The saturating run never sleeps.
-                    time.sleep(max(0, (stalled() - baseline) / 0.52 - (time.monotonic() - before)))
+                    # Pace the fixture at 75% full PSI, above the removed aggregate
+                    # kill threshold. The saturating run never sleeps.
+                    time.sleep(max(0, (stalled() - baseline) / 0.75 - (time.monotonic() - before)))
 """
     subprocess.run(ssh + ['cat > pressure-fixture.py'], input=script.encode(),
                    capture_output=True, check=True)
@@ -131,7 +129,7 @@ with tempfile.TemporaryFile() as f:
         # --pipe forwards the session's output, the evidence when it fails.
         evidence = ROOT / 'pressure-trial.log'
         with evidence.open('wb') as log:
-            trial = subprocess.Popen(ssh + [launch + """--pipe --wait --collect /bin/sh -ec 'python3 pressure-fixture.py paced & pid=$!; python3 -m unittest discover -s cliproxy/tests -p test_model_protocol.py; wait "$pid"'"""],
+            trial = subprocess.Popen(ssh + [launch + """--pipe --wait --collect /bin/sh -ec 'python3 pressure-fixture.py paced & pid=$!; python3 -m compileall -q -f cliproxy & build=$!; python3 -m unittest discover -s cliproxy/tests -p test_model_protocol.py; wait "$build"; wait "$pid"'"""],
                                      stdin=subprocess.DEVNULL, stdout=log, stderr=subprocess.STDOUT)
             while trial.poll() is None:
                 pressure_sample(ssh)
@@ -141,10 +139,8 @@ with tempfile.TemporaryFile() as f:
             raise RuntimeError('A test session under paced pressure failed; inspect private artifact last-failure.log')
         start = run(ssh + ['date +%s']).stdout.strip()
         run(ssh + [launch + 'python3 pressure-fixture.py bounded'])
-        # Pace this sustained run too: unpaced reclaim can exceed the
-        # 60% oomd limit: oomd is a last resort here. What must hold under
-        # sustained overload is that SSH answers, the quiet session lives and
-        # the hard cap contains the runaway session.
+        # Sustained reclaim must leave SSH, T3 and the quiet session alive.
+        # The hard cap bounds memory even without aggregate pressure killing.
         deadline = time.monotonic() + 60
         while time.monotonic() < deadline:
             pressure_sample(ssh)
@@ -154,6 +150,29 @@ with tempfile.TemporaryFile() as f:
         assert peak <= 256 * 1024 * 1024, peak
         journal = run(ssh + [f'sudo journalctl -u systemd-oomd --since=@{start} --no-pager -o cat'])
         assert not any('Killed' in line for line in journal.stdout.splitlines()), journal.stdout
+        run(ssh + [f'systemctl --user stop {unit}'])
+        runaway = """import subprocess
+from pathlib import Path
+group = Path('/sys/fs/cgroup' + Path('/proc/self/cgroup').read_text().strip().split('::', 1)[1])
+# Transient unit properties can be overridden by the managed prefix drop-in.
+# Apply the scaled fault budget to the live scope, then measure it.
+subprocess.run(['systemctl', '--user', 'set-property', '--runtime', group.name,
+                'MemoryHigh=192M', 'MemoryMax=256M', 'MemorySwapMax=0'], check=True)
+assert int((group / 'memory.max').read_text()) == 256 * 1024 * 1024
+assert int((group / 'memory.swap.max').read_text()) == 0
+before = int(dict(line.split() for line in (group / 'memory.events').read_text().splitlines())['oom_kill'])
+# Commit every page: calloc alone can reserve zero pages without charging the cgroup.
+child = subprocess.run(['python3', '-c', 'x = bytearray(512 * 1024 * 1024); x[::4096] = b"X" * (len(x) // 4096)'])
+assert child.returncode == -9, child.returncode
+after = int(dict(line.split() for line in (group / 'memory.events').read_text().splitlines())['oom_kill'])
+assert after > before
+assert int((group / 'memory.peak').read_text()) <= 256 * 1024 * 1024
+"""
+        subprocess.run(ssh + ['cat > runaway-fixture.py'], input=runaway.encode(), check=True)
+        run(ssh + [f'systemd-run --user --scope --unit=t3code-runaway --slice={THREAD}.slice '
+                   '--property=MemoryHigh=192M --property=MemoryMax=256M --property=MemorySwapMax=0 '
+                   'python3 runaway-fixture.py'])
+        pressure_sample(ssh)
         print('SSH and the quiet session stayed live while the hard cap contained a thrashing session', flush=True)
     finally:
         subprocess.run(ssh + [f'systemctl --user stop {unit} {QUIET}'], capture_output=True, timeout=10)
@@ -317,9 +336,23 @@ sudo systemd-run --unit=fixture-roster --working-directory="$HOME/roster" openss
         command = "cd baseline && ansible-playbook baseline.yml --extra-vars '" + json.dumps({'development_user': 'fleettest', 'development_uid': 1000, 'development_home': HOME, 'tailscale_address': '100.64.0.2', 'ssh_port': 22, 'worker_exposure': EXPOSURE}) + "'"
         first = run(ssh + [command])
         (ROOT / 'first-apply.log').write_text(first.stdout + first.stderr)
+        # Simulate an installed old policy and both persistent and runtime
+        # overrides on existing slices; converge must migrate them live.
+        run(ssh + [f"""set -eu
+systemd-run --user --unit={QUIET} --slice={THREAD}.slice sleep 600
+systemctl --user show {QUIET} -p MainPID --value > migration.pid
+for unit in {AGENTS}.slice {THREAD}.slice; do
+  systemctl --user set-property "$unit" ManagedOOMMemoryPressure=kill
+  systemctl --user set-property --runtime "$unit" ManagedOOMMemoryPressure=kill
+done
+"""])
         second = run(ssh + [command])
         (ROOT / 'repeat-apply.log').write_text(second.stdout + second.stderr)
-        assert 'changed=0' in second.stdout, 'repeat run changed configuration'
+        assert 'changed=0' not in second.stdout, 'migration did not remove old overrides'
+        check_slice_policy(ssh)
+        run(ssh + [f'test "$(cat migration.pid)" = "$(systemctl --user show {QUIET} -p MainPID --value)" && systemctl --user stop {QUIET}'])
+        third = run(ssh + [command])
+        assert 'changed=0' in third.stdout, 'post-migration run changed configuration'
         test_drift(ssh, command)
         run(ssh + ['test "$(cat work/uncommitted)" = preserved && sudo visudo -c && test "$(systemctl is-enabled sleep.target)" = masked'])
         # No tailnet here and the session arrives from outside it: the firewall

@@ -111,7 +111,7 @@ const agentSliceBounded: Probe = async (run) => {
       '--user',
       'show',
       'app-t3code-agents.slice',
-      '--property=LoadState,MemoryHigh,MemoryMax,MemorySwapMax,TasksMax,CPUWeight,IOWeight',
+      '--property=LoadState,MemoryHigh,MemoryMax,MemorySwapMax,TasksMax,CPUWeight,IOWeight,ManagedOOMMemoryPressure',
     ]),
     run(['cat', '/proc/meminfo']),
   ]);
@@ -125,6 +125,27 @@ const agentSliceBounded: Probe = async (run) => {
     return [
       'AGENT_SLICE_MISSING',
       'Run converge and verify T3 uses app-t3code-agents.slice.',
+    ];
+  const threads = await run([
+    'systemctl',
+    '--user',
+    'show',
+    'app-t3code-agents-*.slice',
+    '--property=ManagedOOMMemoryPressure',
+    '--value',
+  ]);
+  if (
+    fields['ManagedOOMMemoryPressure'] !== 'auto' ||
+    !threads.ok ||
+    threads.stdout
+      .trim()
+      .split(/\s+/)
+      .filter(Boolean)
+      .some((mode) => mode !== 'auto')
+  )
+    return [
+      'AGENT_PRESSURE_KILL_ENABLED',
+      'Run homelab converge to disable aggregate pressure killing without restarting agents. Inspect user.control overrides if a running slice still reports kill; retrying an agent does not repair the policy.',
     ];
   const mib = Math.floor(
     Number(/^MemTotal:\s+(\d+) kB$/m.exec(memory.stdout)?.[1]) / 1024
@@ -416,6 +437,25 @@ export function protectionWaitsForReboot(check: Check): boolean {
   return check.id === 'worker:t3-protection' && check.status === 'warn';
 }
 
+async function oomdAgentKills(run: Runner): Promise<number | undefined> {
+  const oomd = await run([
+    'sudo',
+    '-n',
+    'journalctl',
+    '--quiet',
+    '--unit=systemd-oomd.service',
+    '--since=24 hours ago',
+    '--output=cat',
+    '--grep=Killed ',
+  ]);
+  const oomdReadable =
+    oomd.ok || (oomd.reason === 'exit' && !oomd.stderr.trim());
+  const oomdKills = oomd.stdout
+    .split('\n')
+    .filter((line) => /Killed .*app-t3code-agents(?:[/.-])/.test(line)).length;
+  return oomdReadable ? oomdKills : undefined;
+}
+
 export async function pressureEvents(run: Runner): Promise<Check> {
   const id = 'worker:pressure-events';
   const events = await run([
@@ -436,6 +476,7 @@ export async function pressureEvents(run: Runner): Promise<Check> {
       status: 'warn',
       summary: 'Recent pressure guard activity could not be read.',
     };
+  const oomdKills = await oomdAgentKills(run);
   const { stops, dryRuns, unclassified } = pressureCounts(events.stdout);
   const count = stops.cpu + stops.io + stops.memory + stops.unknown;
   const active = await run([
@@ -443,19 +484,21 @@ export async function pressureEvents(run: Runner): Promise<Check> {
     '-e',
     '/run/personal-fleet-pressure-guard/active',
   ]);
-  const warn = Boolean(count || unclassified || active.ok);
+  const warn = Boolean(
+    count || unclassified || active.ok || oomdKills || oomdKills === undefined
+  );
   const pressure = active.ok
     ? 'The guard currently reports sustained pressure.'
     : 'The sustained-pressure marker is absent.';
   return {
     id,
     status: warn ? 'warn' : 'pass',
-    summary: `In the last 24 hours the pressure guard stopped ${count} workloads (CPU: ${stops.cpu}, I/O: ${stops.io}, memory: ${stops.memory}, unknown cause: ${stops.unknown}). Dry runs: ${dryRuns}. Unclassified historical records: ${unclassified}. ${pressure}`,
+    summary: `In the last 24 hours the pressure guard stopped ${count} workloads (CPU: ${stops.cpu}, I/O: ${stops.io}, memory: ${stops.memory}, unknown cause: ${stops.unknown}). Dry runs: ${dryRuns}. Unclassified historical records: ${unclassified}. ${pressure} systemd-oomd agent kills: ${oomdKills ?? 'unavailable'}.`,
     ...(warn
       ? {
           remedy: {
             action:
-              'Inspect current CPU, I/O and memory stalls before changing capacity. The counts describe past interventions.',
+              'Inspect current CPU, I/O and memory stalls before changing capacity. The counts describe past interventions. For systemd-oomd kills, run homelab converge to migrate the slice policy, then inspect the systemd-oomd journal for ancestor or swap-exhaustion kills before retrying a session.',
             command:
               'cat /proc/pressure/cpu /proc/pressure/io /proc/pressure/memory',
           },

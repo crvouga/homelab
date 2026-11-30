@@ -14,7 +14,7 @@ It reads a code by where it stands, never by the word it ends with. The CLI
 proxy documents the codes of its own commands in
 [its README](../cliproxy/README.md); the ones converge reports are here.
 
-There are 506 codes; 111 need a person.
+There are 507 codes; 111 need a person.
 
 ## Bootstrap of a new or returning worker
 
@@ -98,6 +98,7 @@ There are 506 codes; 111 need a person.
 - `MEMORY_RESERVE_MISSING`: memory reserve missing.
 - `RESOURCE_CAPACITY_REQUIRED`: resource capacity required.
 - `OOMD_INACTIVE`: systemd-oomd has stopped.
+- `AGENT_PRESSURE_KILL_ENABLED`: an aggregate or active thread slice still enables pressure killing, or its policy could not be measured. Run `homelab converge`; it migrates existing slices and their property overrides without restarting agents. Inspect higher-priority drop-ins if it persists.
 - `PRESSURE_GUARD_INACTIVE`: the pressure guard has stopped.
 - `DISK_GUARD_INACTIVE`: the disk guard has stopped.
 - `DISK_GC_TIMER_MISSING`: the disk GC timer is missing, stopped or disabled.
@@ -142,6 +143,13 @@ On workers, automatically named `systemd-run --user` services and scopes
 share the T3 agents' memory budget. Under sustained CPU, I/O or memory
 pressure the pressure guard can stop an agent or a transient build, including
 a job still running in `app.slice` from before the policy was applied.
+The same check counts systemd-oomd agent kills separately. A kill during a
+build can come from the former nested slice pressure policy, even below its
+memory cap. Run `homelab converge` to migrate that policy before retrying
+sessions; inspect `sudo journalctl -u systemd-oomd --since yesterday` for
+remaining ancestor-policy or swap-exhaustion kills. An unavailable journal
+warns instead of claiming no kills.
+
 Inspect `journalctl -u personal-fleet-pressure-guard --since yesterday` for
 the scope, memory usage and pressure at each decision. During a stall,
 connect with `ssh -t WORKER bash --noprofile --norc` and inspect
