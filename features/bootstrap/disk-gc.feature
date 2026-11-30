@@ -396,14 +396,18 @@ Feature: The disk GC removes only what a node can rebuild
 
   Scenario Outline: Fetch and maintenance failures are visible without exposing remote output
     When managed Git fetching ends with "<outcome>"
-    Then collection reports a fetch failure with reason "<reason>" without remote output
+    Then collection reports a fetch failure at stage "<stage>" with reason "<reason>" without remote output
 
     Examples:
-      | outcome | reason |
-      | exit | exit |
-      | signal | signal |
-      | timeout | timeout |
-      | spawn | os_error |
+      | outcome | stage | reason |
+      | exit | fetch | exit |
+      | signal | fetch | signal |
+      | timeout | fetch | timeout |
+      | spawn | fetch | os_error |
+      | maintenance-exit | maintenance | exit |
+      | maintenance-signal | maintenance | signal |
+      | maintenance-timeout | maintenance | timeout |
+      | maintenance-spawn | maintenance | os_error |
 
   @posix
   Scenario: A fetch timeout stops its pack writer too

@@ -509,13 +509,24 @@ def refresh_remotes(worktrees, user, home, reserve=0, max_fetch_mib=None):
             log(event='fetch_reserve_refused')
             success = False
             continue
+        stage = 'fetch'
         try:
             out = managed_git(
-                as_user(GIT + ['--git-dir', common, 'fetch', '--all', '--prune', '--quiet'], user, home),
+                as_user(GIT + ['--git-dir', common, 'fetch', '--all', '--prune',
+                               '--quiet', '--no-auto-maintenance'], user, home),
                 timeout=300,
                 preexec_fn=(lambda: resource.setrlimit(resource.RLIMIT_FSIZE,
                     (max_fetch_mib * MIB, max_fetch_mib * MIB))) if max_fetch_mib else None,
                 env={**os.environ, 'GIT_TERMINAL_PROMPT': '0'})
+            if out.returncode == 0:
+                # The fetch's per-file write bound must not also cap a repack
+                # of existing history. Maintenance retains the service's
+                # memory budget and the disk guard, and is supervised here.
+                stage = 'maintenance'
+                out = managed_git(
+                    as_user(GIT + ['--git-dir', common, 'maintenance', 'run',
+                                   '--auto', '--quiet', '--no-detach'], user, home),
+                    timeout=600, env={**os.environ, 'GIT_TERMINAL_PROMPT': '0'})
             ok = out.returncode == 0
             failure = {'reason': 'signal' if out.returncode < 0 else 'exit',
                        'exit_code': out.returncode}
@@ -528,7 +539,7 @@ def refresh_remotes(worktrees, user, home, reserve=0, max_fetch_mib=None):
         if not ok:
             # Do not serialize stderr: remotes can include credentials and
             # arbitrary server output. Status fields are actionable and safe.
-            log(event='fetch_failed', stage='fetch_maintenance', **failure)
+            log(event='fetch_failed', stage=stage, **failure)
             success = False
     return success
 

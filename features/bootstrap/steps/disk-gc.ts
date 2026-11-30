@@ -859,8 +859,13 @@ gc.git_line = lambda worktree, args: '/repository'
 result = {'fetches': 0, 'limit': 0}
 gc.resource.setrlimit = lambda kind, limits: result.update(limit=limits[0] // gc.MIB)
 def run(*args, **kwargs):
-    result['fetches'] += 1
-    kwargs['preexec_fn']()
+    if 'fetch' in args[0]:
+        result['fetches'] += 1
+        assert '--no-auto-maintenance' in args[0]
+        kwargs['preexec_fn']()
+    else:
+        assert '--no-detach' in args[0]
+        assert 'preexec_fn' not in kwargs
     return types.SimpleNamespace(returncode=0)
 gc.managed_git = run
 result['success'] = gc.refresh_remotes(['/worktree'], None, '/home', int(sys.argv[3]) * gc.MIB, int(sys.argv[4]))
@@ -906,6 +911,13 @@ def run(argv, **kwargs):
     for setting in ['maintenance.autoDetach=false', 'gc.autoDetach=false', 'pack.threads=1', 'pack.windowMemory=64m']:
         assert setting in argv
     outcome = sys.argv[2]
+    if outcome.startswith('maintenance-'):
+        if 'fetch' in argv:
+            assert '--no-auto-maintenance' in argv
+            return types.SimpleNamespace(returncode=0)
+        assert '--no-detach' in argv
+        assert 'preexec_fn' not in kwargs
+        outcome = outcome.removeprefix('maintenance-')
     if outcome == 'timeout': raise subprocess.TimeoutExpired(argv, 300, stderr=b'PRIVATE_REMOTE_OUTPUT')
     if outcome == 'spawn': raise OSError(5, 'PRIVATE_REMOTE_OUTPUT')
     return types.SimpleNamespace(returncode=-9 if outcome == 'signal' else 1, stderr=b'PRIVATE_REMOTE_OUTPUT')
@@ -918,13 +930,13 @@ assert gc.OPERATION_FAILURES == 1
   gitOutcome.set(world, out.stdout.toString());
 });
 Then(
-  'collection reports a fetch failure with reason {string} without remote output',
-  (world, reason: string) => {
+  'collection reports a fetch failure at stage {string} with reason {string} without remote output',
+  (world, stage: string, reason: string) => {
     const output = gitOutcome.get(world)!;
     expect(output).not.toContain('PRIVATE_REMOTE_OUTPUT');
     expect(JSON.parse(output)).toMatchObject({
       event: 'fetch_failed',
-      stage: 'fetch_maintenance',
+      stage,
       reason,
     });
   }
