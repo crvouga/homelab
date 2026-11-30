@@ -74,13 +74,13 @@ class MemoryReadiness(unittest.TestCase):
         ready = memory_fixture_ready(['ssh', 'fixture'], run, 'fixture.service', 'local API probe')
         self.assertEqual(ready, [
             'fixture files', 'disposable marker', 'package timers', 'compressed swap',
-            'memory controller', 'T3 service', 'T3 local API', 'package manager idle and clean',
+            'memory controller', 'user-service pressure policy', 'T3 service', 'T3 local API', 'package manager idle and clean',
         ])
-        self.assertEqual(len(calls), 9)
+        self.assertEqual(len(calls), 10)
 
     def test_unready_files_swap_and_service_are_setup_failures(self):
         for index, label in ((1, 'fixture files'), (4, 'compressed swap'),
-                             (6, 'T3 service'), (7, 'T3 local API')):
+                             (6, 'user-service pressure policy'), (7, 'T3 service'), (8, 'T3 local API')):
             with self.subTest(label=label):
                 calls, run = self.probe(index)
                 with self.assertRaisesRegex(FixtureSetupError, 'fixture not ready: ' + label):
@@ -88,7 +88,7 @@ class MemoryReadiness(unittest.TestCase):
                 self.assertEqual(len(calls), index)
 
     def test_package_contention_blocks_memory_verification(self):
-        _, run = self.probe(8)
+        _, run = self.probe(9)
         with self.assertRaisesRegex(FixtureSetupError, 'package manager is not idle and clean'):
             memory_fixture_ready(['ssh', 'fixture'], run, 'fixture.service', 'local API probe')
 

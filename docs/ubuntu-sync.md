@@ -209,17 +209,19 @@ running while the guard pauses new admissions. The guard journals the signal,
 host PSI and scope size, plus the CPU time for a CPU decision and the device,
 interval byte counts and scope PSI for an I/O decision.
 
-Agent and thread slices use `ManagedOOMMemoryPressure=auto`: reclaim at
+The worker's designated `user@<uid>.service`, and agent and thread slices, use `ManagedOOMMemoryPressure=auto`: reclaim at
 `MemoryHigh` is throttling, not evidence that a whole session must die.
-Their existing hard memory, swap and task caps remain, as do the per-agent
+This overrides Ubuntu's vendor pressure killer on that user service as well
+as the former nested slice policy. Their existing hard memory, swap and task caps remain, as do the per-agent
 caps, host pressure guard, user memory reserve and root swap-exhaustion
 policy. Host-wide pressure or exhausted swap can still stop a workload.
 
 Converge migrates the existing slice drop-ins and removes persistent and
 runtime `systemctl set-property` overrides for the declared agent slice
 properties, including pressure mode and its old threshold, on both aggregate
-and existing thread slices. Reloading the user manager applies the policy
-to active slices without restarting T3 or agents. Overrides on unrelated
+and existing thread slices. It also removes pressure-property overrides for
+the designated worker user service from system.control. Reloading the user manager applies the policy
+to the active user service and slices without restarting T3 or agents. Overrides on unrelated
 units are preserved. Custom higher-priority drop-ins and ancestor policies
 remain administrator-owned: inspect them if pressure kills persist.
 `ubuntu:resource-safety` refuses an aggregate slice still using pressure

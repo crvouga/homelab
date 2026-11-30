@@ -1,4 +1,5 @@
 import policy from '../../ansible/ubuntu/policy.json';
+import { userInfo } from 'node:os';
 import { threshold } from '../worker-sizing';
 import { diskGcReportCheck, readDiskGcReport } from '../disk-gc-report';
 import type { Check, Runner } from '../types';
@@ -11,6 +12,8 @@ const GUARDS = {
   'personal-fleet-disk-guard.service': 'DISK_GUARD_INACTIVE',
   'personal-fleet-disk-gc.timer': 'DISK_GC_TIMER_MISSING',
 };
+const PRESSURE_POLICY_REMEDY =
+  'Run homelab converge to restore pressure policy for the worker user service and agent slices. The policy reload applies to active agents. Inspect user.control or system.control overrides if pressure killing remains enabled; retrying an agent does not repair the policy.';
 const MIB = 1024 * 1024;
 
 /** A failure code and remedy, or undefined when the probe passes. */
@@ -83,17 +86,30 @@ const diskGcRecent: Probe = async (run) => {
 const memoryReserved: Probe = async (run) => {
   const show = (property: string, unit: string) =>
     run(['systemctl', 'show', `--property=${property}`, '--', unit]);
-  const user = await show('MemoryMax', 'user.slice');
-  const root = await show('ManagedOOMSwap', '-.slice');
+  const [user, root, service, memory] = await Promise.all([
+    show('MemoryMax', 'user.slice'),
+    show('ManagedOOMSwap', '-.slice'),
+    show('ManagedOOMMemoryPressure', `user@${userInfo().uid}.service`),
+    run(['cat', '/proc/meminfo']),
+  ]);
+  const limit = Number(/^MemoryMax=(\d+)$/m.exec(user.stdout)?.[1]);
+  const physical =
+    Number(/^MemTotal:\s+(\d+) kB$/m.exec(memory.stdout)?.[1]) * 1024;
   const ok =
-    /^MemoryMax=\d+$/m.test(user.stdout) &&
+    user.ok &&
+    root.ok &&
+    memory.ok &&
+    limit > 0 &&
+    limit < physical &&
     /^ManagedOOMSwap=kill$/m.test(root.stdout);
-  return ok
+  if (!ok)
+    return [
+      'MEMORY_RESERVE_MISSING',
+      'User workloads are not capped below physical memory, or swap exhaustion is unmanaged. Reapply converge.',
+    ];
+  return service.ok && /^ManagedOOMMemoryPressure=auto$/m.test(service.stdout)
     ? undefined
-    : [
-        'MEMORY_RESERVE_MISSING',
-        'User workloads are not capped below physical memory, or swap exhaustion is unmanaged. Reapply converge.',
-      ];
+    : ['AGENT_PRESSURE_KILL_ENABLED', PRESSURE_POLICY_REMEDY];
 };
 
 const agentsBounded: Probe = async (run) =>
@@ -143,10 +159,7 @@ const agentSliceBounded: Probe = async (run) => {
       .filter(Boolean)
       .some((mode) => mode !== 'auto')
   )
-    return [
-      'AGENT_PRESSURE_KILL_ENABLED',
-      'Run homelab converge to disable aggregate pressure killing without restarting agents. Inspect user.control overrides if a running slice still reports kill; retrying an agent does not repair the policy.',
-    ];
+    return ['AGENT_PRESSURE_KILL_ENABLED', PRESSURE_POLICY_REMEDY];
   const mib = Math.floor(
     Number(/^MemTotal:\s+(\d+) kB$/m.exec(memory.stdout)?.[1]) / 1024
   );

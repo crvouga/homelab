@@ -35,6 +35,7 @@ def memory_fixture_ready(ssh, run, server, api_command):
         ('package timers', 'test "$(systemctl is-enabled apt-daily.timer)" = disabled && test "$(systemctl is-enabled apt-daily-upgrade.timer)" = disabled'),
         ('compressed swap', """test "$(swapon --show=NAME,PRIO --noheadings | sort -k2,2nr | head -1 | awk '{print $1}')" = /dev/zram0"""),
         ('memory controller', 'grep -qw memory /sys/fs/cgroup/cgroup.controllers'),
+        ('user-service pressure policy', 'test "$(systemctl show user@$(id -u).service -p ManagedOOMMemoryPressure --value)" = auto'),
         ('T3 service', f'systemctl --user is-active --quiet {server}'),
         ('T3 local API', api_command),
     ]

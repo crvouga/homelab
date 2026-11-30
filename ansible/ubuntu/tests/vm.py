@@ -26,8 +26,9 @@ SERVER = 't3code-headless.service'
 APP = 't3code-desktop.service'
 IMAGE_SHA = '5645d0318ad21f643ebb1ac4567514620e9893380b07b0201fda163baa5b7eb5'
 # Package installs from snapshot.ubuntu.com can take over ten minutes when the
-# snapshot service is slow; the job's own timeout still bounds the whole run.
-COMMAND_TIMEOUT = 1500
+# snapshot service is slow. Allow the production baseline's thirty minutes
+# plus setup/reporting overhead; the job still bounds the whole run.
+COMMAND_TIMEOUT = 2100
 # The exposure policy this guest declares (worker_exposure, as converge
 # passes it from exposure in fleet.json): one port held to the tailnet, as for
 # a remote desktop that cannot bind one address, and one opened to everyone,
@@ -61,6 +62,7 @@ BUSY = 'homelab-pressure-fixture.service'
 
 
 def check_slice_policy(ssh):
+    assert run(ssh + ['systemctl show user@$(id -u).service -p ManagedOOMMemoryPressure --value']).stdout.strip() == 'auto'
     for name in [AGENTS, THREAD]:
         unit = name + '.slice'
         run(ssh + [f'systemctl --user start {unit}'])
@@ -350,6 +352,9 @@ sudo systemd-run --unit=fixture-roster --working-directory="$HOME/roster" openss
         run(ssh + [f"""set -eu
 systemd-run --user --unit={QUIET} --slice={THREAD}.slice sleep 600
 systemctl --user show {QUIET} -p MainPID --value > migration.pid
+systemctl show user@$(id -u).service -p MainPID --value > migration-user-service.pid
+sudo systemctl set-property user@$(id -u).service ManagedOOMMemoryPressure=kill
+sudo systemctl set-property --runtime user@$(id -u).service ManagedOOMMemoryPressure=kill
 for unit in {AGENTS}.slice {THREAD}.slice; do
   systemctl --user set-property "$unit" ManagedOOMMemoryPressure=kill
   systemctl --user set-property --runtime "$unit" ManagedOOMMemoryPressure=kill
@@ -360,6 +365,7 @@ done
         assert 'changed=0' not in second.stdout, 'migration did not remove old overrides'
         check_slice_policy(ssh)
         run(ssh + [f'test "$(cat migration.pid)" = "$(systemctl --user show {QUIET} -p MainPID --value)" && systemctl --user stop {QUIET}'])
+        run(ssh + ['test "$(cat migration-user-service.pid)" = "$(systemctl show user@$(id -u).service -p MainPID --value)"'])
         third = run(ssh + [command])
         assert 'changed=0' in third.stdout, 'post-migration run changed configuration'
         test_drift(ssh, command)
