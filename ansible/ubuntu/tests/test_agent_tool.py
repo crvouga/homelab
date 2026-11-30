@@ -55,6 +55,28 @@ class Admission(unittest.TestCase):
         (self.group / 't3code-codex-fixture.scope').mkdir()
         self.assertEqual(TOOL.reserved(self.group, 1000), 0)
 
+    def test_small_shell_can_run_when_full_build_reservation_does_not_fit(self):
+        mib = 1024 * 1024
+        self.assertEqual(TOOL.grant({}, 4096*mib, 2048*mib, 3072*mib, 512*mib), 512*mib)
+
+    def test_grant_preserves_full_cap_when_capacity_is_available(self):
+        mib = 1024 * 1024
+        self.assertEqual(TOOL.grant({}, 4096*mib, 2048*mib, 8192*mib, 1024*mib), 4096*mib)
+
+    def test_grant_refuses_when_minimum_cannot_fit_after_live_reservations(self):
+        mib = 1024 * 1024
+        self.assertEqual(TOOL.grant({}, 4096*mib, 2048*mib, 3072*mib, 800*mib), 0)
+
+    def test_smaller_configured_cap_remains_supported(self):
+        mib = 1024 * 1024
+        self.assertEqual(TOOL.grant({}, 64*mib, 64*mib, 128*mib, 0), 64*mib)
+
+    def test_admitted_jobs_cannot_spend_the_same_headroom_twice(self):
+        mib = 1024 * 1024
+        first = TOOL.grant({}, 4096*mib, 2048*mib, 3072*mib, 0)
+        self.assertEqual(first, 1024*mib)
+        self.assertEqual(TOOL.grant({}, 4096*mib, 2048*mib, 3072*mib, first), 0)
+
 
 @unittest.skipUnless(__import__('os').environ.get('HOMELAB_TEST_SYSTEMD') == '1', 'disposable systemd scopes only when opted in')
 class ShellIsolation(unittest.TestCase):
@@ -86,7 +108,7 @@ hog = subprocess.run(['/bin/bash', '-lc', 'exec /usr/bin/python3 -c "x=bytearray
 assert hog.returncode != 0, hog
 policy_path = __import__('pathlib').Path(hook).with_name('agent-tool-policy.json')
 original = policy_path.read_text()
-policy_path.write_text(json.dumps(dict(memoryMiB=1000000, reserveMiB=1000000, providerReserveMiB=0, swapMiB=0)))
+policy_path.write_text(json.dumps(dict(memoryMiB=1000000, minimumMemoryMiB=1000000, reserveMiB=1000000, providerReserveMiB=0, swapMiB=0)))
 refused = subprocess.run(['/bin/bash', '-lc', 'printf must-not-run'], env=env, capture_output=True)
 assert refused.returncode == 75 and b'AGENT_TOOL_REFUSED' in refused.stderr and b'must-not-run' not in refused.stdout, refused
 policy_path.write_text(original)

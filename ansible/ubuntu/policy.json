@@ -277,6 +277,7 @@
     "diskGcFetchMaxMiB": 256,
     "agentTool": {
       "memoryMiB": 4096,
+      "minimumMemoryMiB": 256,
       "reserveMiB": 2048,
       "swapMiB": 512,
       "providerReserveMiB": 1024

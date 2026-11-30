@@ -50,6 +50,16 @@ def reserved(root, budget):
     return total
 
 
+def grant(policy, budget, reserve, headroom, reservations):
+    # A shell's maximum is an upper bound, not its minimum working set. Keep
+    # small inspection/recovery commands usable without overcommitting memory.
+    mib = 1024 * 1024
+    minimum = min(budget, policy.get('minimumMemoryMiB', 256) * mib)
+    granted = min(budget, max(0, headroom - reservations - reserve))
+    granted = granted // mib * mib
+    return granted if granted >= minimum else 0
+
+
 def main():
     policy = json.loads(Path(__file__).with_name('agent-tool-policy.json').read_text())
     runtime = Path(os.environ['XDG_RUNTIME_DIR'])
@@ -67,9 +77,15 @@ def main():
     # section. Kernel hard caps enforce every granted reservation afterwards.
     with (runtime / 'homelab-tool-admission.lock').open('a') as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
-        if available(root, Path('/proc')) - reserved(root, budget) < budget + reserve:
+        requested = budget
+        budget = grant(policy, requested, reserve, available(root, Path('/proc')),
+                       reserved(root, requested))
+        if budget == 0:
             sys.stderr.write('AGENT_TOOL_REFUSED: insufficient unreserved memory for a bounded shell job. Finish other jobs or move work to another worker, then retry.\n')
             return 75
+        if budget < requested:
+            sys.stderr.write('AGENT_TOOL_BUDGET: reduced memory cap to ' +
+                             str(budget // (1024 * 1024)) + ' MiB; reduce build workers or retry later if this job exceeds it.\n')
         unit = 'homelab-tool-' + uuid.uuid4().hex + '.scope'
         env = dict(os.environ)
         env.pop('BASH_ENV', None)
