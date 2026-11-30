@@ -80,6 +80,22 @@ const diskGcRecent: Probe = async (run) => {
       'DISK_GC_RUN_STALE',
       'Inspect the disk GC service journal and run converge for this worker.',
     ];
+  const budget = await run([
+    'systemctl',
+    'show',
+    '--property=MemoryMax',
+    '--',
+    'personal-fleet-disk-gc.service',
+  ]);
+  if (
+    !budget.ok ||
+    budget.stdout.trim() !==
+      `MemoryMax=${policy.resourceSafety.diskGcMemoryMaxMiB * MIB}`
+  )
+    return [
+      'DISK_GC_MEMORY_POLICY_STALE',
+      'Run homelab converge to restore the bounded Git maintenance memory budget. Inspect service drop-ins if the effective limit still differs.',
+    ];
   return undefined;
 };
 

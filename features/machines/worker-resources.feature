@@ -17,6 +17,7 @@ Feature: A worker's memory and disk guards are measured where they run
       | busctl get-property … LastTriggerUSec | prints t 100000000000 |
       | date +%s | prints 100900 |
       | systemctl show personal-fleet-disk-gc.service --property=Result --value | prints success |
+      | systemctl show --property=MemoryMax -- personal-fleet-disk-gc.service | prints MemoryMax=2147483648 |
       | cat /proc/uptime | prints 30000.0 5000.0 |
       | systemctl show --property=MemoryMax -- user.slice                | prints MemoryMax=7516192768\n                                         |
       | systemctl show --property=ManagedOOMSwap -- -.slice              | prints ManagedOOMSwap=kill\n                                           |
@@ -91,6 +92,7 @@ Feature: A worker's memory and disk guards are measured where they run
       | Aggregate pressure killing | systemctl --user show app-t3code-agents.slice … | prints LoadState=loaded\nManagedOOMMemoryPressure=kill | AGENT_PRESSURE_KILL_ENABLED |
       | A missing agent slice | systemctl --user show app-t3code-agents.slice … | prints LoadState=not-found | AGENT_SLICE_MISSING |
       | An overridden agent cap | systemctl --user show app-t3code-agents.slice … | prints LoadState=loaded\nMemoryMax=infinity\nManagedOOMMemoryPressure=auto | AGENT_LIMIT_OVERRIDDEN |
+      | A stale collector budget | systemctl show --property=MemoryMax -- personal-fleet-disk-gc.service | prints MemoryMax=536870912 | DISK_GC_MEMORY_POLICY_STALE |
       | A disk GC that stopped running | date +%s | prints 200000 | DISK_GC_RUN_STALE |
       | A disabled disk GC timer | systemctl is-enabled personal-fleet-disk-gc.timer | prints disabled | DISK_GC_TIMER_MISSING |
       | A stopped disk guard       | systemctl is-active personal-fleet-disk-guard.service | fails printing failed\n                   | DISK_GUARD_INACTIVE |

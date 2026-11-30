@@ -862,7 +862,7 @@ def run(*args, **kwargs):
     result['fetches'] += 1
     kwargs['preexec_fn']()
     return types.SimpleNamespace(returncode=0)
-gc.subprocess.run = run
+gc.managed_git = run
 result['success'] = gc.refresh_remotes(['/worktree'], None, '/home', int(sys.argv[3]) * gc.MIB, int(sys.argv[4]))
 print(json.dumps(result))`;
     const out = Bun.spawnSync([
@@ -893,3 +893,73 @@ Then(
     });
   }
 );
+
+const gitOutcome = new WeakMap<BootstrapWorld, string>();
+When('managed Git fetching ends with {string}', (world, outcome: string) => {
+  const script = `
+import importlib.util, json, subprocess, sys, types
+spec = importlib.util.spec_from_file_location('gc', sys.argv[1])
+gc = importlib.util.module_from_spec(spec); spec.loader.exec_module(gc)
+gc.git_line = lambda *args: '/repository'
+gc.free_bytes = lambda *args: 4096 * gc.MIB
+def run(argv, **kwargs):
+    for setting in ['maintenance.autoDetach=false', 'gc.autoDetach=false', 'pack.threads=1', 'pack.windowMemory=64m']:
+        assert setting in argv
+    outcome = sys.argv[2]
+    if outcome == 'timeout': raise subprocess.TimeoutExpired(argv, 300, stderr=b'PRIVATE_REMOTE_OUTPUT')
+    if outcome == 'spawn': raise OSError(5, 'PRIVATE_REMOTE_OUTPUT')
+    return types.SimpleNamespace(returncode=-9 if outcome == 'signal' else 1, stderr=b'PRIVATE_REMOTE_OUTPUT')
+gc.managed_git = run
+assert not gc.refresh_remotes(['/worktree'], 'fixture', '/home')
+assert gc.OPERATION_FAILURES == 1
+`;
+  const out = Bun.spawnSync(['python3', '-I', '-B', '-c', script, gc, outcome]);
+  expect(out.exitCode).toBe(0);
+  gitOutcome.set(world, out.stdout.toString());
+});
+Then(
+  'collection reports a fetch failure with reason {string} without remote output',
+  (world, reason: string) => {
+    const output = gitOutcome.get(world)!;
+    expect(output).not.toContain('PRIVATE_REMOTE_OUTPUT');
+    expect(JSON.parse(output)).toMatchObject({
+      event: 'fetch_failed',
+      stage: 'fetch_maintenance',
+      reason,
+    });
+  }
+);
+
+When(
+  'a managed Git operation times out while its helper is waiting to write',
+  async (world) => {
+    const marker = join(world.directory('git-helper-'), 'written');
+    const script = `
+import importlib.util, subprocess, sys
+spec = importlib.util.spec_from_file_location('gc', sys.argv[1])
+gc = importlib.util.module_from_spec(spec); spec.loader.exec_module(gc)
+helper = "import time; time.sleep(1); open(" + repr(sys.argv[2]) + ", 'w').write('orphan')"
+parent = "import subprocess,sys,time; subprocess.Popen([sys.executable,'-c'," + repr(helper) + "]); print('ready', flush=True); time.sleep(30)"
+try:
+    gc.managed_git([sys.executable, '-c', parent], timeout=0.3)
+    raise AssertionError('expected a timeout')
+except subprocess.TimeoutExpired as exc:
+    assert b'ready' in exc.output
+`;
+    const out = Bun.spawnSync([
+      'python3',
+      '-I',
+      '-B',
+      '-c',
+      script,
+      gc,
+      marker,
+    ]);
+    expect(out.exitCode).toBe(0);
+    await Bun.sleep(1200);
+    gitOutcome.set(world, marker);
+  }
+);
+Then('the helper never writes after the operation returns', (world) => {
+  expect(existsSync(gitOutcome.get(world)!)).toBe(false);
+});

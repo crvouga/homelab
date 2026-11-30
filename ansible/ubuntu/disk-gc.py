@@ -74,6 +74,7 @@ import os
 import re
 import resource
 import shutil
+import signal
 import socket
 import stat
 import subprocess
@@ -93,7 +94,11 @@ REGENERABLE = frozenset({
 REGENERABLE_BESIDE = {'target': 'Cargo.toml'}
 # Hidden directories under the home directory that still hold checkouts.
 HIDDEN_ROOTS = frozenset({'.t3'})
-GIT = ['git', '-c', 'safe.directory=*']
+# Command-scoped settings survive runuser and do not depend on either user's
+# global Git config. A collector owns its maintenance until it completes.
+GIT = ['git', '-c', 'safe.directory=*',
+       '-c', 'maintenance.autoDetach=false', '-c', 'gc.autoDetach=false',
+       '-c', 'pack.threads=1', '-c', 'pack.windowMemory=64m']
 
 
 OPERATION_FAILURES = 0
@@ -198,10 +203,36 @@ def git_dir(checkout):
     return target if is_real_dir(target) else None
 
 
+def managed_git(argv, timeout, input=None, **kwargs):
+    """Keep Git and its helpers together, including when a fetch times out."""
+    with subprocess.Popen(argv, stdin=subprocess.PIPE if input is not None else None,
+                          stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                          start_new_session=True, **kwargs) as process:
+        try:
+            stdout, stderr = process.communicate(input=input, timeout=timeout)
+            return subprocess.CompletedProcess(argv, process.returncode, stdout, stderr)
+        finally:
+            # communicate() only kills the immediate process on timeout in
+            # subprocess.run; runuser, transports and pack writers can survive.
+            try:
+                os.killpg(process.pid, signal.SIGTERM)
+            except ProcessLookupError:
+                pass
+            try:
+                process.communicate(timeout=5)
+            except subprocess.TimeoutExpired:
+                pass
+            finally:
+                try:
+                    os.killpg(process.pid, signal.SIGKILL)
+                except ProcessLookupError:
+                    pass
+                process.wait()
+
+
 def run_git(checkout, args, data=None):
     try:
-        out = subprocess.run(GIT + ['-C', checkout] + args, input=data,
-                             capture_output=True, timeout=600)
+        out = managed_git(GIT + ['-C', checkout] + args, input=data, timeout=600)
     except (OSError, subprocess.TimeoutExpired):
         return None
     return out
@@ -479,17 +510,25 @@ def refresh_remotes(worktrees, user, home, reserve=0, max_fetch_mib=None):
             success = False
             continue
         try:
-            out = subprocess.run(
+            out = managed_git(
                 as_user(GIT + ['--git-dir', common, 'fetch', '--all', '--prune', '--quiet'], user, home),
-                capture_output=True, timeout=300,
+                timeout=300,
                 preexec_fn=(lambda: resource.setrlimit(resource.RLIMIT_FSIZE,
                     (max_fetch_mib * MIB, max_fetch_mib * MIB))) if max_fetch_mib else None,
                 env={**os.environ, 'GIT_TERMINAL_PROMPT': '0'})
             ok = out.returncode == 0
-        except (OSError, subprocess.TimeoutExpired):
+            failure = {'reason': 'signal' if out.returncode < 0 else 'exit',
+                       'exit_code': out.returncode}
+        except subprocess.TimeoutExpired:
             ok = False
+            failure = {'reason': 'timeout'}
+        except OSError as exc:
+            ok = False
+            failure = {'reason': 'os_error', 'errno': exc.errno}
         if not ok:
-            log(event='fetch_failed', repository=common)
+            # Do not serialize stderr: remotes can include credentials and
+            # arbitrary server output. Status fields are actionable and safe.
+            log(event='fetch_failed', stage='fetch_maintenance', **failure)
             success = False
     return success
 
@@ -572,9 +611,9 @@ def collect_worktrees(root, idle_seconds, busy, now, dry_run, disposable=False,
             common = run_git(worktree, ['rev-parse', '--path-format=absolute', '--git-common-dir'])
             if common is None or common.returncode != 0:
                 continue
-            out = subprocess.run(
+            out = managed_git(
                 GIT + ['--git-dir', common.stdout.decode().strip(), 'worktree', 'remove', '--force', worktree],
-                capture_output=True, timeout=600)
+                timeout=600)
             if out.returncode != 0 or os.path.lexists(worktree):
                 log(event='worktree_kept', worktree=worktree, reason='git_worktree_remove_failed')
                 continue
