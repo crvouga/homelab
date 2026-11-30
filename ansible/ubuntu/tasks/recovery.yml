@@ -74,6 +74,10 @@
       Description=Push work in progress of agent worktrees to recovery refs
       [Service]
       Type=oneshot
+      Nice=19
+      CPUWeight=1
+      IOWeight=1
+      IOSchedulingClass=idle
       ExecStart=/usr/bin/python3 {{ development_source }}/ansible/ubuntu/wip-guard.py --root {{ development_home }}/.t3/worktrees --node %l
       TimeoutStartSec=600
 - name: Declare how often work in progress is saved

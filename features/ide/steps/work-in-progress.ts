@@ -2,6 +2,7 @@ import { expect } from 'bun:test';
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { parse } from 'yaml';
+import type { DataTable } from '../../support/gherkin';
 import { ide, ROOT, type IdeWorld } from './world';
 
 const { Given, When, Then } = ide;
@@ -179,5 +180,20 @@ Then(
           task['ansible.builtin.systemd_service'].enabled
       )
     ).toBe(true);
+  }
+);
+
+Then(
+  'the recovery service yields CPU and storage with these settings:',
+  (world, table: DataTable) => {
+    const service = tasks
+      .get(world)!
+      .find((task) =>
+        task['ansible.builtin.copy']?.dest.endsWith(
+          'personal-worker-wip-guard.service'
+        )
+      )!['ansible.builtin.copy']!.content;
+    for (const [key, value] of table.raw())
+      expect(service.split('\n')).toContain(`${key}=${value}`);
   }
 );
