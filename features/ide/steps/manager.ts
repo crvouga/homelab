@@ -130,6 +130,75 @@ Given('the activation play opens the verified desktop', (world) => {
   });
 });
 
+Given('the activation play hands the restart off', (world) => {
+  world.commands.answer('ansible/macos/t3-activate.yml', (argv) => {
+    const variables = JSON.parse(readFileSync(argv.at(-1)!.slice(1), 'utf8'));
+    expect(variables.converge_pid).toBe(String(process.pid));
+    expect(variables.desktop_version).toBe(withPin('<pinned>'));
+    const play = parse(
+      readFileSync(join(ROOT, 'ansible/macos/t3-activate.yml'), 'utf8')
+    )[0];
+    expect(play.tasks[0].poll).toBe(0);
+    expect(play.tasks[0].async).toContain('converge_pid');
+    const sequence: string[] = [];
+    const oldApp = {
+      bundleURL: { path: '/old', version: '0.1.9' },
+      get forceTerminate() {
+        sequence.push('terminate');
+        return true;
+      },
+      isTerminated: true,
+    };
+    let live = oldApp;
+    const open = {
+      get launch() {
+        sequence.push('open');
+        live = {
+          bundleURL: {
+            path: variables.desktop_path,
+            version: variables.desktop_version,
+          },
+          forceTerminate: true,
+          isTerminated: false,
+        };
+        return undefined;
+      },
+      terminationStatus: 0,
+    };
+    runInNewContext(play.vars.t3_activation_script + '\nrun(args)', {
+      args: [
+        variables.bundle_id,
+        variables.desktop_path,
+        variables.desktop_version,
+        variables.converge_pid,
+      ],
+      ObjC: {
+        import() {},
+        bindFunction() {},
+        unwrap: (value: unknown) => value,
+      },
+      $: Object.assign((value: unknown) => value, {
+        kill: () => (sequence.length ? -1 : 0),
+        NSRunningApplication: {
+          runningApplicationsWithBundleIdentifier: () => ({
+            count: 1,
+            objectAtIndex: () => live,
+          }),
+        },
+        NSBundle: {
+          bundleWithURL: ({ version }: { version: string }) => ({
+            objectForInfoDictionaryKey: () => version,
+          }),
+        },
+        NSTask: { alloc: { init: open } },
+      }),
+      delay: () => sequence.push('converge exited'),
+    });
+    expect(sequence).toEqual(['converge exited', 'terminate', 'open']);
+    return succeeded('T3 activation job j123.456');
+  });
+});
+
 When(
   /^the T3 desktop of the manager is (checked|applied)$/,
   async (world, mode: string) => {
