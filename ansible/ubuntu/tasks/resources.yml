@@ -201,8 +201,9 @@
       TasksMax={{ resourceSafety.agentSlice.tasks }}
       CPUWeight={{ resourceSafety.agentSlice.weight }}
       IOWeight={{ resourceSafety.agentSlice.weight }}
-      ManagedOOMMemoryPressure=kill
-      ManagedOOMMemoryPressureLimit={{ resourceSafety.agentSlice.oomPressurePercent }}%
+      # Reclaim at MemoryHigh must not terminate whole sessions. Host-level
+      # guards and hard memory caps still contain runaway workloads.
+      ManagedOOMMemoryPressure=auto
   loop:
     - unit: app-t3code-agents
       high: '{{ resourceSafety.agentSlice.highPercent }}'
@@ -211,19 +212,39 @@
       high: '{{ resourceSafety.agentSlice.threadHighPercent }}'
       max: '{{ resourceSafety.agentSlice.threadMaxPercent }}'
   register: agent_slices
-- name: Restore the declared properties over systemctl set-property overrides
+- name: Find property overrides for agent slices
+  become: true
+  become_user: '{{ development_user }}'
+  ansible.builtin.find:
+    paths:
+      - '{{ development_home }}/.config/systemd/user.control'
+      - '/run/user/{{ development_uid }}/systemd/user.control'
+    recurse: true
+    file_type: file
+    patterns:
+      - 50-MemoryHigh.conf
+      - 50-MemoryMax.conf
+      - 50-MemorySwapMax.conf
+      - 50-TasksMax.conf
+      - 50-CPUWeight.conf
+      - 50-IOWeight.conf
+      - 50-ManagedOOMMemoryPressure.conf
+      - 50-ManagedOOMMemoryPressureLimit.conf
+  register: agent_override_files
+- name: Restore declared properties for aggregate and existing thread slices
   become: true
   become_user: '{{ development_user }}'
   ansible.builtin.file:
-    path: '{{ item.0 }}/systemd/user.control/app-t3code-agents.slice.d/50-{{ item.1 }}.conf'
+    path: '{{ item.path }}'
     state: absent
-  loop: "{{ [development_home ~ '/.config', '/run/user/' ~ development_uid] | product(['MemoryHigh', 'MemoryMax', 'MemorySwapMax', 'TasksMax', 'CPUWeight', 'IOWeight']) | list }}"
+  loop: '{{ agent_override_files.files }}'
+  when: item.path is match('^.*/app-t3code-agents(?:-[^/]*)?\.slice\.d/50-[^/]+\.conf$')
   register: agent_overrides
 - name: Apply slice limits without restarting services
   ansible.builtin.systemd_service:
     daemon_reload: true
   when: slice_policy.changed
-- name: Load the agent limits into the running user manager for new agents
+- name: Apply agent slice policy to the running user manager without restarting agents
   become: true
   become_user: '{{ development_user }}'
   environment:

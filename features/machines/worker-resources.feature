@@ -21,7 +21,9 @@ Feature: A worker's memory and disk guards are measured where they run
       | systemctl show --property=MemoryMax -- user.slice                | prints MemoryMax=29720510464\n                                         |
       | systemctl show --property=ManagedOOMSwap -- -.slice              | prints ManagedOOMSwap=kill\n                                           |
       | test -f /etc/systemd/user/t3code-.scope.d/60-personal-fleet.conf | succeeds                                                               |
-      | systemctl --user show app-t3code-agents.slice …                    | prints LoadState=loaded\nMemoryHigh=5153751040\nMemoryMax=6012534784\nMemorySwapMax=4294967296\nTasksMax=3000\nCPUWeight=50\nIOWeight=50 |
+      | systemctl --user show app-t3code-agents.slice …                    | prints LoadState=loaded\nMemoryHigh=5153751040\nMemoryMax=6012534784\nMemorySwapMax=4294967296\nTasksMax=3000\nCPUWeight=50\nIOWeight=50\nManagedOOMMemoryPressure=auto |
+      | sudo -n journalctl …--unit=systemd-oomd.service… | succeeds |
+      | systemctl --user show app-t3code-agents-*.slice … | prints auto |
       | cat /proc/meminfo                                                | prints MemTotal: 8388608 kB |
       | cat /proc/swaps                                                  | prints Filename Type Size Used Priority\n/dev/zram0 partition 2097152 0 100\n/swap.img file 8388604 0 -2\n |
       | cat /proc/sys/vm/swappiness /proc/sys/vm/page-cluster | prints 180\n0 |
@@ -43,8 +45,29 @@ Feature: A worker's memory and disk guards are measured where they run
     And the command "test -e /run/personal-fleet-pressure-guard/active" fails
     When the worker pressure interventions are inspected
     Then the check warns
-    And the summary of the check is "In the last 24 hours the pressure guard stopped 4 workloads (CPU: 1, I/O: 1, memory: 1, unknown cause: 1). Dry runs: 1. Unclassified historical records: 1. The sustained-pressure marker is absent."
+    And the summary of the check is "In the last 24 hours the pressure guard stopped 4 workloads (CPU: 1, I/O: 1, memory: 1, unknown cause: 1). Dry runs: 1. Unclassified historical records: 1. The sustained-pressure marker is absent. systemd-oomd agent kills: 0."
     And the remedy of the check contains "Inspect current CPU, I/O and memory stalls"
+
+  Scenario: An oomd kill warns without exposing journal contents
+    Given the command "sudo -n journalctl …--unit=systemd-oomd.service…" prints:
+      """
+      Killed /user.slice/app-t3code-agents.slice/app-t3code-agents-fixture.slice/t3code-agent.scope due to memory pressure
+      Killed /unrelated.slice due to swap
+      """
+    And the command "sudo -n journalctl …--unit=personal-fleet-pressure-guard.service…" succeeds
+    And the command "test -e /run/personal-fleet-pressure-guard/active" fails
+    When the worker pressure interventions are inspected
+    Then the check warns
+    And the summary of the check is "In the last 24 hours the pressure guard stopped 0 workloads (CPU: 0, I/O: 0, memory: 0, unknown cause: 0). Dry runs: 0. Unclassified historical records: 0. The sustained-pressure marker is absent. systemd-oomd agent kills: 1."
+    And the remedy of the check contains "before retrying a session"
+
+  Scenario: An unreadable oomd journal cannot prove no kills
+    Given the command "sudo -n journalctl …--unit=systemd-oomd.service…" fails saying access denied
+    And the command "sudo -n journalctl …--unit=personal-fleet-pressure-guard.service…" succeeds
+    And the command "test -e /run/personal-fleet-pressure-guard/active" fails
+    When the worker pressure interventions are inspected
+    Then the check warns
+    And the summary of the check is "In the last 24 hours the pressure guard stopped 0 workloads (CPU: 0, I/O: 0, memory: 0, unknown cause: 0). Dry runs: 0. Unclassified historical records: 0. The sustained-pressure marker is absent. systemd-oomd agent kills: unavailable."
 
   Scenario: A guarded worker with headroom passes
     When the resource safety of the worker whose home is "/home/fixture" is measured
@@ -62,8 +85,10 @@ Feature: A worker's memory and disk guards are measured where they run
 
     Examples:
       | what is wrong              | command                                               | answer                                    | summary                 |
+      | Thread pressure killing | systemctl --user show app-t3code-agents-*.slice … | prints auto\nkill | AGENT_PRESSURE_KILL_ENABLED |
+      | Aggregate pressure killing | systemctl --user show app-t3code-agents.slice … | prints LoadState=loaded\nManagedOOMMemoryPressure=kill | AGENT_PRESSURE_KILL_ENABLED |
       | A missing agent slice | systemctl --user show app-t3code-agents.slice … | prints LoadState=not-found | AGENT_SLICE_MISSING |
-      | An overridden agent cap | systemctl --user show app-t3code-agents.slice … | prints LoadState=loaded\nMemoryMax=infinity | AGENT_LIMIT_OVERRIDDEN |
+      | An overridden agent cap | systemctl --user show app-t3code-agents.slice … | prints LoadState=loaded\nMemoryMax=infinity\nManagedOOMMemoryPressure=auto | AGENT_LIMIT_OVERRIDDEN |
       | A disk GC that stopped running | date +%s | prints 200000 | DISK_GC_RUN_STALE |
       | A disabled disk GC timer | systemctl is-enabled personal-fleet-disk-gc.timer | prints disabled | DISK_GC_TIMER_MISSING |
       | A stopped disk guard       | systemctl is-active personal-fleet-disk-guard.service | fails printing failed\n                   | DISK_GUARD_INACTIVE |
