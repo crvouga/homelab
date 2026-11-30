@@ -198,6 +198,35 @@ before the revision's own run script starts there; a manager whose installed
 homelab is from before that question refuses such a revision rather than
 passing it.
 
+## Unattended SSH
+
+For fleets with `nativeSsh: true`, `check --workers` also measures SSH from
+that declared manager: its authenticated identity, the effective alias/account
+and port, the worker's native SSH preference, durable policy acceptance in both
+directions, and a fresh local forwarding channel to the declared T3 endpoint.
+A cached or expired browser approval never proves unattended access: temporary
+policy rules are excluded from the durable grant check. Policy inspection that
+is denied or unavailable fails verification; daemon health alone cannot pass it.
+The manager must be allowed to read its Tailscale netmap, and the worker's
+existing noninteractive sudo grant must permit the read-only Tailscale probes.
+
+These checks run after native SSH adoption on every converge, including the
+existing manager schedule. `notify` runs `check --workers`, so persistent SSH
+failures and recovery reach the fleet's configured notification targets. SSH
+connection attempts and keepalives are bounded; later scheduled runs retry
+transient failures. Converge reconciles the owned daemon and SSH preference
+using Ansible. An unreachable machine needs its consumer-owned console or a
+verified alternate route; homelab cannot repair a disconnected SSH route over
+that same route. Missing or revoked identities stay unhealthy until enrollment
+is restored. Host keys are never learned automatically.
+
+The consumer's infrastructure owner reconciles scoped noninteractive SSH
+acceptance and forwarding policy. Homelab reads the effective policy and
+verifies it again after reconciliation; it never changes that cloud policy or
+asks for a browser approval during a normal run. Alias drift is reported for
+the consumer to fix. The forwarding probe verifies a `direct-tcpip` channel to
+the T3 loopback service; a VS Code server installation remains a separate check.
+
 ## Your project's own tools
 
 On a fleet machine the global mise configuration (`~/.config/mise/config.toml`

@@ -142,6 +142,21 @@ export const CHECK_OWNERS: CheckOwner[] = [
   },
   { pattern: 'platform:*', manual: HARDWARE },
   {
+    pattern: 'ssh:service',
+    manual:
+      'Run converge: it reconciles the declared native SSH preference and daemon. An unreachable machine needs its consumer-owned console or a verified alternate route.',
+  },
+  {
+    pattern: 'ssh:policy',
+    manual:
+      'The consumer infrastructure owner reconciles scoped noninteractive tailnet SSH authorization; homelab verifies it and never broadens access.',
+  },
+  {
+    pattern: 'ssh:policy-return',
+    manual:
+      'The consumer infrastructure owner reconciles scoped noninteractive tailnet SSH authorization; homelab verifies it and never broadens access.',
+  },
+  {
     pattern: 'ssh:*',
     manual:
       'SSH trust (host keys, keys in the agent, the alias) is set up by a person once per machine; homelab never accepts a host key for you.',

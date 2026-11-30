@@ -14,7 +14,7 @@ It reads a code by where it stands, never by the word it ends with. The CLI
 proxy documents the codes of its own commands in
 [its README](../cliproxy/README.md); the ones converge reports are here.
 
-There are 498 codes; 105 need a person.
+There are 506 codes; 111 need a person.
 
 ## Bootstrap of a new or returning worker
 
@@ -770,3 +770,19 @@ To authorize every enrolled environment's agents to work with full access on eve
 - `DISK_GC_OPERATIONS_FAILED`: one or more collector operations failed, were refused by the reserve, or could not safely inventory open temporary packs. A successful scheduler exit does not establish successful collection.
 - `MANAGER_LEGACY_AGENTS_REMAIN`: an exact historical LaunchAgent label remains installed or loaded. Convergence removes it only after its replacement is loaded, preserving service availability.
 - `MANAGER_RESOURCE_GUARD_UNSUPPORTED`: macOS has no supported fleet CPU/memory/I/O admission, pressure guard or low-disk writer guard. Scheduled collection and background job priority do not provide those guarantees.
+
+## Continuous unattended SSH verification
+
+- **Meaning:** Native SSH health is measured from the declared manager. A running daemon, reachable port or recently approved browser check is not durable access. Temporary policy grants are excluded before evaluating the effective policy, including the return route to the manager.
+- **Confirm:** Run `homelab check --workers --json` on the manager. Check the separate client identity, effective alias, service preference, policy and forwarding checks. Raw netmaps, credentials, delegation URLs and subprocess output are never included in the report.
+- **Fix:** `homelab converge` reconciles owned local services and native SSH preferences, then verifies connectivity again. The existing converge schedule retries transient failures; `homelab notify` checks these same failures and sends alerts through configured targets. A consumer infrastructure owner reconciles scoped noninteractive policy, then repeats verification. No browser approval is a permanent remedy.
+- **Escalate:** With no reachable SSH route, use the consumer-owned console or an independently verified alternate route. A disconnected route cannot repair itself over SSH. Never disable host-key checking, broaden cloud grants implicitly, expose public SSH, reset an existing identity or copy auth responses into an issue.
+
+- `SSH_CLIENT_IDENTITY_UNVERIFIED`: the probe did not originate from the declared authenticated manager, its identity expired, or its daemon/status could not be verified. Restore the manager's existing enrollment and service; a worker checking itself is insufficient. **Needs a person.**
+- `SSH_CONFIGURATION_MISMATCH`: effective SSH hostname, user, native port or proxy route differs from the declaration. Reconcile the consumer-owned alias; no personal SSH configuration is rewritten. **Needs a person.**
+- `SSH_SERVICE_UNVERIFIED`: the destination's native SSH preference is disabled or its read-only inspection failed. Run converge to reconcile the owned preference/daemon. If the route is lost, use the consumer-owned console.
+- `SSH_POLICY_UNVERIFIED`: no supported effective netmap policy could be read. Restore read-only inspection privileges through the existing local privilege owner. A successful login cannot substitute for policy evidence. **Needs a person.**
+- `SSH_POLICY_DENIED`: no permanent accepting rule matches the declared source/account, or a preceding matching rule rejects it. The consumer infrastructure owner must reconcile scoped access. **Needs a person.**
+- `SSH_POLICY_ACCOUNT_MISMATCH`: the effective policy maps the requested SSH account to a different local account. Reconcile the scoped account mapping with its infrastructure owner. **Needs a person.**
+- `SSH_POLICY_FORWARDING_DENIED`: a durable grant exists but does not allow the editor's local forwarding channel. The consumer infrastructure owner reconciles its forwarding permission. **Needs a person.**
+- `SSH_FORWARDING_UNVERIFIED`: the bounded direct-tcpip probe did not receive a response from the declared T3 loopback endpoint. Converge the owned endpoint and SSH configuration, resolve any separately reported trust, network, credential or policy failure, then repeat verification. A shell session alone does not pass forwarding.

@@ -1480,6 +1480,22 @@
       "requirement": true
     },
     {
+      "id": "ssh:client",
+      "meaning": "SSH connectivity was measured from the declared authenticated manager.",
+      "severity": "required",
+      "repair": {
+        "manual": "SSH trust (host keys, keys in the agent, the alias) is set up by a person once per machine; homelab never accepts a host key for you."
+      }
+    },
+    {
+      "id": "ssh:configuration",
+      "meaning": "The effective SSH alias reaches the declared native SSH destination, user and port without a proxy.",
+      "severity": "required",
+      "repair": {
+        "manual": "SSH trust (host keys, keys in the agent, the alias) is set up by a person once per machine; homelab never accepts a host key for you."
+      }
+    },
+    {
       "id": "ssh:disconnected",
       "meaning": "The SSH session was not lost while an operation ran.",
       "severity": "required",
@@ -1490,6 +1506,14 @@
     {
       "id": "ssh:dns",
       "meaning": "The SSH host name resolved.",
+      "severity": "required",
+      "repair": {
+        "manual": "SSH trust (host keys, keys in the agent, the alias) is set up by a person once per machine; homelab never accepts a host key for you."
+      }
+    },
+    {
+      "id": "ssh:forwarding",
+      "meaning": "A fresh strict SSH direct-tcpip channel reached the declared editor endpoint.",
       "severity": "required",
       "repair": {
         "manual": "SSH trust (host keys, keys in the agent, the alias) is set up by a person once per machine; homelab never accepts a host key for you."
@@ -1529,6 +1553,22 @@
       }
     },
     {
+      "id": "ssh:policy",
+      "meaning": "The effective destination SSH policy durably accepts the declared source and account with local forwarding.",
+      "severity": "required",
+      "repair": {
+        "manual": "The consumer infrastructure owner reconciles scoped noninteractive tailnet SSH authorization; homelab verifies it and never broadens access."
+      }
+    },
+    {
+      "id": "ssh:policy-return",
+      "meaning": "The effective manager SSH policy durably accepts the declared worker and account with local forwarding.",
+      "severity": "required",
+      "repair": {
+        "manual": "The consumer infrastructure owner reconciles scoped noninteractive tailnet SSH authorization; homelab verifies it and never broadens access."
+      }
+    },
+    {
       "id": "ssh:probe",
       "meaning": "A remote probe over SSH succeeded.",
       "severity": "required",
@@ -1550,6 +1590,14 @@
       "severity": "required",
       "repair": {
         "manual": "SSH trust (host keys, keys in the agent, the alias) is set up by a person once per machine; homelab never accepts a host key for you."
+      }
+    },
+    {
+      "id": "ssh:service",
+      "meaning": "The destination native SSH preference is enabled.",
+      "severity": "required",
+      "repair": {
+        "manual": "Run converge: it reconciles the declared native SSH preference and daemon. An unreachable machine needs its consumer-owned console or a verified alternate route."
       }
     },
     {

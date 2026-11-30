@@ -1,3 +1,4 @@
+import { sshConnectivity } from '../ssh-health';
 import { managerCustomizations } from '../state/t3-customizations';
 import { managerClientSettings } from '../state/t3-client-settings';
 import { clientFailure } from '../t3/client-settings';
@@ -416,6 +417,7 @@ function deployWithMonitoring(
       };
     return deployWorker(node, revision, {
       definition: canonical,
+      verifyConnectivity: (target) => sshConnectivity(target, run),
       playbook: packagePlaybook(run),
       converge,
       control: () =>

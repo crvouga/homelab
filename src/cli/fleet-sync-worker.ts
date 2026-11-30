@@ -28,6 +28,7 @@ import {
  */
 export interface WorkerDeployment {
   definition: FleetDefinition;
+  verifyConnectivity?: (node: FleetNode) => Promise<Check[]>;
   /** Applies a playbook of the package from the manager. */
   playbook: PackagePlaybook;
   /** One converge of the worker; `tailnetKey` is handed to its bootstrap. */
@@ -108,6 +109,7 @@ export async function deployWorker(
     )
   ) {
     result.checks.push(await nativeSsh(target, deployment));
+    result.checks.push(...(await connectivity(target, deployment)));
   }
   result.checks.unshift(...before, ...maintenance);
   return result;
@@ -304,4 +306,13 @@ async function nativeSsh(
       : 'TAILSCALE_SSH_VERIFICATION_FAILED',
     remedy,
   };
+}
+
+function connectivity(
+  node: FleetNode,
+  deployment: WorkerDeployment
+): Promise<Check[]> {
+  return deployment.verifyConnectivity
+    ? deployment.verifyConnectivity(node)
+    : Promise.resolve([]);
 }
