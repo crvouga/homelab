@@ -53,14 +53,10 @@ export function maintenanceStopsRollout(node: { checks: Check[] }): boolean {
   );
 }
 
-/** Installed updates, or the io reserve of T3 the user manager takes on its
- * next start, wait for a reboot: what --maintenance-reboot applies. */
+/** Explicit maintenance settles the same pending boot state as first converge,
+ * and refuses a failed bootstrap before selecting a reboot. */
 export function updatesPending(checks: Check[]): boolean {
-  return checks.some(
-    (check) =>
-      (check.id === 'worker:reboot-pending' && check.status !== 'pass') ||
-      protectionWaitsForReboot(check)
-  );
+  return rebootNeeded(checks);
 }
 
 /** The home of the account a roster entry converges, from its workspace. */

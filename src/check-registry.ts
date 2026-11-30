@@ -314,6 +314,10 @@ export const CHECK_MEANINGS: Record<string, string> = {
   'manager:identity': 'This machine is the declared fleet manager.',
   'manager:disk-gc':
     "The manager's disk GC runs on a schedule; its last report names what it reclaimed and what the worktrees, package stores and tool installs hold.",
+  'manager:resource-coverage':
+    'The manager reports which resource admission and pressure guards its platform supports.',
+  'manager:legacy-agents':
+    'No legacy manager LaunchAgent with a supported replacement remains installed or loaded.',
   'manager:job-logs':
     "newsyslog keeps the logs of the manager's scheduled jobs under the size the macOS policy names.",
   'manager:playbook':
@@ -588,6 +592,8 @@ export const ADVISORY_CHECKS = [
   'github:rate-limit',
   'manager:docker',
   'manager:job-logs',
+  'manager:resource-coverage',
+  'manager:legacy-agents',
   'manager:updates',
   'orca:app',
   'orca:host',

@@ -361,3 +361,35 @@ Feature: The disk GC removes only what a node can rebuild
       Then the report "disk-gc.json" gives "v3" the pnpm outcome "pruned"
       And the report "disk-gc.json" gives "v10" the pnpm outcome "unsupported"
       And the cache child ".local/share/pnpm/store/v10/blob" is kept
+
+  Scenario: Abandoned temporary packs expire while completed and recent packs remain
+    Given Git temporary packs expire after 1 hours, and the checkout holds:
+      | name | age | opened |
+      | tmp_pack_abandoned | 2 | no |
+      | tmp_pack_recent | 0 | no |
+      | pack-completed.pack | 100 | no |
+    When the disk GC runs
+    Then these are gone from the checkout:
+      | .git/objects/pack/tmp_pack_abandoned |
+    And these are still in the checkout:
+      | .git/objects/pack/tmp_pack_recent |
+      | .git/objects/pack/pack-completed.pack |
+
+  Scenario: An open pack keeps every temporary pack in its repository
+    Given Git temporary packs expire after 1 hours, and the checkout holds:
+      | name | age | opened |
+      | tmp_pack_open | 2 | yes |
+      | tmp_pack_other | 2 | no |
+    When the disk GC runs
+    Then these are still in the checkout:
+      | .git/objects/pack/tmp_pack_open |
+      | .git/objects/pack/tmp_pack_other |
+
+  Scenario Outline: Managed fetches preserve a reserve and bound individual pack writes
+    When the collector considers fetching with <free> MiB free against a reserve of 1024 MiB and a file limit of 256 MiB
+    Then the collector starts <fetches> fetches with a file limit of <limit> MiB and reports success <success>
+
+    Examples:
+      | free | fetches | limit | success |
+      | 512 | 0 | 0 | false |
+      | 2048 | 1 | 256 | true |

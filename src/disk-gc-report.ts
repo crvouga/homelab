@@ -6,6 +6,7 @@ import type { Check, Runner } from './types';
  */
 export interface DiskGcReport {
   finished: number;
+  operationFailures?: number;
   targetUsedPercent?: number;
   usedPercentAfter?: number;
   disposable: boolean;
@@ -22,6 +23,14 @@ export interface DiskGcReport {
 
 const number = (value: unknown): value is number =>
   typeof value === 'number' && Number.isFinite(value) && value >= 0;
+
+function operationFailures(
+  value: Record<string, unknown>
+): Pick<DiskGcReport, 'operationFailures'> {
+  return number(value['operationFailures'])
+    ? { operationFailures: value['operationFailures'] }
+    : {};
+}
 
 /** The report at `path`, or null when there is none or it is not one the
  * collector wrote. Only its numbers are kept; nothing else is reported.
@@ -61,6 +70,7 @@ export async function readDiskGcReport(
   const same = value['sameFilesystem'];
   return {
     finished: value['finished'] as number,
+    ...operationFailures(value),
     ...(number(value['usedPercentAfter']) && number(value['targetUsedPercent'])
       ? {
           usedPercentAfter: value['usedPercentAfter'],
@@ -105,6 +115,16 @@ export function diskGcReportCheck(
   now: number
 ): Check {
   const summary = describeDiskGc(report, now);
+  if (report.operationFailures)
+    return {
+      id,
+      status: 'warn',
+      summary: `DISK_GC_OPERATIONS_FAILED ${report.operationFailures}. ${summary}`,
+      remedy: {
+        action:
+          'Inspect the collector service result. A managed cleanup or fetch failed or was refused by the disk reserve; restore capacity and credentials before retrying collection. The last run does not prove successful cleanup.',
+      },
+    };
   if (
     report.usedPercentAfter !== undefined &&
     report.targetUsedPercent !== undefined &&
