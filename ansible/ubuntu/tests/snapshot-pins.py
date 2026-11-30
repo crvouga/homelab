@@ -32,7 +32,11 @@ synchronize_snapshot_examples = _examples.synchronize_snapshot_examples
 POLICY = Path(__file__).resolve().parents[1] / 'policy.json'
 AUDIT_FEATURE = Path(__file__).resolve().parents[3] / 'features/machines/worker-audit.feature'
 COMPONENTS = ('main', 'universe', 'restricted', 'multiverse')
-ATTEMPTS = 5
+ATTEMPTS = 6
+# The snapshot service answers 503 for minutes at a time when it is degraded:
+# back off exponentially (about four minutes in all) and honour Retry-After.
+BACKOFF_SECONDS = 10
+MAX_DELAY_SECONDS = 90
 # Few enough parallel fetches to stay polite to a mirror that is struggling.
 WORKERS = 4
 
@@ -58,19 +62,34 @@ def fetch(url):
     return body
 
 
-def fetch_remote(url):
+def retry_delay(attempt, retry_after=None):
+    """Seconds to wait after a failed attempt (1-based): the server's
+    Retry-After when it names a number of seconds, otherwise an exponential
+    backoff; either way never more than MAX_DELAY_SECONDS."""
+    try:
+        requested = float(retry_after) if retry_after is not None else None
+    except ValueError:
+        requested = None
+    if requested is not None and requested >= 0:
+        return min(requested, MAX_DELAY_SECONDS)
+    return min(BACKOFF_SECONDS * 2 ** (attempt - 1), MAX_DELAY_SECONDS)
+
+
+def fetch_remote(url, opener=urllib.request.urlopen, sleep=time.sleep):
     """The body at url, retrying the mirror's transient 5xx and timeouts."""
     for attempt in range(1, ATTEMPTS + 1):
+        retry_after = None
         try:
-            with urllib.request.urlopen(url, timeout=120) as response:
+            with opener(url, timeout=120) as response:
                 return response.read()
         except urllib.error.HTTPError as error:
             if error.code < 500 or attempt == ATTEMPTS:
                 raise
+            retry_after = error.headers.get('Retry-After') if error.headers else None
         except (urllib.error.URLError, TimeoutError):
             if attempt == ATTEMPTS:
                 raise
-        time.sleep(5 * attempt)
+        sleep(retry_delay(attempt, retry_after))
 
 
 def versions(snapshot, codename, architecture):
