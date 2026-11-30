@@ -288,6 +288,8 @@ Feature: The health of a machine itself
         | did                                    | report | verdict | summary |
         | ran just now                           | {"version":1,"finished":NOW,"disposable":false,"reclaimedMiB":340,"categoriesMiB":{"worktrees":300,"fleet_checkouts":40,"mise":0},"worktreesMiB":41984,"storesMiB":15360,"toolsMiB":29696,"hardlinkedPercent":62,"sameFilesystem":true} | passes | reclaimed 340 MiB (worktrees 300, fleet checkouts 40); worktrees hold 41.0 GiB, package stores 15.0 GiB, tool installs 29.0 GiB; 62% |
         | found a store on another filesystem    | {"version":1,"finished":NOW,"disposable":true,"reclaimedMiB":0,"categoriesMiB":{},"worktreesMiB":1024,"storesMiB":1024,"toolsMiB":1024,"hardlinkedPercent":0,"sameFilesystem":false} | warns | PACKAGE_STORE_OTHER_FILESYSTEM |
+        | has overdue inventory in a running job | {"version":1,"finished":NOW-90,"reclaimedMiB":21,"inventory":{"status":"pending","started":NOW-90}} | warns | DISK_GC_INVENTORY_STALE |
+        | deferred optional inventory            | {"version":1,"finished":NOW,"reclaimedMiB":21,"inventory":{"status":"deferred","started":NOW,"finished":NOW,"reason":"io-pressure"}} | passes | footprint inventory was deferred |
         | last ran four hours ago                | {"version":1,"finished":NOW-14400,"disposable":false,"reclaimedMiB":0,"categoriesMiB":{},"worktreesMiB":0,"storesMiB":0,"toolsMiB":0,"hardlinkedPercent":0,"sameFilesystem":null} | warns | MANAGER_DISK_GC_STALE last run 4 hours ago |
 
     Scenario: A rotation that misses a log of a scheduled job is not in place

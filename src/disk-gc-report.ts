@@ -12,14 +12,21 @@ export interface DiskGcReport {
   disposable: boolean;
   reclaimedMiB: number;
   categoriesMiB: Record<string, number>;
+  inventory: Inventory;
+}
+
+interface Footprint {
   worktreesMiB: number;
   storesMiB: number;
   toolsMiB: number;
   hardlinkedPercent: number;
-  /** Whether every package store is on the filesystem of the worktrees;
-   * null when there is no store or no worktree root yet. */
   sameFilesystem: boolean | null;
 }
+
+type Inventory =
+  | { status: 'pending'; started: number }
+  | { status: 'deferred' }
+  | { status: 'complete'; footprint: Footprint };
 
 const number = (value: unknown): value is number =>
   typeof value === 'number' && Number.isFinite(value) && value >= 0;
@@ -49,27 +56,12 @@ export async function readDiskGcReport(
   }
   if (typeof value !== 'object' || value === null || value['version'] !== 1)
     return null;
-  const categories =
-    typeof value['categoriesMiB'] === 'object' &&
-    value['categoriesMiB'] !== null
-      ? Object.fromEntries(
-          Object.entries(value['categoriesMiB'] as Record<string, unknown>)
-            .filter(([name, mib]) => /^[a-z_]{1,32}$/.test(name) && number(mib))
-            .map(([name, mib]) => [name, mib as number])
-        )
-      : {};
-  const fields = [
-    'finished',
-    'reclaimedMiB',
-    'worktreesMiB',
-    'storesMiB',
-    'toolsMiB',
-    'hardlinkedPercent',
-  ] as const;
-  if (!fields.every((field) => number(value[field]))) return null;
-  const same = value['sameFilesystem'];
+  const finished = value['finished'];
+  const reclaimedMiB = value['reclaimedMiB'];
+  const inventory = readInventory(value);
+  if (!number(finished) || !number(reclaimedMiB) || !inventory) return null;
   return {
-    finished: value['finished'] as number,
+    finished,
     ...operationFailures(value),
     ...(number(value['usedPercentAfter']) && number(value['targetUsedPercent'])
       ? {
@@ -78,13 +70,63 @@ export async function readDiskGcReport(
         }
       : {}),
     disposable: value['disposable'] === true,
-    reclaimedMiB: value['reclaimedMiB'] as number,
-    categoriesMiB: categories,
-    worktreesMiB: value['worktreesMiB'] as number,
-    storesMiB: value['storesMiB'] as number,
-    toolsMiB: value['toolsMiB'] as number,
-    hardlinkedPercent: value['hardlinkedPercent'] as number,
-    sameFilesystem: typeof same === 'boolean' ? same : null,
+    reclaimedMiB,
+    categoriesMiB: readCategories(value),
+    inventory,
+  };
+}
+
+function readCategories(
+  value: Record<string, unknown>
+): Record<string, number> {
+  return typeof value['categoriesMiB'] === 'object' &&
+    value['categoriesMiB'] !== null
+    ? Object.fromEntries(
+        Object.entries(value['categoriesMiB'] as Record<string, unknown>)
+          .filter(([name, mib]) => /^[a-z_]{1,32}$/.test(name) && number(mib))
+          .map(([name, mib]) => [name, mib as number])
+      )
+    : {};
+}
+
+function readInventory(value: Record<string, unknown>): Inventory | null {
+  const metadata = value['inventory'];
+  if (metadata !== undefined) {
+    if (!metadata || typeof metadata !== 'object') return null;
+    const { status, started } = metadata as Record<string, unknown>;
+    if (status === 'pending' && number(started)) return { status, started };
+    if (status === 'deferred') return { status };
+    if (status !== 'complete') return null;
+  }
+  return readFootprint(value);
+}
+
+function readFootprint(value: Record<string, unknown>): Inventory | null {
+  // Reports predating the inventory phase already include a full footprint.
+  const {
+    worktreesMiB,
+    storesMiB,
+    toolsMiB,
+    hardlinkedPercent,
+    sameFilesystem,
+  } = value;
+  if (
+    !number(worktreesMiB) ||
+    !number(storesMiB) ||
+    !number(toolsMiB) ||
+    !number(hardlinkedPercent)
+  )
+    return null;
+  return {
+    status: 'complete',
+    footprint: {
+      worktreesMiB,
+      storesMiB,
+      toolsMiB,
+      hardlinkedPercent,
+      sameFilesystem:
+        typeof sameFilesystem === 'boolean' ? sameFilesystem : null,
+    },
   };
 }
 
@@ -100,8 +142,24 @@ export function describeDiskGc(report: DiskGcReport, now: number): string {
     .join(', ');
   return [
     `The disk GC${report.disposable ? ' (disposable storage)' : ''} last ran ${minutes} min ago and reclaimed ${report.reclaimedMiB} MiB${categories ? ` (${categories})` : ''}`,
-    `worktrees hold ${gib(report.worktreesMiB)}, package stores ${gib(report.storesMiB)}, tool installs ${gib(report.toolsMiB)}; ${report.hardlinkedPercent}% of the worktrees' and stores' bytes are hardlinked.`,
+    describeInventory(report.inventory, now),
   ].join('; ');
+}
+
+function inventoryOverdue(inventory: Inventory, now: number): boolean {
+  return inventory.status === 'pending' && now - inventory.started > 60;
+}
+
+function describeInventory(inventory: Inventory, now: number): string {
+  if (inventory.status === 'pending')
+    return inventoryOverdue(inventory, now)
+      ? 'DISK_GC_INVENTORY_STALE: footprint inventory is overdue.'
+      : 'footprint inventory is in progress.';
+  if (inventory.status === 'deferred')
+    return 'footprint inventory was deferred.';
+  const { worktreesMiB, storesMiB, toolsMiB, hardlinkedPercent } =
+    inventory.footprint;
+  return `worktrees hold ${gib(worktreesMiB)}, package stores ${gib(storesMiB)}, tool installs ${gib(toolsMiB)}; ${hardlinkedPercent}% of the worktrees' and stores' bytes are hardlinked.`;
 }
 
 export const STORE_FILESYSTEM_REMEDY =
@@ -115,6 +173,9 @@ export function diskGcReportCheck(
   now: number
 ): Check {
   const summary = describeDiskGc(report, now);
+  const otherFilesystem =
+    report.inventory.status === 'complete' &&
+    report.inventory.footprint.sameFilesystem === false;
   if (report.operationFailures)
     return {
       id,
@@ -137,12 +198,20 @@ export function diskGcReportCheck(
       remedy: {
         action:
           'Inspect the remaining protected data and the GC service result. Add disk capacity if live data exceeds the target.' +
-          (report.sameFilesystem === false
-            ? ' ' + STORE_FILESYSTEM_REMEDY
-            : ''),
+          (otherFilesystem ? ' ' + STORE_FILESYSTEM_REMEDY : ''),
       },
     };
-  return report.sameFilesystem === false
+  if (inventoryOverdue(report.inventory, now))
+    return {
+      id,
+      status: 'warn',
+      summary,
+      remedy: {
+        action:
+          'Inspect the collector service and storage I/O pressure. Cleanup reported its outcome before inventory began.',
+      },
+    };
+  return otherFilesystem
     ? {
         id,
         status: 'warn',

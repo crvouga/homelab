@@ -776,29 +776,71 @@ def expire_entries(directory, hours, busy, now, dry_run):
     return freed
 
 
-def footprint(paths):
-    """What the files under paths hold: their bytes, the bytes of the ones
-    that have more than one link, and their share of the disk, where a file
-    with N links is charged a 1/N share to each of them. Nothing is
-    remembered per file: a node may hold millions."""
+# Inventory is optional. Keep the deadline well below the service timeout.
+INVENTORY_SECONDS = 60
+INVENTORY_IO_FULL_PERCENT = 20
+
+
+class InventoryDeferred(Exception):
+    pass
+
+
+def inventory_checkpoint(proc):
+    deadline = time.monotonic() + INVENTORY_SECONDS
+    next_sample = 0
+
+    def check():
+        nonlocal next_sample
+        now = time.monotonic()
+        if now >= deadline:
+            raise InventoryDeferred('deadline')
+        if proc is None or now < next_sample:
+            return
+        next_sample = now + 1
+        try:
+            for line in (Path(proc) / 'pressure/io').read_text().splitlines():
+                if line.startswith('full '):
+                    fields = dict(field.split('=', 1) for field in line.split()[1:])
+                    if float(fields['avg10']) >= INVENTORY_IO_FULL_PERCENT:
+                        raise InventoryDeferred('io-pressure')
+                    break
+        except (OSError, ValueError, KeyError):
+            pass  # The monotonic budget also applies without PSI.
+
+    return check
+
+
+def footprint(paths, check):
+    """Measure allocated blocks, charging each hardlink its share."""
     total = linked = charged = 0
+
+    def files(path):
+        check()
+        try:
+            with os.scandir(path) as entries:
+                for entry in entries:
+                    check()
+                    try:
+                        metadata = entry.stat(follow_symlinks=False)
+                    except FileNotFoundError:
+                        continue
+                    if stat.S_ISDIR(metadata.st_mode):
+                        yield from files(entry.path)
+                    elif stat.S_ISREG(metadata.st_mode):
+                        yield metadata
+        except FileNotFoundError:
+            return  # A build may remove a path during inventory.
+
     for top in paths:
+        check()
         if not is_real_dir(top):
             continue
-        for current, dirs, files in os.walk(top):
-            dirs[:] = [d for d in dirs if not os.path.islink(os.path.join(current, d))]
-            for name in files:
-                try:
-                    st = os.lstat(os.path.join(current, name))
-                except OSError:
-                    continue
-                if not stat.S_ISREG(st.st_mode):
-                    continue
-                size = st.st_blocks * 512
-                total += size
-                charged += size / max(1, st.st_nlink)
-                if st.st_nlink > 1:
-                    linked += size
+        for st in files(top):
+            size = st.st_blocks * 512
+            total += size
+            charged += size / max(1, st.st_nlink)
+            if st.st_nlink > 1:
+                linked += size
     return total, linked, int(charged)
 
 
@@ -806,7 +848,7 @@ def footprint(paths):
 LINKED_STORES = ('pnpm', 'bun')
 
 
-def measure(home, worktree_roots):
+def measure(home, worktree_roots, check):
     """What the worktrees, the package stores and the tool installs take on
     disk, the share of the worktrees' and stores' bytes that is hardlinked,
     and whether every store is on the filesystem of every worktree root:
@@ -814,12 +856,13 @@ def measure(home, worktree_roots):
     worktrees = [os.path.join(home, root) for root in worktree_roots]
     stores = [os.path.join(home, STORES[name][0]) for name in LINKED_STORES]
     tools = [os.path.join(home, '.local', 'share', 'mise', 'installs')]
-    worktree_total, worktree_linked, worktree_bytes = footprint(worktrees)
-    store_total, store_linked, store_bytes = footprint(stores)
-    _, _, tool_bytes = footprint(tools)
+    worktree_total, worktree_linked, worktree_bytes = footprint(worktrees, check)
+    store_total, store_linked, store_bytes = footprint(stores, check)
+    _, _, tool_bytes = footprint(tools, check)
     total = worktree_total + store_total
     devices = {}
     for path in worktrees + stores:
+        check()
         try:
             devices[path] = os.stat(path).st_dev
         except OSError:
@@ -847,6 +890,28 @@ def write_report(path, report):
         json.dump(report, out, sort_keys=True)
     os.chmod(temporary, 0o644)
     os.replace(temporary, path)
+
+
+def report_collection(path, outcome, home, roots, proc):
+    started = int(time.time())
+    inventory = {'status': 'pending', 'started': started}
+    write_report(path, {**outcome, 'inventory': inventory})
+    check = inventory_checkpoint(proc)
+    measured = {}
+    try:
+        check()
+        measured = measure(home, roots, check)
+        check()
+    except InventoryDeferred as error:
+        inventory.update(status='deferred', reason=str(error))
+        measured = {}
+    except OSError:
+        inventory.update(status='deferred', reason='unavailable')
+        measured = {}
+    else:
+        inventory.update(status='complete')
+    inventory['finished'] = int(time.time())
+    write_report(path, {**outcome, **measured, 'inventory': inventory})
 
 
 def pair(text, kind):
@@ -1413,7 +1478,7 @@ def main(argv):
         free_mib={p: v // MIB for p, v in after.items()})
     if args.report and not args.dry_run:
         final_used = max(used_percent(p) for p in paths) if target else None
-        write_report(os.path.join(home, args.report), {
+        report_collection(os.path.join(home, args.report), {
             'version': 1,
             'operationFailures': OPERATION_FAILURES,
             'finished': int(time.time()),
@@ -1424,8 +1489,7 @@ def main(argv):
             'pnpmStores': generations,
             **({'targetUsedPercent': target, 'usedPercentBefore': initial_used,
                 'usedPercentAfter': final_used, 'targetReached': final_used <= target} if target else {}),
-            **measure(home, args.worktree_root),
-        })
+        }, home, args.worktree_root, None if args.lsof else args.proc)
 
 
 if __name__ == '__main__':

@@ -419,3 +419,7 @@ Feature: The disk GC removes only what a node can rebuild
     Given the checkout has a remote that holds its commits
     When a systemd oneshot refreshes the checkout with automatic maintenance due
     Then Git packing completes before the oneshot reports success
+
+  Scenario: A blocked inventory leaves fresh cleanup evidence over an older report
+    When optional footprint inventory overruns its budget after cleanup reclaims 21 MiB with 2 failures
+    Then the report recorded pending inventory before the scan and deferred inventory afterward
