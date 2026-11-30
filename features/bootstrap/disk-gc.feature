@@ -413,3 +413,9 @@ Feature: The disk GC removes only what a node can rebuild
   Scenario: A fetch timeout stops its pack writer too
     When a managed Git operation times out while its helper is waiting to write
     Then the helper never writes after the operation returns
+
+  @linux @systemd
+  Scenario: A systemd collector waits for automatic maintenance to finish
+    Given the checkout has a remote that holds its commits
+    When a systemd oneshot refreshes the checkout with automatic maintenance due
+    Then Git packing completes before the oneshot reports success

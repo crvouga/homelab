@@ -975,3 +975,69 @@ except subprocess.TimeoutExpired as exc:
 Then('the helper never writes after the operation returns', (world) => {
   expect(existsSync(gitOutcome.get(world)!)).toBe(false);
 });
+
+When(
+  'a systemd oneshot refreshes the checkout with automatic maintenance due',
+  (world) => {
+    const state = collector(world);
+    git(state.repo, 'repack', '-ad');
+    writeFileSync(
+      join(state.repo, 'src', 'main.ts'),
+      'export const next = 2;\n'
+    );
+    git(state.repo, 'add', 'src/main.ts');
+    git(state.repo, 'commit', '-qm', 'another pack');
+    git(state.repo, 'repack', '-d');
+    git(state.repo, 'config', 'gc.autoPackLimit', '1');
+    const trace = join(state.home, 'maintenance-trace.json');
+    const script = join(state.home, 'systemd-git.py');
+    writeFileSync(
+      script,
+      `
+import importlib.util, os, sys
+spec = importlib.util.spec_from_file_location('gc', sys.argv[1])
+gc = importlib.util.module_from_spec(spec); spec.loader.exec_module(gc)
+os.environ['GIT_TRACE2_EVENT'] = sys.argv[3]
+assert gc.refresh_remotes([sys.argv[2]], None, sys.argv[4])
+`
+    );
+    const out = Bun.spawnSync([
+      'systemd-run',
+      '--user',
+      '--wait',
+      '--pipe',
+      '--collect',
+      'python3',
+      '-I',
+      '-B',
+      script,
+      gc,
+      state.repo,
+      trace,
+      state.home,
+    ]);
+    expect(out.exitCode).toBe(0);
+    gitOutcome.set(world, trace);
+  }
+);
+Then('Git packing completes before the oneshot reports success', (world) => {
+  const events = readFileSync(gitOutcome.get(world)!, 'utf8')
+    .trim()
+    .split('\n')
+    .map((line) => JSON.parse(line));
+  const pack = events.find(
+    (event) => event.event === 'start' && event.argv.includes('pack-objects')
+  );
+  expect(pack).toBeDefined();
+  expect(
+    events.some(
+      (event) =>
+        event.sid === pack.sid && event.event === 'exit' && event.code === 0
+    )
+  ).toBe(true);
+  const packs = readdirSync(
+    join(collector(world).repo, '.git', 'objects', 'pack')
+  );
+  expect(packs.filter((name) => name.startsWith('tmp_pack_'))).toEqual([]);
+  expect(packs.filter((name) => name.endsWith('.pack'))).toHaveLength(1);
+});
