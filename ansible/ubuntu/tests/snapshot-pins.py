@@ -11,6 +11,7 @@ Reads the Packages indexes of snapshot.ubuntu.com; changes nothing.
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
 import hashlib
+import importlib.util
 import os
 import subprocess
 import gzip
@@ -21,7 +22,12 @@ import time
 import urllib.error
 import urllib.request
 
-from pin_examples import synchronize_snapshot_examples
+# CI uses Python isolated mode, which deliberately omits the script directory
+# from sys.path. Load only this tracked sibling rather than adding search paths.
+_spec = importlib.util.spec_from_file_location('pin_examples', Path(__file__).with_name('pin_examples.py'))
+_examples = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(_examples)
+synchronize_snapshot_examples = _examples.synchronize_snapshot_examples
 
 POLICY = Path(__file__).resolve().parents[1] / 'policy.json'
 AUDIT_FEATURE = Path(__file__).resolve().parents[3] / 'features/machines/worker-audit.feature'
