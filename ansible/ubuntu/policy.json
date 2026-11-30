@@ -261,7 +261,9 @@
     "dockerLogMaxSize": "50m",
     "dockerLogMaxFiles": "3",
     "inodeWarnFreePercent": 10,
-    "inodeFailFreePercent": 2
+    "inodeFailFreePercent": 2,
+    "diskGcGitTempHours": 1,
+    "diskGcFetchMaxMiB": 256
   },
   "clock": {
     "warnOffsetSeconds": 2,
