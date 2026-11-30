@@ -3,7 +3,7 @@
   ansible.builtin.command:
     argv:
       [
-        /bin/launchctl,
+        "{{ migration_launchctl | default('/bin/launchctl') }}",
         print,
         'gui/{{ migration_uid.stdout }}/{{ legacy_agent.replacement }}',
       ]
@@ -15,7 +15,7 @@
   ansible.builtin.command:
     argv:
       [
-        /bin/launchctl,
+        "{{ migration_launchctl | default('/bin/launchctl') }}",
         print,
         'gui/{{ migration_uid.stdout }}/{{ legacy_agent.legacy }}',
       ]
@@ -23,11 +23,19 @@
   check_mode: false
   failed_when: false
   register: legacy_loaded
+- name: Require a running replacement monitoring process
+  ansible.builtin.assert:
+    that:
+      - replacement_loaded.rc == 0
+      - "'state = running' in replacement_loaded.stdout"
+      - "replacement_loaded.stdout is search('pid = [1-9][0-9]*')"
+    fail_msg: The replacement monitoring job must be running before retiring its predecessor.
+  when: legacy_agent.replacement == beszelDaemon
 - name: Unload the replaced legacy job
   ansible.builtin.command:
     argv:
       [
-        /bin/launchctl,
+        "{{ migration_launchctl | default('/bin/launchctl') }}",
         bootout,
         'gui/{{ migration_uid.stdout }}/{{ legacy_agent.legacy }}',
       ]
@@ -38,3 +46,20 @@
     path: '{{ migration_home }}/Library/LaunchAgents/{{ legacy_agent.legacy }}.plist'
     state: absent
   when: replacement_loaded.rc == 0
+- name: Verify the replacement monitoring process survived
+  ansible.builtin.command:
+    argv:
+      [
+        "{{ migration_launchctl | default('/bin/launchctl') }}",
+        print,
+        'gui/{{ migration_uid.stdout }}/{{ legacy_agent.replacement }}',
+      ]
+  changed_when: false
+  check_mode: false
+  register: replacement_after
+  failed_when: >-
+    replacement_after.rc != 0 or
+    'state = running' not in replacement_after.stdout or
+    (replacement_after.stdout | regex_search('pid = [0-9]+')) !=
+    (replacement_loaded.stdout | regex_search('pid = [0-9]+'))
+  when: legacy_agent.replacement == beszelDaemon

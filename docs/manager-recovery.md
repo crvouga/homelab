@@ -76,3 +76,10 @@ unattended. That is the trade-off: FileVault protects the proxy's logins and
 the bucket credentials on a stolen Mac; automatic login without FileVault
 lets the fleet recover from a power cut alone. `status` reports
 FileVault as a warning with that consequence; the choice is yours.
+
+To retire only a replaced legacy monitoring job, first run
+`homelab converge --only legacy-monitoring --dry-run`. Apply the same command
+without `--dry-run`. This runs only the migration playbook, without toolchain
+upgrades, enrollment or service restarts. It requires a running replacement,
+retires the exact legacy label and verifies that the replacement PID survived;
+it preserves monitoring identity, configuration and history.

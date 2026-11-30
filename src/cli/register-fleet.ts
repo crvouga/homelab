@@ -284,7 +284,7 @@ function registerSync({ program, defaults, complete }: Registration) {
     )
     .option(
       '--only <scope>',
-      'accounts: only the account-derived configuration, on every node at once, without a full sync'
+      'accounts: account configuration on every node; legacy-monitoring: retire only the replaced manager monitoring job (supports --dry-run)'
     )
     .action(async (_options, command: Command) => {
       const options = command.optsWithGlobals<

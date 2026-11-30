@@ -4,6 +4,7 @@ import { MachinesWorld, machines } from './steps/world';
 import './steps/ansible';
 import './steps/launchd';
 import './steps/manager';
+import './steps/legacy-monitoring';
 import './steps/platforms';
 import './steps/power';
 import './steps/power-play';
