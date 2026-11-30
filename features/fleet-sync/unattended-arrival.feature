@@ -222,6 +222,38 @@ Feature: A new worker reaches ready in one converge, with no hands on it
       And the worker was converged 2 times
       And the deployment reports "worker:reboot" as "pass"
 
+    Scenario Outline: Explicit maintenance settles boot policy without pending package updates
+      Given the first converge reports:
+        | check | status | summary |
+        | ubuntu:boot-policy | fail | <pending> |
+        | worker:reboot-pending | pass | No reboot is pending. |
+      And each converge after it reports:
+        | check | status | summary |
+        | ubuntu:boot-policy | pass | Files predate this boot |
+      And the playbook "ubuntu/reboot.yml" succeeds
+      When the worker is deployed with --maintenance-reboot
+      Then the playbook "ubuntu/reboot.yml" was applied with:
+        | variable | value |
+        | reason | maintenance |
+        | force | false |
+      And the worker was converged 2 times
+      And the deployment reports "ubuntu:boot-policy" as "pass"
+
+      Examples:
+        | pending |
+        | UBUNTU_MAINTENANCE_REBOOT_PENDING |
+        | UBUNTU_SESSION_POLICY_PENDING |
+
+    Scenario: Explicit boot policy maintenance leaves an active agent turn alone
+      Given each converge reports:
+        | check | status | summary |
+        | ubuntu:boot-policy | fail | UBUNTU_MAINTENANCE_REBOOT_PENDING |
+      And the playbook "ubuntu/reboot.yml" fails, printing "WORKER_REBOOT_BUSY"
+      When the worker is deployed with --maintenance-reboot
+      Then the worker was converged 1 time
+      And the deployment reports "worker:reboot" as "warn", saying "WORKER_REBOOT_BUSY"
+      And the deployment reports "ubuntu:boot-policy" as "fail"
+
     Scenario: Without --maintenance-reboot, pending updates only warn
       Given each converge reports:
         | check                 | status | summary                                                   |

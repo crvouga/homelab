@@ -1,7 +1,10 @@
 {
   "version": 1,
   "minimumMajorVersion": 14,
-  "architectures": ["arm64", "x86_64"],
+  "architectures": [
+    "arm64",
+    "x86_64"
+  ],
   "pmset": {
     "sleep": "0",
     "womp": "1",
@@ -39,11 +42,32 @@
     "label": "dev.homelab.disk-gc",
     "script": ".local/share/personal/fleet/manager/disk-gc.py",
     "report": "Library/Caches/homelab/disk-gc.json",
-    "cacheRoots": [".cache", "Library/Caches"]
+    "cacheRoots": [
+      ".cache",
+      "Library/Caches"
+    ]
   },
   "jobLogs": {
     "directory": ".local/share/personal/fleet/manager/logs",
     "maxKiB": 1024,
-    "keep": 3
+    "keep": 3,
+    "label": "dev.homelab.job-logs",
+    "intervalSeconds": 60
+  },
+  "legacyAgents": [
+    "cliproxy-fleet",
+    "cliproxy-vault-renew",
+    "cliproxy-backup",
+    "cliproxy-monitor",
+    "cliproxy-gc",
+    "cliproxy-backup-check",
+    "disk-gc"
+  ],
+  "resourceCoverage": {
+    "cpuAdmission": false,
+    "memoryAdmission": false,
+    "ioAdmission": false,
+    "pressureGuard": false,
+    "diskWriterGuard": false
   }
 }

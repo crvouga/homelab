@@ -1,0 +1,25 @@
+---
+- name: Inspect the replacement job
+  ansible.builtin.command:
+    argv: [/bin/launchctl, print, 'gui/{{ migration_uid.stdout }}/dev.homelab.{{ legacy_suffix }}']
+  changed_when: false
+  check_mode: false
+  failed_when: false
+  register: replacement_loaded
+- name: Inspect the legacy job
+  ansible.builtin.command:
+    argv: [/bin/launchctl, print, 'gui/{{ migration_uid.stdout }}/dev.devfleet.{{ legacy_suffix }}']
+  changed_when: false
+  check_mode: false
+  failed_when: false
+  register: legacy_loaded
+- name: Unload the replaced legacy job
+  ansible.builtin.command:
+    argv: [/bin/launchctl, bootout, 'gui/{{ migration_uid.stdout }}/dev.devfleet.{{ legacy_suffix }}']
+  when: replacement_loaded.rc == 0 and legacy_loaded.rc == 0
+  changed_when: true
+- name: Remove the replaced legacy definition
+  ansible.builtin.file:
+    path: '{{ migration_home }}/Library/LaunchAgents/dev.devfleet.{{ legacy_suffix }}.plist'
+    state: absent
+  when: replacement_loaded.rc == 0

@@ -330,3 +330,9 @@ Feature: The health of a machine itself
         | never had to restart    | {"proxy":{"unhealthy":0,"restarts":[],"capped":null}}     | passes  | No container                  |
         | restarted just now      | {"proxy":{"unhealthy":0,"restarts":[NOW],"capped":null}}  | warns   | CONTAINER_RESTARTED_UNHEALTHY proxy |
         | stopped restarting      | {"proxy":{"unhealthy":5,"restarts":[NOW],"capped":NOW}}   | fails   | CONTAINER_RESTART_STORM proxy |
+
+  Scenario: Manager diagnostics state unsupported resource guard coverage
+    When the health of the manager is checked
+    Then the check "manager:resource-coverage" warns
+    And the summary of the check "manager:resource-coverage" mentions "MANAGER_RESOURCE_GUARD_UNSUPPORTED"
+    And the summary of the check "manager:resource-coverage" mentions "diskWriterGuard"
