@@ -227,6 +227,7 @@
       "intervalSeconds": 2,
       "refusedExitCode": 75
     },
+    "diskGuardScript": "/usr/local/lib/personal-fleet-disk-guard.py",
     "diskGuardWriteMiB": 32,
     "diskGuardIntervalSeconds": 5,
     "diskGcIdleDays": 7,
@@ -270,6 +271,7 @@
     "dockerLogMaxFiles": "3",
     "inodeWarnFreePercent": 10,
     "inodeFailFreePercent": 2,
+    "diskGcScript": "/usr/local/lib/personal-fleet-disk-gc.py",
     "diskGcMemoryMaxMiB": 2048,
     "diskGcGitTempHours": 1,
     "diskGcFetchMaxMiB": 256
