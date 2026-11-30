@@ -141,8 +141,9 @@ There are 508 codes; 111 need a person.
 - `SSH_CONFIG_REJECTED`: `sshd -t` refused the complete SSH configuration with the fragments converge wrote. The previous fragments were restored and sshd was not reloaded, so the worker serves SSH as before. On the worker `sudo sshd -t` names the line; it is usually another fragment under `/etc/ssh/sshd_config.d` that a person corrects before `homelab converge` is run again. **Needs a person.**
 
 On workers, automatically named `systemd-run --user` services and scopes
-share the T3 agents' memory budget. Under sustained CPU, I/O or memory
-pressure the pressure guard can stop an agent or a transient build, including
+share the T3 agents' memory budget. Memory pressure is reported without
+killing a session; hard caps contain allocations. Under attributed sustained
+CPU or I/O pressure the guard can stop an agent or a transient build, including
 a job still running in `app.slice` from before the policy was applied.
 The same check counts systemd-oomd agent kills separately. A kill during a
 build can come from the former nested slice pressure policy, even below its
