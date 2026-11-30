@@ -88,6 +88,10 @@
     {
       "legacy": "dev.devfleet.fleet-watch",
       "replacement": "dev.homelab.notify"
+    },
+    {
+      "legacy": "dev.devfleet.beszel-agent",
+      "replacement": "dev.homelab.beszel-agent"
     }
   ],
   "resourceCoverage": {

@@ -14,10 +14,11 @@ sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 import cliproxy_host
 
 
-def forget(restic):
+def forget(restic, dry_run=False):
     # Do not group by random staging paths or format-version tags: both grow forever.
     restic(
         "forget",
+        *(["--dry-run", "--no-lock"] if dry_run else []),
         "--tag",
         "cliproxy-fleet",
         "--host",
@@ -35,10 +36,12 @@ def forget(restic):
     )
 
 
-def prune(restic, now=None):
+def prune(restic, now=None, *, dry_run=False, stage=lambda value: None):
     now = now or datetime.datetime.now(datetime.timezone.utc)
+    stage("checkpoint-freshness")
     result = restic(
         "snapshots",
+        *(["--no-lock"] if dry_run else []),
         "--json",
         "--tag",
         "cliproxy-checkpoint-v1",
@@ -57,14 +60,14 @@ def prune(restic, now=None):
         raise ValueError(
             "A successful cloud checkpoint within one hour is required for GC"
         )
-    restic(
-        "check"
-    )  # Never delete history from a repository already failing integrity checks.
-    forget(restic)
-    # Physical collection applies only inside this dedicated Restic repository.
-    # No repack cap: a cap could let garbage arrive faster than it is reclaimed.
-    restic("prune", "--max-unused", "5%")
-    restic("check")
+    stage("integrity-before")
+    restic("check", *(["--no-lock"] if dry_run else []))
+    stage("retention")
+    forget(restic, dry_run)
+    stage("prune")
+    restic("prune", "--max-unused", "5%", *(["--dry-run", "--no-lock"] if dry_run else []))
+    stage("integrity-after")
+    restic("check", *(["--no-lock"] if dry_run else []))
 
 
 def staging(root, now=None):
@@ -88,7 +91,7 @@ def staging(root, now=None):
     return removed
 
 
-def revisions(root, references=None):
+def revisions(root, references=None, *, dry_run=False):
     """Retain current and previous installed Git revisions; never force removal."""
     current = json.loads((root / "INSTALLATION.json").read_text())
     previous = root / "INSTALLATION.previous.json"
@@ -139,6 +142,7 @@ def revisions(root, references=None):
             raise ValueError("Unexpected worktree revision")
         if git(path, "status", "--porcelain", "--untracked-files=all", "--ignored"):
             raise ValueError("Retired worktree has changes; refusing deletion")
-        git(active, "worktree", "remove", str(path))
+        if not dry_run:
+            git(active, "worktree", "remove", str(path))
         removed += 1
     return removed

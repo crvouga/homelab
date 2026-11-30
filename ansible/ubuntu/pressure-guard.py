@@ -1,5 +1,5 @@
 #!/usr/bin/python3
-"""Shed one T3 agent or transient user job after sustained CPU, I/O or memory pressure."""
+"""Shed an attributed CPU or I/O offender; report memory pressure without killing sessions."""
 import argparse
 import json
 from pathlib import Path
@@ -88,16 +88,13 @@ class Guard:
             except (OSError, ValueError, KeyError):
                 pass
         host_delta = io_delta(self.previous.get('host', {}), counters.get('host', {}))
-        if memory_due or io >= args.threshold or cpu >= args.cpu_threshold:
+        if io >= args.threshold or cpu >= args.cpu_threshold:
             for scope in workloads(args):
                 try:
                     if any(child.is_dir() for child in scope.iterdir()):
                         continue
                     size = int((scope / 'memory.current').read_text())
                     size += int((scope / 'memory.swap.current').read_text())
-                    if memory_due:
-                        candidates.append((size, scope, dict(reason='memory', bytes=size)))
-                        continue
                     if cpu >= args.cpu_threshold:
                         used = cpu_use(scope)
                         cpu_use_now[scope] = used

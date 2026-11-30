@@ -208,8 +208,7 @@
       "threadMaxPercent": 55,
       "swapMiB": 4096,
       "tasks": 3000,
-      "weight": 50,
-      "oomPressurePercent": 60
+      "weight": 50
     },
     "journalMaxUse": "1G",
     "journalKeepFree": "4G",

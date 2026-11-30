@@ -14,7 +14,7 @@ It reads a code by where it stands, never by the word it ends with. The CLI
 proxy documents the codes of its own commands in
 [its README](../cliproxy/README.md); the ones converge reports are here.
 
-There are 506 codes; 111 need a person.
+There are 508 codes; 111 need a person.
 
 ## Bootstrap of a new or returning worker
 
@@ -98,6 +98,7 @@ There are 506 codes; 111 need a person.
 - `MEMORY_RESERVE_MISSING`: memory reserve missing.
 - `RESOURCE_CAPACITY_REQUIRED`: resource capacity required.
 - `OOMD_INACTIVE`: systemd-oomd has stopped.
+- `AGENT_PRESSURE_KILL_ENABLED`: the worker user service, an aggregate slice or an active thread slice still enables pressure killing, or its policy could not be measured. Run `homelab converge`; it migrates existing slices and their property overrides without restarting agents. Inspect higher-priority drop-ins if it persists.
 - `PRESSURE_GUARD_INACTIVE`: the pressure guard has stopped.
 - `DISK_GUARD_INACTIVE`: the disk guard has stopped.
 - `DISK_GC_TIMER_MISSING`: the disk GC timer is missing, stopped or disabled.
@@ -116,6 +117,7 @@ There are 506 codes; 111 need a person.
 - `ZRAM_RECLAIM_MISMATCH`: reapply converge to restore the VM reclaim settings.
 - `SWAP_MISSING`: swap missing.
 - `TMP_QUOTA_EXHAUSTED`: tmp quota exhausted.
+- `UBUNTU_BASELINE_TIMEOUT`: the Ubuntu baseline reached its thirty-minute installation deadline. Inspect snapshot connectivity and package-manager activity before retrying converge. The earlier fifteen-minute budget could expire during cold snapshot downloads.
 - `UBUNTU_BASELINE_INCOMPLETE`: ubuntu baseline incomplete.
 - `UBUNTU_BASELINE_MISMATCH`: ubuntu baseline mismatch. **Needs a person.**
 - `UBUNTU_LINGER_REQUIRED`: ubuntu linger required.
@@ -139,9 +141,17 @@ There are 506 codes; 111 need a person.
 - `SSH_CONFIG_REJECTED`: `sshd -t` refused the complete SSH configuration with the fragments converge wrote. The previous fragments were restored and sshd was not reloaded, so the worker serves SSH as before. On the worker `sudo sshd -t` names the line; it is usually another fragment under `/etc/ssh/sshd_config.d` that a person corrects before `homelab converge` is run again. **Needs a person.**
 
 On workers, automatically named `systemd-run --user` services and scopes
-share the T3 agents' memory budget. Under sustained CPU, I/O or memory
-pressure the pressure guard can stop an agent or a transient build, including
+share the T3 agents' memory budget. Memory pressure is reported without
+killing a session; hard caps contain allocations. Under attributed sustained
+CPU or I/O pressure the guard can stop an agent or a transient build, including
 a job still running in `app.slice` from before the policy was applied.
+The same check counts systemd-oomd agent kills separately. A kill during a
+build can come from the former nested slice pressure policy, even below its
+memory cap. Run `homelab converge` to migrate that policy before retrying
+sessions; inspect `sudo journalctl -u systemd-oomd --since yesterday` for
+remaining ancestor-policy or swap-exhaustion kills. An unavailable journal
+warns instead of claiming no kills.
+
 Inspect `journalctl -u personal-fleet-pressure-guard --since yesterday` for
 the scope, memory usage and pressure at each decision. During a stall,
 connect with `ssh -t WORKER bash --noprofile --norc` and inspect

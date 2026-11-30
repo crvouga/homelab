@@ -4,6 +4,7 @@ import { MachinesWorld, machines } from './steps/world';
 import './steps/ansible';
 import './steps/launchd';
 import './steps/manager';
+import './steps/legacy-monitoring';
 import './steps/platforms';
 import './steps/power';
 import './steps/power-play';
@@ -11,6 +12,7 @@ import './steps/session-limit';
 import './steps/t3';
 import './steps/tailscale';
 import './steps/workers';
+import './steps/ubuntu-baseline';
 
 runFeatures({
   directory: import.meta.dir,

@@ -360,6 +360,7 @@ Feature: The health of a machine itself
       | dev.devfleet.fleet-watch |
       | dev.devfleet.vault-renew |
       | dev.devfleet.container-watchdog |
+      | dev.devfleet.beszel-agent |
 
   Scenario: Failed collector operations remain visible after a completed run
     Given the command "/bin/launchctl print gui/501/dev.homelab.disk-gc" prints "state = waiting"

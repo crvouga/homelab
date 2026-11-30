@@ -30,3 +30,9 @@ Feature: A lost worker loses at most one interval of work in progress
   Scenario: The guard is a timer of every worker, declared in its role
     When the worker recovery tasks are read
     Then they install the timer "personal-worker-wip-guard.timer" that runs "ansible/ubuntu/wip-guard.py" every "15min"
+    And the recovery service yields CPU and storage with these settings:
+      | Nice              | 19   |
+      | CPUWeight         | 1    |
+      | IOWeight          | 1    |
+      | IOSchedulingClass | idle |
+      | TimeoutStartSec   | 600  |

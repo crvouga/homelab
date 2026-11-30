@@ -61,9 +61,8 @@ jobs:
         with:
           name: vm-evidence-${{ matrix.mode }}
           path: |
-            ~/.cache/fleet-vm-*/vm/*.json
-            ~/.cache/fleet-vm-*/vm/*.log
-          # The evidence is under ~/.cache, which is a hidden directory.
+            ~/homelab-vm-evidence/fleet-vm-*/vm/*.json
+            ~/homelab-vm-evidence/fleet-vm-*/vm/*.log
           include-hidden-files: true
           if-no-files-found: warn
           retention-days: 14

@@ -128,3 +128,7 @@ Feature: Every pull request is checked the way machines run
   Scenario: A release is described by the commits it contains
     When the "Tag and release" step of the "Release" workflow is read
     Then it runs "gh release create" before "--notes-file"
+
+  Scenario: Fixture setup and snapshot example updates are tested without a machine
+    Then the "CI" workflow runs on "pull_request"
+    And its "check" job runs "bun run test:vm-setup"

@@ -11,6 +11,7 @@ Reads the Packages indexes of snapshot.ubuntu.com; changes nothing.
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
 import hashlib
+import importlib.util
 import os
 import subprocess
 import gzip
@@ -21,7 +22,15 @@ import time
 import urllib.error
 import urllib.request
 
+# CI uses Python isolated mode, which deliberately omits the script directory
+# from sys.path. Load only this tracked sibling rather than adding search paths.
+_spec = importlib.util.spec_from_file_location('pin_examples', Path(__file__).with_name('pin_examples.py'))
+_examples = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(_examples)
+synchronize_snapshot_examples = _examples.synchronize_snapshot_examples
+
 POLICY = Path(__file__).resolve().parents[1] / 'policy.json'
+AUDIT_FEATURE = Path(__file__).resolve().parents[3] / 'features/machines/worker-audit.feature'
 COMPONENTS = ('main', 'universe', 'restricted', 'multiverse')
 ATTEMPTS = 5
 # Few enough parallel fetches to stay polite to a mirror that is struggling.
@@ -107,15 +116,23 @@ def advance(policy):
                 if newest != previous:
                     group[name] = newest
                     changed += 1
+    examples = AUDIT_FEATURE.read_text()
+    updated_examples = synchronize_snapshot_examples(examples, policy)
     if changed:
         policy['snapshot'] = snapshot
         POLICY.write_text(json.dumps(policy, indent=2) + '\n')
+    if updated_examples != examples:
+        AUDIT_FEATURE.write_text(updated_examples)
     print(f'Ubuntu snapshot: {changed} pins advanced')
     return 0
 
 
 def main():
     policy = json.loads(POLICY.read_text())
+    if sys.argv[1:] == ['--sync-examples']:
+        AUDIT_FEATURE.write_text(synchronize_snapshot_examples(AUDIT_FEATURE.read_text(), policy))
+        print('Ubuntu snapshot examples synchronized')
+        return 0
     if sys.argv[1:] == ['--advance']:
         return advance(policy)
     missing = []
