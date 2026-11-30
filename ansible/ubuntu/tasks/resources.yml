@@ -430,7 +430,7 @@
         Nice=19
         IOSchedulingClass=idle
         CPUQuota=50%
-        MemoryMax=512M
+        MemoryMax={{ resourceSafety.diskGcMemoryMaxMiB }}M
         NoNewPrivileges=true
         PrivateTmp=true
         BindPaths=/var/tmp:/run/homelab-host-var-tmp /tmp:/run/homelab-host-tmp

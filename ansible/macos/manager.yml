@@ -232,6 +232,7 @@
 # starts where manager:disk warns. manager:disk-gc measures the job and reads
 # the report it leaves.
 - name: Collect the manager's disk garbage on a schedule
+  tags: [disk]
   hosts: localhost
   connection: local
   become: false

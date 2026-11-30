@@ -393,3 +393,29 @@ Feature: The disk GC removes only what a node can rebuild
       | free | fetches | limit | success |
       | 512 | 0 | 0 | false |
       | 2048 | 1 | 256 | true |
+
+  Scenario Outline: Fetch and maintenance failures are visible without exposing remote output
+    When managed Git fetching ends with "<outcome>"
+    Then collection reports a fetch failure at stage "<stage>" with reason "<reason>" without remote output
+
+    Examples:
+      | outcome | stage | reason |
+      | exit | fetch | exit |
+      | signal | fetch | signal |
+      | timeout | fetch | timeout |
+      | spawn | fetch | os_error |
+      | maintenance-exit | maintenance | exit |
+      | maintenance-signal | maintenance | signal |
+      | maintenance-timeout | maintenance | timeout |
+      | maintenance-spawn | maintenance | os_error |
+
+  @posix
+  Scenario: A fetch timeout stops its pack writer too
+    When a managed Git operation times out while its helper is waiting to write
+    Then the helper never writes after the operation returns
+
+  @linux @systemd
+  Scenario: A systemd collector waits for automatic maintenance to finish
+    Given the checkout has a remote that holds its commits
+    When a systemd oneshot refreshes the checkout with automatic maintenance due
+    Then Git packing completes before the oneshot reports success

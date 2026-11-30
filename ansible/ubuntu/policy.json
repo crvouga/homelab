@@ -270,6 +270,7 @@
     "dockerLogMaxFiles": "3",
     "inodeWarnFreePercent": 10,
     "inodeFailFreePercent": 2,
+    "diskGcMemoryMaxMiB": 2048,
     "diskGcGitTempHours": 1,
     "diskGcFetchMaxMiB": 256
   },

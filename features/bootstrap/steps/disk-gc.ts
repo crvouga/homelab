@@ -859,10 +859,15 @@ gc.git_line = lambda worktree, args: '/repository'
 result = {'fetches': 0, 'limit': 0}
 gc.resource.setrlimit = lambda kind, limits: result.update(limit=limits[0] // gc.MIB)
 def run(*args, **kwargs):
-    result['fetches'] += 1
-    kwargs['preexec_fn']()
+    if 'fetch' in args[0]:
+        result['fetches'] += 1
+        assert '--no-auto-maintenance' in args[0]
+        kwargs['preexec_fn']()
+    else:
+        assert '--no-detach' in args[0]
+        assert 'preexec_fn' not in kwargs
     return types.SimpleNamespace(returncode=0)
-gc.subprocess.run = run
+gc.managed_git = run
 result['success'] = gc.refresh_remotes(['/worktree'], None, '/home', int(sys.argv[3]) * gc.MIB, int(sys.argv[4]))
 print(json.dumps(result))`;
     const out = Bun.spawnSync([
@@ -893,3 +898,146 @@ Then(
     });
   }
 );
+
+const gitOutcome = new WeakMap<BootstrapWorld, string>();
+When('managed Git fetching ends with {string}', (world, outcome: string) => {
+  const script = `
+import importlib.util, json, subprocess, sys, types
+spec = importlib.util.spec_from_file_location('gc', sys.argv[1])
+gc = importlib.util.module_from_spec(spec); spec.loader.exec_module(gc)
+gc.git_line = lambda *args: '/repository'
+gc.free_bytes = lambda *args: 4096 * gc.MIB
+def run(argv, **kwargs):
+    for setting in ['maintenance.autoDetach=false', 'gc.autoDetach=false', 'pack.threads=1', 'pack.windowMemory=64m']:
+        assert setting in argv
+    outcome = sys.argv[2]
+    if outcome.startswith('maintenance-'):
+        if 'fetch' in argv:
+            assert '--no-auto-maintenance' in argv
+            return types.SimpleNamespace(returncode=0)
+        assert '--no-detach' in argv
+        assert 'preexec_fn' not in kwargs
+        outcome = outcome.removeprefix('maintenance-')
+    if outcome == 'timeout': raise subprocess.TimeoutExpired(argv, 300, stderr=b'PRIVATE_REMOTE_OUTPUT')
+    if outcome == 'spawn': raise OSError(5, 'PRIVATE_REMOTE_OUTPUT')
+    return types.SimpleNamespace(returncode=-9 if outcome == 'signal' else 1, stderr=b'PRIVATE_REMOTE_OUTPUT')
+gc.managed_git = run
+assert not gc.refresh_remotes(['/worktree'], 'fixture', '/home')
+assert gc.OPERATION_FAILURES == 1
+`;
+  const out = Bun.spawnSync(['python3', '-I', '-B', '-c', script, gc, outcome]);
+  expect(out.exitCode).toBe(0);
+  gitOutcome.set(world, out.stdout.toString());
+});
+Then(
+  'collection reports a fetch failure at stage {string} with reason {string} without remote output',
+  (world, stage: string, reason: string) => {
+    const output = gitOutcome.get(world)!;
+    expect(output).not.toContain('PRIVATE_REMOTE_OUTPUT');
+    expect(JSON.parse(output)).toMatchObject({
+      event: 'fetch_failed',
+      stage,
+      reason,
+    });
+  }
+);
+
+When(
+  'a managed Git operation times out while its helper is waiting to write',
+  async (world) => {
+    const marker = join(world.directory('git-helper-'), 'written');
+    const script = `
+import importlib.util, subprocess, sys
+spec = importlib.util.spec_from_file_location('gc', sys.argv[1])
+gc = importlib.util.module_from_spec(spec); spec.loader.exec_module(gc)
+helper = "import time; time.sleep(1); open(" + repr(sys.argv[2]) + ", 'w').write('orphan')"
+parent = "import subprocess,sys,time; subprocess.Popen([sys.executable,'-c'," + repr(helper) + "]); print('ready', flush=True); time.sleep(30)"
+try:
+    gc.managed_git([sys.executable, '-c', parent], timeout=0.3)
+    raise AssertionError('expected a timeout')
+except subprocess.TimeoutExpired as exc:
+    assert b'ready' in exc.output
+`;
+    const out = Bun.spawnSync([
+      'python3',
+      '-I',
+      '-B',
+      '-c',
+      script,
+      gc,
+      marker,
+    ]);
+    expect(out.exitCode).toBe(0);
+    await Bun.sleep(1200);
+    gitOutcome.set(world, marker);
+  }
+);
+Then('the helper never writes after the operation returns', (world) => {
+  expect(existsSync(gitOutcome.get(world)!)).toBe(false);
+});
+
+When(
+  'a systemd oneshot refreshes the checkout with automatic maintenance due',
+  (world) => {
+    const state = collector(world);
+    git(state.repo, 'repack', '-ad');
+    writeFileSync(
+      join(state.repo, 'src', 'main.ts'),
+      'export const next = 2;\n'
+    );
+    git(state.repo, 'add', 'src/main.ts');
+    git(state.repo, 'commit', '-qm', 'another pack');
+    git(state.repo, 'repack', '-d');
+    git(state.repo, 'config', 'gc.autoPackLimit', '1');
+    const trace = join(state.home, 'maintenance-trace.json');
+    const script = join(state.home, 'systemd-git.py');
+    writeFileSync(
+      script,
+      `
+import importlib.util, os, sys
+spec = importlib.util.spec_from_file_location('gc', sys.argv[1])
+gc = importlib.util.module_from_spec(spec); spec.loader.exec_module(gc)
+os.environ['GIT_TRACE2_EVENT'] = sys.argv[3]
+assert gc.refresh_remotes([sys.argv[2]], None, sys.argv[4])
+`
+    );
+    const out = Bun.spawnSync([
+      'systemd-run',
+      '--user',
+      '--wait',
+      '--pipe',
+      '--collect',
+      'python3',
+      '-I',
+      '-B',
+      script,
+      gc,
+      state.repo,
+      trace,
+      state.home,
+    ]);
+    expect(out.exitCode).toBe(0);
+    gitOutcome.set(world, trace);
+  }
+);
+Then('Git packing completes before the oneshot reports success', (world) => {
+  const events = readFileSync(gitOutcome.get(world)!, 'utf8')
+    .trim()
+    .split('\n')
+    .map((line) => JSON.parse(line));
+  const pack = events.find(
+    (event) => event.event === 'start' && event.argv.includes('pack-objects')
+  );
+  expect(pack).toBeDefined();
+  expect(
+    events.some(
+      (event) =>
+        event.sid === pack.sid && event.event === 'exit' && event.code === 0
+    )
+  ).toBe(true);
+  const packs = readdirSync(
+    join(collector(world).repo, '.git', 'objects', 'pack')
+  );
+  expect(packs.filter((name) => name.startsWith('tmp_pack_'))).toEqual([]);
+  expect(packs.filter((name) => name.endsWith('.pack'))).toHaveLength(1);
+});
