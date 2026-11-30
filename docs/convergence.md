@@ -94,6 +94,6 @@ and published themes. Workers install changed files and remove retired files
 with `ansible/t3/customizations.yml`. The manager uses the same playbook when
 recovering these files from fleet state.
 
-The manager switches a running desktop to its verified release with `ansible/macos/t3-activate.yml` only when that desktop's release differs from the pin. The same release stays running, including a copy that is not the managed path. A converge started inside the desktop that would be quit stages the new bundle and leaves the process running (`T3_DESKTOP_SWITCH_DEFERRED`); the next converge from another session switches it.
+The manager switches a running desktop to its verified release with `ansible/macos/t3-activate.yml` only when that desktop's release differs from the pin. The same release stays running, including a copy that is not the managed path. A converge started inside the desktop schedules activation in a detached Ansible job (`T3_DESKTOP_ACTIVATION_SCHEDULED`). The job waits for converge to exit, then restarts T3 even during active turns and verifies the running release.
 
 `ansible/macos/legacy-monitoring.yml` applies only the guarded legacy monitoring retirement through `converge --only legacy-monitoring`; `--dry-run` uses Ansible check mode. It verifies the replacement process before and after retiring the exact predecessor, without restarting it.

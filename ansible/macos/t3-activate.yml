@@ -3,55 +3,62 @@
   hosts: localhost
   connection: local
   gather_facts: false
+  vars:
+    t3_activation_script: |
+      ObjC.import('AppKit');
+      ObjC.bindFunction('kill', ['int', ['int', 'int']]);
+      function run(argv) {
+        const [bundleId, path, version, convergePid] = argv;
+        // Ansible runs this task under a detached async supervisor when
+        // converge itself is running inside the desktop being replaced.
+        const pid = Number(convergePid);
+        while (pid && $.kill(pid, 0) === 0) delay(1);
+
+        const running = () => $.NSRunningApplication.runningApplicationsWithBundleIdentifier(bundleId);
+        const matches = (app) => ObjC.unwrap(app.bundleURL.path) === path &&
+          ObjC.unwrap($.NSBundle.bundleWithURL(app.bundleURL).objectForInfoDictionaryKey('CFBundleShortVersionString')) === version;
+        const apps = running();
+        if (Number(apps.count) > 1) throw Error('Multiple T3 desktops are running');
+        if (Number(apps.count) === 1) {
+          const app = apps.objectAtIndex(0);
+          if (matches(app)) return;
+          if (!app.forceTerminate) throw Error('Could not terminate T3');
+          for (let n = 0; !app.isTerminated && n < 100; n++) delay(0.1);
+          if (!app.isTerminated) throw Error('T3 did not exit');
+        }
+        const open = $.NSTask.alloc.init;
+        open.launchPath = '/usr/bin/open';
+        open.arguments = $([path]);
+        open.launch;
+        open.waitUntilExit;
+        if (Number(open.terminationStatus) !== 0) throw Error('Could not open T3');
+        for (let n = 0; n < 15; n++) {
+          const live = running();
+          if (Number(live.count) === 1 && matches(live.objectAtIndex(0))) return;
+          delay(1);
+        }
+        throw Error('The verified T3 desktop did not start');
+      }
   tasks:
-    - name: Terminate the running desktop and wait for its exit
+    - name: Activate and verify the pinned manager desktop
       ansible.builtin.command:
         argv:
           - /usr/bin/osascript
           - -l
           - JavaScript
           - -e
-          - |
-            ObjC.import('AppKit');
-            function run(argv) {
-              const apps = $.NSRunningApplication.runningApplicationsWithBundleIdentifier(argv[0]);
-              if (Number(apps.count) === 0) return;
-              if (Number(apps.count) !== 1) throw Error('Multiple T3 desktops are running');
-              const app = apps.objectAtIndex(0);
-              if (ObjC.unwrap(app.bundleURL.path) === argv[1]) return;
-              if (!app.forceTerminate) throw Error('Could not terminate T3');
-              for (let n = 0; n < 100; n++) {
-                if (app.isTerminated) return;
-                delay(0.1);
-              }
-              throw Error('T3 did not exit');
-            }
+          - '{{ t3_activation_script }}'
           - '{{ bundle_id }}'
           - '{{ desktop_path }}'
-      changed_when: true
-    - name: Open the verified manager desktop
-      ansible.builtin.command:
-        argv: [/usr/bin/open, '{{ desktop_path }}']
-      changed_when: true
-    - name: Wait for Launch Services to report the verified desktop
-      ansible.builtin.command:
-        argv:
-          - /usr/bin/osascript
-          - -l
-          - JavaScript
-          - -e
-          - |
-            ObjC.import('AppKit');
-            function run(argv) {
-              const apps = $.NSRunningApplication.runningApplicationsWithBundleIdentifier(argv[0]);
-              if (Number(apps.count) !== 1 || ObjC.unwrap(apps.objectAtIndex(0).bundleURL.path) !== argv[1])
-                throw Error('Waiting for the verified desktop');
-            }
-          - '{{ bundle_id }}'
-          - '{{ desktop_path }}'
+          - '{{ desktop_version }}'
+          - '{{ converge_pid }}'
+      async: '{{ 7200 if converge_pid | int else 0 }}'
+      poll: 0
+      register: t3_activation
       when: not ansible_check_mode
-      register: launched
-      retries: 15
-      delay: 1
-      until: launched.rc == 0
-      changed_when: false
+      changed_when: true
+
+    - name: Report the detached activation job
+      ansible.builtin.debug:
+        msg: 'T3 activation job {{ t3_activation.ansible_job_id }}'
+      when: not ansible_check_mode and converge_pid | int != 0
