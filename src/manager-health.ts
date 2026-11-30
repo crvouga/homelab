@@ -27,7 +27,9 @@ export async function managerHealth(
     await managerClock(run),
     await managerWatch(run, uid),
     await managerDiskGc(run, uid, home),
-    await managerJobLogs(run, home, user),
+    await managerJobLogs(run, home, user, uid),
+    managerResourceCoverage(),
+    await managerLegacyAgents(run, home, uid),
   ];
 }
 
@@ -180,6 +182,14 @@ export function jobLogs(home: string): string[] {
 export const newsyslogDropIn = (user: string): string =>
   `/etc/newsyslog.d/homelab-${user}.conf`;
 
+function rotationLoaded(text: string, config: string): boolean {
+  return (
+    text.includes('/usr/sbin/newsyslog') &&
+    text.includes(config) &&
+    !/last exit code = [1-9]/.test(text)
+  );
+}
+
 /** The logs of the scheduled jobs stay under a fixed size: the newsyslog
  * drop-in that rotates them is in place, names each of them, and none has
  * grown past twice the size it is rotated at (newsyslog runs hourly).
@@ -187,7 +197,8 @@ export const newsyslogDropIn = (user: string): string =>
 export async function managerJobLogs(
   run: Runner,
   home: string,
-  user: string
+  user: string,
+  uid = userInfo().uid
 ): Promise<Check> {
   const logs = jobLogs(home);
   const dropIn = await run(['cat', newsyslogDropIn(user)]);
@@ -195,13 +206,38 @@ export async function managerJobLogs(
     dropIn.ok &&
     dropIn.stdout.includes('# Managed by homelab: manager job logs') &&
     logs.every((log) => dropIn.stdout.includes(`${log} `));
-  if (!declared)
+  let userRotation = false;
+  if (!declared) {
+    const config = await run([
+      'cat',
+      join(home, macos.jobLogs.directory, 'newsyslog.conf'),
+    ]);
+    const loaded = await run([
+      '/bin/launchctl',
+      'print',
+      `gui/${uid}/${macos.jobLogs.label}`,
+    ]);
+    userRotation =
+      config.ok &&
+      loaded.ok &&
+      rotationLoaded(
+        loaded.stdout,
+        join(home, macos.jobLogs.directory, 'newsyslog.conf')
+      ) &&
+      config.stdout.includes('# Managed by homelab: manager job logs') &&
+      logs.every((log) =>
+        config.stdout.includes(
+          `${log} 600 ${macos.jobLogs.keep} ${macos.jobLogs.maxKiB} * NZ`
+        )
+      );
+  }
+  if (!declared && !userRotation)
     return {
       id: 'manager:job-logs',
       status: 'warn',
       summary: 'MANAGER_JOB_LOG_ROTATION_MISSING',
       remedy: {
-        action: `newsyslog keeps the logs of the scheduled jobs under ${macos.jobLogs.maxKiB} KiB once the manager's grant installs its drop-in. Give it once, as an administrator, from the homelab checkout converge runs: ${GRANT}`,
+        action: `Run converge to install and load the manager's user-owned newsyslog rotation job. The administrator rotation remains supported through ansible/macos/manager-privilege.yml.`,
       },
     };
   const limit = 2 * macos.jobLogs.maxKiB * 1024;
@@ -411,4 +447,60 @@ export async function containerWatchdog(
     status: 'pass',
     summary: 'No container stayed unhealthy in the last hour.',
   };
+}
+
+/** macOS has no Linux cgroup admission or writer guard. Report that boundary
+ * explicitly rather than treating the scheduled collector as a reserve. */
+export function managerResourceCoverage(): Check {
+  const missing = Object.entries(macos.resourceCoverage)
+    .filter(([, supported]) => !supported)
+    .map(([name]) => name);
+  return {
+    id: 'manager:resource-coverage',
+    status: missing.length ? 'warn' : 'pass',
+    summary: missing.length
+      ? `MANAGER_RESOURCE_GUARD_UNSUPPORTED ${missing.join(', ')}`
+      : 'Manager resource guards are supported.',
+    remedy: {
+      action:
+        'macOS manager jobs use background CPU and I/O priority and scheduled disk collection, but these do not enforce admission or a disk reserve. Keep capacity available, monitor manager:disk and manager:disk-gc, and place agent work on Ubuntu workers with measured resource guards.',
+    },
+  };
+}
+
+export async function managerLegacyAgents(
+  run: Runner,
+  home: string,
+  uid: number
+): Promise<Check> {
+  const remaining: string[] = [];
+  for (const suffix of macos.legacyAgents) {
+    const label = `dev.devfleet.${suffix}`;
+    const installed = await run([
+      'test',
+      '-e',
+      join(home, 'Library/LaunchAgents', `${label}.plist`),
+    ]);
+    const loaded = await run([
+      '/bin/launchctl',
+      'print',
+      `gui/${uid}/${label}`,
+    ]);
+    if (installed.ok || loaded.ok) remaining.push(label);
+  }
+  return remaining.length
+    ? {
+        id: 'manager:legacy-agents',
+        status: 'warn',
+        summary: `MANAGER_LEGACY_AGENTS_REMAIN ${remaining.join(', ')}`,
+        remedy: {
+          action:
+            'Run converge to unload and remove legacy LaunchAgents after their replacements are installed and loaded.',
+        },
+      }
+    : {
+        id: 'manager:legacy-agents',
+        status: 'pass',
+        summary: 'No replaced legacy LaunchAgents remain.',
+      };
 }

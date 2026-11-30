@@ -44,6 +44,24 @@
   "jobLogs": {
     "directory": ".local/share/personal/fleet/manager/logs",
     "maxKiB": 1024,
-    "keep": 3
+    "keep": 3,
+    "label": "dev.homelab.job-logs",
+    "intervalSeconds": 60
+  },
+  "legacyAgents": [
+    "cliproxy-fleet",
+    "cliproxy-vault-renew",
+    "cliproxy-backup",
+    "cliproxy-monitor",
+    "cliproxy-gc",
+    "cliproxy-backup-check",
+    "disk-gc"
+  ],
+  "resourceCoverage": {
+    "cpuAdmission": false,
+    "memoryAdmission": false,
+    "ioAdmission": false,
+    "pressureGuard": false,
+    "diskWriterGuard": false
   }
 }

@@ -313,3 +313,9 @@ Then('it does not contain {string}', (world, text: string) => {
 Then('it is more than {int} characters long', (world, length: number) => {
   expect(written(world).length).toBeGreaterThan(length);
 });
+
+Then('every check except {string} passes', (world, id: string) => {
+  const other = checks(world).filter((check) => check.id !== id);
+  expect(other.length).toBeGreaterThan(0);
+  expect(other.every((check) => check.status === 'pass')).toBe(true);
+});

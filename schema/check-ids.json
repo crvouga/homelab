@@ -972,6 +972,14 @@
       }
     },
     {
+      "id": "manager:legacy-agents",
+      "meaning": "No legacy manager LaunchAgent with a supported replacement remains installed or loaded.",
+      "severity": "advisory",
+      "repair": {
+        "manual": "The manager converges itself in converge; what needs an administrator is granted once with ansible-playbook -e user=$(id -un) -K ansible/macos/manager-privilege.yml."
+      }
+    },
+    {
       "id": "manager:playbook",
       "meaning": "The manager playbook passed its check-mode run and was applied, or is unchanged since and its postconditions hold.",
       "severity": "required",
@@ -999,6 +1007,14 @@
       "id": "manager:release",
       "meaning": "The manager runs at least the macOS release the macOS policy requires.",
       "severity": "required",
+      "repair": {
+        "manual": "The manager converges itself in converge; what needs an administrator is granted once with ansible-playbook -e user=$(id -un) -K ansible/macos/manager-privilege.yml."
+      }
+    },
+    {
+      "id": "manager:resource-coverage",
+      "meaning": "The manager reports which resource admission and pressure guards its platform supports.",
+      "severity": "advisory",
       "repair": {
         "manual": "The manager converges itself in converge; what needs an administrator is granted once with ansible-playbook -e user=$(id -un) -K ansible/macos/manager-privilege.yml."
       }

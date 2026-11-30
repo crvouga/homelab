@@ -72,6 +72,7 @@ import argparse
 import json
 import os
 import re
+import resource
 import shutil
 import socket
 import stat
@@ -95,7 +96,13 @@ HIDDEN_ROOTS = frozenset({'.t3'})
 GIT = ['git', '-c', 'safe.directory=*']
 
 
+OPERATION_FAILURES = 0
+
+
 def log(**event):
+    global OPERATION_FAILURES
+    if event.get('ok') is False or event.get('event') in ('fetch_failed', 'fetch_reserve_refused', 'git_temp_unobserved'):
+        OPERATION_FAILURES += 1
     print(json.dumps(event, sort_keys=True), flush=True)
 
 
@@ -453,7 +460,7 @@ def as_user(argv, user, home):
     return argv
 
 
-def refresh_remotes(worktrees, user, home):
+def refresh_remotes(worktrees, user, home, reserve=0, max_fetch_mib=None):
     """Fetches each repository's remotes once, pruning deleted branches.
 
     Run as the development user: the objects it writes belong to that user,
@@ -461,21 +468,30 @@ def refresh_remotes(worktrees, user, home):
     remote-tracking refs as they were.
     """
     done = set()
+    success = True
     for worktree in worktrees:
         common = git_line(worktree, ['rev-parse', '--path-format=absolute', '--git-common-dir'])
         if not common or common in done:
             continue
         done.add(common)
+        if free_bytes(common) < reserve:
+            log(event='fetch_reserve_refused')
+            success = False
+            continue
         try:
             out = subprocess.run(
                 as_user(GIT + ['--git-dir', common, 'fetch', '--all', '--prune', '--quiet'], user, home),
                 capture_output=True, timeout=300,
+                preexec_fn=(lambda: resource.setrlimit(resource.RLIMIT_FSIZE,
+                    (max_fetch_mib * MIB, max_fetch_mib * MIB))) if max_fetch_mib else None,
                 env={**os.environ, 'GIT_TERMINAL_PROMPT': '0'})
             ok = out.returncode == 0
         except (OSError, subprocess.TimeoutExpired):
             ok = False
         if not ok:
             log(event='fetch_failed', repository=common)
+            success = False
+    return success
 
 
 def retired(worktree):
@@ -510,7 +526,7 @@ def retired(worktree):
 
 
 def collect_worktrees(root, idle_seconds, busy, now, dry_run, disposable=False,
-                      node=None, user=None, home=None):
+                      node=None, user=None, home=None, reserve=0, max_fetch_mib=None):
     worktrees = linked_worktrees(root)
     # What each branch's remote branch held before the fetch: once it is
     # deleted, that is the only proof every commit of the worktree was pushed.
@@ -518,7 +534,8 @@ def collect_worktrees(root, idle_seconds, busy, now, dry_run, disposable=False,
     if disposable and worktrees:
         pushed = {w: git_line(w, ['rev-parse', '--verify', '--quiet', '@{upstream}'])
                   for w in worktrees}
-        refresh_remotes(worktrees, user, home)
+        if not refresh_remotes(worktrees, user, home, reserve, max_fetch_mib):
+            return 0
     roots = busy()
     if roots is None:
         if worktrees:
@@ -1079,9 +1096,78 @@ def base36(value):
     return result or '0'
 
 
+def open_files(proc, lsof=False):
+    """Fail closed when the process/open-file inventory is incomplete."""
+    if lsof:
+        try:
+            out = subprocess.run(['lsof', '-n', '-w', '-F', 'n'], capture_output=True, timeout=300)
+            if out.returncode != 0:
+                return None
+            return {os.path.realpath(line[1:]) for line in out.stdout.decode().splitlines() if line.startswith('n/')}
+        except (OSError, subprocess.TimeoutExpired, UnicodeError):
+            return None
+    opened = set()
+    try:
+        for pid in os.listdir(proc):
+            if not pid.isdigit():
+                continue
+            try:
+                for fd in os.scandir(os.path.join(proc, pid, 'fd')):
+                    try:
+                        opened.add(os.path.realpath(os.readlink(fd.path)))
+                    except FileNotFoundError:
+                        continue
+            except FileNotFoundError:
+                continue
+    except OSError:
+        return None
+    return opened
+
+
+def collect_git_temps(checkouts, opened, cutoff, dry_run):
+    """Only stale, unopened regular tmp_pack files in real Git object stores.
+
+    A repository with an open temporary pack or a Git lock is active: keep
+    all its packs. Never follow a symlink or touch completed packs/metadata.
+    """
+    if opened is None:
+        log(event='git_temp_unobserved')
+        return 0
+    freed = 0
+    seen = set()
+    for checkout in checkouts:
+        common = git_line(checkout, ['rev-parse', '--path-format=absolute', '--git-common-dir'])
+        if not common or common in seen or not is_real_dir(common):
+            continue
+        seen.add(common)
+        directory = os.path.join(common, 'objects', 'pack')
+        if not is_real_dir(os.path.join(common, 'objects')) or not is_real_dir(directory):
+            continue
+        try:
+            entries = list(os.scandir(directory))
+            if any(Path(common).glob('*.lock')):
+                continue
+            if any(p.startswith(os.path.realpath(directory) + '/') for p in opened):
+                continue
+            for entry in entries:
+                if not entry.name.startswith('tmp_pack_') or not entry.is_file(follow_symlinks=False):
+                    continue
+                info = entry.stat(follow_symlinks=False)
+                if info.st_mtime >= cutoff:
+                    continue
+                freed += info.st_size
+                if not dry_run:
+                    os.unlink(entry.path)
+        except OSError:
+            log(event='git_temp_unobserved')
+    return freed
+
+
 def main(argv):
     parser = argparse.ArgumentParser()
     parser.add_argument('--home', required=True)
+    parser.add_argument('--git-temp-hours', type=float)
+    parser.add_argument('--fetch-max-mib', type=int)
     parser.add_argument('--path', action='append', default=[])
     parser.add_argument('--idle-days', type=float, default=7)
     parser.add_argument('--pressure-mib', type=int, default=15360)
@@ -1176,6 +1262,16 @@ def main(argv):
             mise_cache_bytes=mise_bytes)
         return
     categories = {}
+    if args.git_temp_hours is not None:
+        checkouts = find_checkouts(home, args.max_depth)
+        for root in args.worktree_root:
+            checkouts.extend(linked_worktrees(os.path.join(home, root)))
+        for root, _ in args.keep_checkouts:
+            checkouts.extend(find_checkouts(os.path.join(home, root), args.max_depth))
+        for current in args.current:
+            checkouts.extend(find_checkouts(os.path.realpath(os.path.join(home, current)), args.max_depth))
+        categories['git_temps'] = collect_git_temps(checkouts, open_files(args.proc, args.lsof),
+                                                    now - args.git_temp_hours * HOUR, args.dry_run)
     generations = {}
     freed = collect_checkouts(home, idle, args.max_depth, busy, now, args.dry_run)
     categories['checkouts'] = freed
@@ -1190,7 +1286,7 @@ def main(argv):
                                        min(idle, args.worktree_idle_days * 24 * HOUR)
                                        if pressure else args.worktree_idle_days * 24 * HOUR,
                                        busy, now, args.dry_run, args.disposable,
-                                       args.recovery_node, args.user, home)
+                                       args.recovery_node, args.user, home, args.pressure_mib * MIB, args.fetch_max_mib)
     categories['worktrees'] = reclaimed
     reclaimed = 0
     protected = {os.path.realpath(os.path.join(home, link)) for link in args.current}
@@ -1269,6 +1365,7 @@ def main(argv):
         final_used = max(used_percent(p) for p in paths) if target else None
         write_report(os.path.join(home, args.report), {
             'version': 1,
+            'operationFailures': OPERATION_FAILURES,
             'finished': int(time.time()),
             'pressure': pressure,
             'disposable': args.disposable,

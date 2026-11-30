@@ -822,3 +822,74 @@ Then(
     expect(report.pnpmStores[version]).toBe(expected);
   }
 );
+
+Given(
+  'Git temporary packs expire after {int} hours, and the checkout holds:',
+  (world, hours: number, table: DataTable) => {
+    const state = collector(world);
+    state.options.push('--git-temp-hours', String(hours));
+    for (const { name, age, opened } of table.hashes()) {
+      const path = join(state.repo, '.git', 'objects', 'pack', name!);
+      mkdirSync(dirname(path), { recursive: true });
+      writeFileSync(path, 'temporary pack');
+      const when = new Date(Date.now() - Number(age) * 3600_000);
+      utimesSync(path, when, when);
+      if (opened === 'yes') {
+        const fd = join(state.proc, '123', 'fd');
+        mkdirSync(fd, { recursive: true });
+        symlinkSync(path, join(fd, name!));
+      }
+    }
+  }
+);
+
+const fetchResults = new WeakMap<
+  BootstrapWorld,
+  { success: boolean; fetches: number; limit: number }
+>();
+When(
+  'the collector considers fetching with {int} MiB free against a reserve of {int} MiB and a file limit of {int} MiB',
+  (world, free: number, reserve: number, limit: number) => {
+    const script = `
+import importlib.util, json, sys, types
+spec = importlib.util.spec_from_file_location('gc', sys.argv[1])
+gc = importlib.util.module_from_spec(spec); spec.loader.exec_module(gc)
+gc.free_bytes = lambda path: int(sys.argv[2]) * gc.MIB
+gc.git_line = lambda worktree, args: '/repository'
+result = {'fetches': 0, 'limit': 0}
+gc.resource.setrlimit = lambda kind, limits: result.update(limit=limits[0] // gc.MIB)
+def run(*args, **kwargs):
+    result['fetches'] += 1
+    kwargs['preexec_fn']()
+    return types.SimpleNamespace(returncode=0)
+gc.subprocess.run = run
+result['success'] = gc.refresh_remotes(['/worktree'], None, '/home', int(sys.argv[3]) * gc.MIB, int(sys.argv[4]))
+print(json.dumps(result))`;
+    const out = Bun.spawnSync([
+      'python3',
+      '-I',
+      '-B',
+      '-c',
+      script,
+      gc,
+      String(free),
+      String(reserve),
+      String(limit),
+    ]);
+    expect(out.exitCode).toBe(0);
+    fetchResults.set(
+      world,
+      JSON.parse(out.stdout.toString().trim().split('\n').at(-1)!)
+    );
+  }
+);
+Then(
+  'the collector starts {int} fetches with a file limit of {int} MiB and reports success {word}',
+  (world, fetches: number, limit: number, success: string) => {
+    expect(fetchResults.get(world)).toEqual({
+      fetches,
+      limit,
+      success: success === 'true',
+    });
+  }
+);

@@ -295,6 +295,8 @@
               <string>--home</string><string>{{ gc_home }}</string>
               <string>--path</string><string>{{ gc_home }}</string>
               <string>--lsof</string>
+              <string>--git-temp-hours</string><string>{{ gc_policy.diskGcGitTempHours }}</string>
+              <string>--fetch-max-mib</string><string>{{ gc_policy.diskGcFetchMaxMiB }}</string>
               <string>--idle-days</string><string>{{ gc_idle_days }}</string>
               <string>--pressure-mib</string><string>{{ disk.warnFreeMiB }}</string>
           {% if gc_on_disposable %}
@@ -395,3 +397,125 @@
           - "network_time.stdout is search('Network Time:\\s*On')"
         fail_msg: MANAGER_CLOCK_NOT_SYNCHRONISED; turn on Set time and date automatically in System Settings > General > Date & Time.
       when: network_time.rc == 0
+
+# User-owned rotation needs no administrator grant. Keep the existing root
+# drop-in supported; both use newsyslog's size and archive policy.
+- name: Rotate manager job logs without a privileged grant
+  hosts: localhost
+  connection: local
+  become: false
+  gather_facts: false
+  vars_files:
+    - policy.json
+  vars:
+    logs_home: "{{ lookup('ansible.builtin.env', 'HOME') }}"
+    logs_directory: '{{ logs_home }}/{{ jobLogs.directory }}'
+    logs_config: '{{ logs_directory }}/newsyslog.conf'
+    logs_plist: '{{ logs_home }}/Library/LaunchAgents/{{ jobLogs.label }}.plist'
+  tasks:
+    - name: Read the rotation launchd user
+      ansible.builtin.command:
+        argv: [/usr/bin/id, -u]
+      changed_when: false
+      check_mode: false
+      register: logs_uid
+    - name: Create the rotation directories
+      ansible.builtin.file:
+        path: '{{ item }}'
+        state: directory
+        mode: '0700'
+      loop:
+        - '{{ logs_directory }}'
+        - '{{ logs_home }}/Library/LaunchAgents'
+    - name: Declare the user rotation configuration
+      ansible.builtin.copy:
+        dest: '{{ logs_config }}'
+        mode: '0600'
+        content: |
+          # Managed by homelab: manager job logs
+          {% for label in [fleetSync.label, fleetWatch.label, diskGc.label] %}
+          {% for stream in ['out', 'err'] %}
+          {{ logs_directory }}/{{ label }}.{{ stream }}.log 600 {{ jobLogs.keep }} {{ jobLogs.maxKiB }} * NZ
+          {% endfor %}
+          {% endfor %}
+        validate: /usr/sbin/newsyslog -r -n -f %s
+    - name: Declare the rotation launch agent
+      ansible.builtin.copy:
+        dest: '{{ logs_plist }}'
+        mode: '0644'
+        content: |
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <!-- Managed by homelab: manager job logs -->
+          <plist version="1.0"><dict>
+            <key>Label</key><string>{{ jobLogs.label }}</string>
+            <key>ProgramArguments</key><array>
+              <string>/usr/sbin/newsyslog</string><string>-r</string>
+              <string>-f</string><string>{{ logs_config }}</string>
+            </array>
+            <key>StartInterval</key><integer>{{ jobLogs.intervalSeconds }}</integer>
+            <key>RunAtLoad</key><true/>
+            <key>ProcessType</key><string>Background</string>
+            <key>LowPriorityIO</key><true/>
+            <key>Nice</key><integer>10</integer>
+            <key>StandardOutPath</key><string>/dev/null</string>
+            <key>StandardErrorPath</key><string>/dev/null</string>
+          </dict></plist>
+      register: logs_agent
+    - name: Inspect the rotation job
+      ansible.builtin.command:
+        argv:
+          [
+            /bin/launchctl,
+            print,
+            'gui/{{ logs_uid.stdout }}/{{ jobLogs.label }}',
+          ]
+      changed_when: false
+      check_mode: false
+      failed_when: false
+      register: logs_loaded
+    - name: Unload the stale rotation job
+      ansible.builtin.command:
+        argv:
+          [
+            /bin/launchctl,
+            bootout,
+            'gui/{{ logs_uid.stdout }}/{{ jobLogs.label }}',
+          ]
+      when: logs_agent.changed and logs_loaded.rc == 0
+      changed_when: true
+    - name: Load the rotation job
+      ansible.builtin.command:
+        argv:
+          [
+            /bin/launchctl,
+            bootstrap,
+            'gui/{{ logs_uid.stdout }}',
+            '{{ logs_plist }}',
+          ]
+      when: logs_agent.changed or logs_loaded.rc != 0
+      changed_when: true
+
+# A label migration is complete only once its replacement is loaded. Exact
+# historical labels are deliberately enumerated; never remove a wildcard.
+- name: Retire replaced legacy manager launch agents
+  hosts: localhost
+  connection: local
+  become: false
+  gather_facts: false
+  vars_files:
+    - policy.json
+  vars:
+    migration_home: "{{ lookup('ansible.builtin.env', 'HOME') }}"
+  tasks:
+    - name: Read the migration launchd user
+      ansible.builtin.command:
+        argv: [/usr/bin/id, -u]
+      changed_when: false
+      check_mode: false
+      register: migration_uid
+    - name: Reconcile each replaced label
+      ansible.builtin.include_tasks: tasks/legacy-agent.yml
+      loop: '{{ legacyAgents }}'
+      loop_control:
+        loop_var: legacy_suffix
