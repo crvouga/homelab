@@ -61,6 +61,20 @@ class GarbageCollection(unittest.TestCase):
                         elif failure == "forget":
                             self.assertNotIn("prune", [call[0] for call in calls])
 
+    def test_preview_passes_read_only_flags_to_every_cloud_operation(self):
+        calls = []
+        stages = []
+        now = datetime.datetime.now(datetime.timezone.utc)
+        def restic(*args, **kwargs):
+            calls.append(args)
+            return types.SimpleNamespace(stdout=json.dumps([dict(time=now.isoformat())]))
+        retention.prune(restic, now, dry_run=True, stage=stages.append)
+        self.assertEqual(stages, ["checkpoint-freshness", "integrity-before", "retention", "prune", "integrity-after"])
+        for call in calls:
+            self.assertIn("--no-lock", call)
+            if call[0] in ["forget", "prune"]:
+                self.assertIn("--dry-run", call)
+
     def test_local_gc_preserves_recent_unknown_and_link_targets(self):
         with tempfile.TemporaryDirectory() as directory:
             root = pathlib.Path(directory)
@@ -133,6 +147,8 @@ class GarbageCollection(unittest.TestCase):
             )
             link = root / "client-launcher"
             link.symlink_to(root / "revisions" / revisions[0] / "file")
+            self.assertEqual(retention.revisions(root, references=[link], dry_run=True), 1)
+            self.assertTrue((root / "revisions" / revisions[1]).exists())
             self.assertEqual(retention.revisions(root, references=[link]), 1)
             self.assertTrue(link.exists())
             link.unlink()
@@ -217,6 +233,11 @@ class GarbageCollection(unittest.TestCase):
                 )
 
             before = size()
+            files_before = {str(path.relative_to(root / "repository")): (path.stat().st_size, path.stat().st_mtime_ns) for path in (root / "repository").rglob("*") if path.is_file()}
+            retention.prune(restic, dry_run=True)
+            files_after = {str(path.relative_to(root / "repository")): (path.stat().st_size, path.stat().st_mtime_ns) for path in (root / "repository").rglob("*") if path.is_file()}
+            self.assertEqual(files_before, files_after)
+            self.assertEqual(size(), before)
             retention.prune(restic)
             self.assertLess(size(), before // 2)
             restic("restore", "latest", "--target", str(root / "restored"), "--verify")
