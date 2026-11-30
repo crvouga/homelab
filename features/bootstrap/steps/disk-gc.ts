@@ -1041,3 +1041,56 @@ Then('Git packing completes before the oneshot reports success', (world) => {
   expect(packs.filter((name) => name.startsWith('tmp_pack_'))).toEqual([]);
   expect(packs.filter((name) => name.endsWith('.pack'))).toHaveLength(1);
 });
+
+const inventoryRun = new WeakMap<
+  BootstrapWorld,
+  ReturnType<typeof Bun.spawnSync>
+>();
+
+When(
+  'optional footprint inventory overruns its budget after cleanup reclaims {int} MiB with {int} failures',
+  (world, reclaimed: number, failures: number) => {
+    const result = Bun.spawnSync([
+      'python3',
+      '-I',
+      '-B',
+      '-c',
+      `
+import json, runpy, sys
+from pathlib import Path
+from unittest.mock import patch
+gc = runpy.run_path(sys.argv[1])
+report = Path(sys.argv[2]) / 'collection.json'
+report.write_text(json.dumps(dict(version=1, finished=1, reclaimedMiB=0)))
+outcome = dict(version=1, finished=100, reclaimedMiB=int(sys.argv[3]), operationFailures=int(sys.argv[4]))
+def measure(*args):
+    pending = json.loads(report.read_text())
+    assert pending['inventory']['status'] == 'pending', pending
+    assert {key: pending[key] for key in outcome} == outcome, pending
+    assert 'worktreesMiB' not in pending
+    raise gc['InventoryDeferred']('deadline')
+with patch.dict(gc['report_collection'].__globals__, measure=measure):
+    gc['report_collection'](str(report), outcome, sys.argv[2], [], None)
+final = json.loads(report.read_text())
+assert final['inventory']['status'] == 'deferred', final
+assert final['inventory']['reason'] == 'deadline', final
+assert {key: final[key] for key in outcome} == outcome, final
+assert 'worktreesMiB' not in final
+`,
+      gc,
+      world.directory('inventory-'),
+      String(reclaimed),
+      String(failures),
+    ]);
+    inventoryRun.set(world, result);
+  }
+);
+
+Then(
+  'the report recorded pending inventory before the scan and deferred inventory afterward',
+  (world) => {
+    const result = inventoryRun.get(world)!;
+    expect(String(result.stderr)).toBe('');
+    expect(result.exitCode).toBe(0);
+  }
+);
