@@ -28,6 +28,7 @@ import {
  */
 export interface WorkerDeployment {
   definition: FleetDefinition;
+  verifyConnectivity?: (node: FleetNode) => Promise<Check[]>;
   /** Applies a playbook of the package from the manager. */
   playbook: PackagePlaybook;
   /** One converge of the worker; `tailnetKey` is handed to its bootstrap. */
@@ -108,6 +109,8 @@ export async function deployWorker(
     )
   ) {
     result.checks.push(await nativeSsh(target, deployment));
+    if (deployment.verifyConnectivity)
+      result.checks.push(...(await deployment.verifyConnectivity(target)));
   }
   result.checks.unshift(...before, ...maintenance);
   return result;

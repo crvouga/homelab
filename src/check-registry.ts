@@ -384,6 +384,17 @@ export const CHECK_MEANINGS: Record<string, string> = {
   'source:bootstrap':
     'The approved bootstrap source is available on the manager.',
   'ssh:agent': 'The SSH agent exposes at least one identity.',
+  'ssh:configuration':
+    'The effective SSH alias reaches the declared native SSH destination, user and port without a proxy.',
+  'ssh:client':
+    'SSH connectivity was measured from the declared authenticated manager.',
+  'ssh:service': 'The destination native SSH preference is enabled.',
+  'ssh:policy':
+    'The effective destination SSH policy durably accepts the declared source and account with local forwarding.',
+  'ssh:policy-return':
+    'The effective manager SSH policy durably accepts the declared worker and account with local forwarding.',
+  'ssh:forwarding':
+    'A fresh strict SSH direct-tcpip channel reached the declared editor endpoint.',
   'ssh:auth': 'SSH key or agent authentication succeeded.',
   'ssh:disconnected': 'The SSH session was not lost while an operation ran.',
   'ssh:dns': 'The SSH host name resolved.',
