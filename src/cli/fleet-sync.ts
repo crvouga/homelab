@@ -649,6 +649,9 @@ async function preview(
         .map((node) => node.node)
         .filter((node): node is string => typeof node === 'string'),
       sources: planSources(settings.workspace, context.root),
+      ...(options.restartBusy === undefined
+        ? {}
+        : { restartBusy: options.restartBusy }),
       desktopPreferences: (canonicalDefinition.ides ?? ['t3']).includes('t3'),
       definitions: {
         applied: appliedDefinition(),

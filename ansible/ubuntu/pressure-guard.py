@@ -44,7 +44,10 @@ def io_delta(previous, current):
 
 
 def workloads(args):
-    yield from args.agent_tree.rglob('t3code-*.scope')
+    # Never kill a shared Codex provider to shed one shell tool.
+    yield from (group for group in args.agent_tree.rglob('t3code-*.scope')
+                if not group.name.startswith('t3code-codex-'))
+    yield from args.agent_tree.glob('homelab-tool-*.scope')
     # The drop-ins place new transient units in the shared slice. Jobs that
     # predate the policy can still be direct children of app.slice.
     for tree in (args.agent_tree, args.app_tree):

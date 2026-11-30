@@ -166,7 +166,7 @@
     mode: '0644'
     content: |
       # Managed by personal converge. Applies to every t3code-*.scope T3 starts for an agent.
-      # OOMPolicy=continue: the kernel kills the largest process in the agent; the agent itself keeps running.
+      # OOMPolicy=continue permits surviving processes to continue; it cannot protect the provider itself.
       # IOAccounting=yes: the pressure guard needs each agent's io.stat to tell a writer from a reader it blocks.
       [Scope]
       MemoryMax={{ resourceSafety.agentMemoryMax }}
@@ -174,6 +174,48 @@
       OOMPolicy=continue
       IOAccounting=yes
   register: agent_policy
+# Codex app-server serves many threads. Its shell tools are separately admitted
+# and capped; protecting the provider does not remove the aggregate hard cap.
+- name: Create shared-provider and tool policy directories
+  ansible.builtin.file:
+    path: '{{ item }}'
+    state: directory
+    owner: root
+    group: root
+    mode: '0755'
+  loop:
+    - /etc/systemd/user/t3code-codex-.scope.d
+    - /usr/local/lib/personal-fleet-agent-tool
+- name: Declare the shared Codex provider reserve
+  ansible.builtin.copy:
+    dest: /etc/systemd/user/t3code-codex-.scope.d/60-personal-fleet.conf
+    owner: root
+    group: root
+    mode: '0644'
+    content: |
+      # Managed by personal converge. A shared provider is not one shell tool.
+      [Scope]
+      MemoryMax=infinity
+      MemorySwapMax=infinity
+      MemoryMin={{ resourceSafety.agentTool.providerReserveMiB }}M
+      MemoryLow={{ resourceSafety.agentTool.providerReserveMiB }}M
+      OOMPolicy=continue
+  register: shared_provider_policy
+- name: Install bounded shell tool admission
+  ansible.builtin.copy:
+    src: '{{ playbook_dir }}/{{ item }}'
+    dest: '/usr/local/lib/personal-fleet-agent-tool/{{ item }}'
+    owner: root
+    group: root
+    mode: '0644'
+  loop: [agent-tool.py, agent-tool.bash]
+- name: Declare shell tool admission budgets
+  ansible.builtin.copy:
+    dest: /usr/local/lib/personal-fleet-agent-tool/agent-tool-policy.json
+    owner: root
+    group: root
+    mode: '0644'
+    content: '{{ resourceSafety.agentTool | to_nice_json }}'
 - name: Charge automatically named systemd-run jobs to the shared agent budget
   ansible.builtin.copy:
     dest: '/etc/systemd/user/run-.{{ item | lower }}.d/60-personal-fleet.conf'
@@ -241,7 +283,7 @@
     path: '{{ item.path }}'
     state: absent
   loop: '{{ agent_override_files.files }}'
-  when: item.path is match('^.*/app-t3code-agents(?:-[^/]*)?\.slice\.d/50-[^/]+\.conf$')
+  when: item.path is match('^.*/(?:app-t3code-agents(?:-[^/]*)?\\.slice|t3code-codex-[^/]+\\.scope)\\.d/50-[^/]+\\.conf$')
   register: agent_overrides
 - name: Restore declared pressure policy over worker user-service overrides
   ansible.builtin.file:
@@ -261,7 +303,7 @@
   ansible.builtin.systemd_service:
     scope: user
     daemon_reload: true
-  when: agent_policy.changed or transient_limits.changed or agent_slices.changed or agent_overrides.changed
+  when: agent_policy.changed or shared_provider_policy.changed or transient_limits.changed or agent_slices.changed or agent_overrides.changed
   failed_when: false
 - name: Run systemd-oomd
   ansible.builtin.systemd_service:

@@ -146,6 +146,10 @@ export function flags(text: string): FleetSyncOptions & CliOptions {
   for (let index = 0; index < words.length; index++) {
     const word = words[index]!;
     if (!word.startsWith('--')) throw new Error(`Not a flag: ${word}`);
+    if (word.startsWith('--no-')) {
+      options[camel(word.slice(5))] = false;
+      continue;
+    }
     const key = camel(word.slice(2));
     if (key === 'node')
       options[key] = [...((options[key] as string[]) ?? []), words[++index]!];

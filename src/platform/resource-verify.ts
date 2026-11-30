@@ -128,13 +128,44 @@ const memoryReserved: Probe = async (run) => {
     : ['AGENT_PRESSURE_KILL_ENABLED', PRESSURE_POLICY_REMEDY];
 };
 
-const agentsBounded: Probe = async (run) =>
-  (await run(['test', '-f', AGENT_DROP_IN])).ok
-    ? undefined
-    : [
+const agentsBounded: Probe = async (run) => {
+  for (const path of [
+    AGENT_DROP_IN,
+    '/etc/systemd/user/t3code-codex-.scope.d/60-personal-fleet.conf',
+    '/usr/local/lib/personal-fleet-agent-tool/agent-tool.bash',
+    '/usr/local/lib/personal-fleet-agent-tool/agent-tool.py',
+    '/usr/local/lib/personal-fleet-agent-tool/agent-tool-policy.json',
+  ]) {
+    if (!(await run(['test', '-f', path])).ok)
+      return [
         'AGENT_MEMORY_LIMIT_MISSING',
-        'T3 agent scopes have no per-agent memory limit. Reapply converge; new agents pick it up without restarts.',
+        'Run homelab converge to install shared-provider protection and shell tool memory admission.',
       ];
+  }
+  const scopes = await run([
+    'systemctl',
+    '--user',
+    'show',
+    't3code-codex-*.scope',
+    '--property=MemoryMax,MemoryMin',
+  ]);
+  const fields = scopes.stdout.trim().split('\n').filter(Boolean);
+  if (
+    !scopes.ok ||
+    fields.some(
+      (line) =>
+        (line.startsWith('MemoryMax=') && line !== 'MemoryMax=infinity') ||
+        (line.startsWith('MemoryMin=') &&
+          Number(line.slice('MemoryMin='.length)) <
+            policy.resourceSafety.agentTool.providerReserveMiB * MIB)
+    )
+  )
+    return [
+      'AGENT_LIMIT_OVERRIDDEN',
+      'Run homelab converge to migrate existing shared Codex scopes and remove stale property overrides. Verify a fresh Bash command enters a homelab-tool scope before heavy work.',
+    ];
+  return undefined;
+};
 
 const agentSliceBounded: Probe = async (run) => {
   const [slice, memory] = await Promise.all([
@@ -485,6 +516,28 @@ async function oomdAgentKills(run: Runner): Promise<number | undefined> {
   return oomdReadable ? oomdKills : undefined;
 }
 
+async function kernelProviderKills(run: Runner): Promise<number | undefined> {
+  const kernel = await run([
+    'sudo',
+    '-n',
+    'journalctl',
+    '--quiet',
+    '--dmesg',
+    '--since=24 hours ago',
+    '--output=cat',
+    '--grep=oom-kill:',
+  ]);
+  const kernelReadable =
+    kernel.ok || (kernel.reason === 'exit' && !kernel.stderr.trim());
+  return kernelReadable
+    ? kernel.stdout
+        .split('\n')
+        .filter(
+          (line) => /task=codex,/.test(line) && /app-t3code-agents/.test(line)
+        ).length
+    : undefined;
+}
+
 export async function pressureEvents(run: Runner): Promise<Check> {
   const id = 'worker:pressure-events';
   const events = await run([
@@ -505,6 +558,7 @@ export async function pressureEvents(run: Runner): Promise<Check> {
       status: 'warn',
       summary: 'Recent pressure guard activity could not be read.',
     };
+  const providerKills = await kernelProviderKills(run);
   const oomdKills = await oomdAgentKills(run);
   const { stops, dryRuns, unclassified } = pressureCounts(events.stdout);
   const count = stops.cpu + stops.io + stops.memory + stops.unknown;
@@ -513,16 +567,16 @@ export async function pressureEvents(run: Runner): Promise<Check> {
     '-e',
     '/run/personal-fleet-pressure-guard/active',
   ]);
-  const warn = Boolean(
-    count || unclassified || active.ok || oomdKills || oomdKills === undefined
-  );
+  const warn =
+    [count, unclassified, active.ok, oomdKills, providerKills].some(Boolean) ||
+    [oomdKills, providerKills].includes(undefined);
   const pressure = active.ok
     ? 'The guard currently reports sustained pressure.'
     : 'The sustained-pressure marker is absent.';
   return {
     id,
     status: warn ? 'warn' : 'pass',
-    summary: `In the last 24 hours the pressure guard stopped ${count} workloads (CPU: ${stops.cpu}, I/O: ${stops.io}, memory: ${stops.memory}, unknown cause: ${stops.unknown}). Dry runs: ${dryRuns}. Unclassified historical records: ${unclassified}. ${pressure} systemd-oomd agent kills: ${oomdKills ?? 'unavailable'}.`,
+    summary: `In the last 24 hours the pressure guard stopped ${count} workloads (CPU: ${stops.cpu}, I/O: ${stops.io}, memory: ${stops.memory}, unknown cause: ${stops.unknown}). Dry runs: ${dryRuns}. Unclassified historical records: ${unclassified}. ${pressure} systemd-oomd agent kills: ${oomdKills ?? 'unavailable'}. Kernel shared-provider OOM kills: ${providerKills ?? 'unavailable'}.`,
     ...(warn
       ? {
           remedy: {
