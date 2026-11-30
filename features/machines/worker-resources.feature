@@ -7,7 +7,8 @@ Feature: A worker's memory and disk guards are measured where they run
   policy).
 
   Background:
-    Given these commands answer:
+    Given the command "sudo -n journalctl …--dmesg…" succeeds
+    And these commands answer:
       | command                                                          | answer                                                                 |
       | systemctl is-active personal-fleet-pressure-guard.service        | prints active\n                                                        |
       | systemctl is-active systemd-oomd.service                         | prints active\n                                                        |
@@ -23,6 +24,11 @@ Feature: A worker's memory and disk guards are measured where they run
       | systemctl show --property=ManagedOOMSwap -- -.slice              | prints ManagedOOMSwap=kill\n                                           |
       | systemctl show --property=ManagedOOMMemoryPressure -- user@….service | prints ManagedOOMMemoryPressure=auto |
       | test -f /etc/systemd/user/t3code-.scope.d/60-personal-fleet.conf | succeeds                                                               |
+      | test -f /etc/systemd/user/t3code-codex-.scope.d/60-personal-fleet.conf | succeeds |
+      | test -f /usr/local/lib/personal-fleet-agent-tool/agent-tool.bash | succeeds |
+      | test -f /usr/local/lib/personal-fleet-agent-tool/agent-tool.py | succeeds |
+      | test -f /usr/local/lib/personal-fleet-agent-tool/agent-tool-policy.json | succeeds |
+      | systemctl --user show t3code-codex-*.scope … | prints MemoryMax=infinity\nMemoryMin=1073741824 |
       | systemctl --user show app-t3code-agents.slice …                    | prints LoadState=loaded\nMemoryHigh=5153751040\nMemoryMax=6012534784\nMemorySwapMax=4294967296\nTasksMax=3000\nCPUWeight=50\nIOWeight=50\nManagedOOMMemoryPressure=auto |
       | sudo -n journalctl …--unit=systemd-oomd.service… | succeeds |
       | systemctl --user show app-t3code-agents-*.slice … | prints auto |
@@ -47,7 +53,7 @@ Feature: A worker's memory and disk guards are measured where they run
     And the command "test -e /run/personal-fleet-pressure-guard/active" fails
     When the worker pressure interventions are inspected
     Then the check warns
-    And the summary of the check is "In the last 24 hours the pressure guard stopped 4 workloads (CPU: 1, I/O: 1, memory: 1, unknown cause: 1). Dry runs: 1. Unclassified historical records: 1. The sustained-pressure marker is absent. systemd-oomd agent kills: 0."
+    And the summary of the check is "In the last 24 hours the pressure guard stopped 4 workloads (CPU: 1, I/O: 1, memory: 1, unknown cause: 1). Dry runs: 1. Unclassified historical records: 1. The sustained-pressure marker is absent. systemd-oomd agent kills: 0. Kernel shared-provider OOM kills: 0."
     And the remedy of the check contains "Inspect current CPU, I/O and memory stalls"
 
   Scenario: An oomd kill warns without exposing journal contents
@@ -60,7 +66,7 @@ Feature: A worker's memory and disk guards are measured where they run
     And the command "test -e /run/personal-fleet-pressure-guard/active" fails
     When the worker pressure interventions are inspected
     Then the check warns
-    And the summary of the check is "In the last 24 hours the pressure guard stopped 0 workloads (CPU: 0, I/O: 0, memory: 0, unknown cause: 0). Dry runs: 0. Unclassified historical records: 0. The sustained-pressure marker is absent. systemd-oomd agent kills: 1."
+    And the summary of the check is "In the last 24 hours the pressure guard stopped 0 workloads (CPU: 0, I/O: 0, memory: 0, unknown cause: 0). Dry runs: 0. Unclassified historical records: 0. The sustained-pressure marker is absent. systemd-oomd agent kills: 1. Kernel shared-provider OOM kills: 0."
     And the remedy of the check contains "before retrying a session"
 
   Scenario: An unreadable oomd journal cannot prove no kills
@@ -69,7 +75,20 @@ Feature: A worker's memory and disk guards are measured where they run
     And the command "test -e /run/personal-fleet-pressure-guard/active" fails
     When the worker pressure interventions are inspected
     Then the check warns
-    And the summary of the check is "In the last 24 hours the pressure guard stopped 0 workloads (CPU: 0, I/O: 0, memory: 0, unknown cause: 0). Dry runs: 0. Unclassified historical records: 0. The sustained-pressure marker is absent. systemd-oomd agent kills: unavailable."
+    And the summary of the check is "In the last 24 hours the pressure guard stopped 0 workloads (CPU: 0, I/O: 0, memory: 0, unknown cause: 0). Dry runs: 0. Unclassified historical records: 0. The sustained-pressure marker is absent. systemd-oomd agent kills: unavailable. Kernel shared-provider OOM kills: 0."
+
+  Scenario: Kernel OOM kills of a shared provider warn even after pressure clears
+    Given the command "sudo -n journalctl …--dmesg…" prints:
+      """
+      oom-kill:constraint=CONSTRAINT_MEMCG,task_memcg=/app-t3code-agents.slice/t3code-codex-fixture.scope,task=codex,pid=42
+      oom-kill:constraint=CONSTRAINT_MEMCG,task_memcg=/unrelated.scope,task=codex,pid=99
+      """
+    And the command "sudo -n journalctl …--unit=systemd-oomd.service…" succeeds
+    And the command "sudo -n journalctl …--unit=personal-fleet-pressure-guard.service…" succeeds
+    And the command "test -e /run/personal-fleet-pressure-guard/active" fails
+    When the worker pressure interventions are inspected
+    Then the check warns
+    And the summary of the check is "In the last 24 hours the pressure guard stopped 0 workloads (CPU: 0, I/O: 0, memory: 0, unknown cause: 0). Dry runs: 0. Unclassified historical records: 0. The sustained-pressure marker is absent. systemd-oomd agent kills: 0. Kernel shared-provider OOM kills: 1."
 
   Scenario: A guarded worker with headroom passes
     When the resource safety of the worker whose home is "/home/fixture" is measured
@@ -91,6 +110,7 @@ Feature: A worker's memory and disk guards are measured where they run
       | Thread pressure killing | systemctl --user show app-t3code-agents-*.slice … | prints auto\nkill | AGENT_PRESSURE_KILL_ENABLED |
       | Aggregate pressure killing | systemctl --user show app-t3code-agents.slice … | prints LoadState=loaded\nManagedOOMMemoryPressure=kill | AGENT_PRESSURE_KILL_ENABLED |
       | A missing agent slice | systemctl --user show app-t3code-agents.slice … | prints LoadState=not-found | AGENT_SLICE_MISSING |
+      | A stale shared provider cap | systemctl --user show t3code-codex-*.scope … | prints MemoryMax=9192091648\nMemoryMin=0 | AGENT_LIMIT_OVERRIDDEN |
       | An overridden agent cap | systemctl --user show app-t3code-agents.slice … | prints LoadState=loaded\nMemoryMax=infinity\nManagedOOMMemoryPressure=auto | AGENT_LIMIT_OVERRIDDEN |
       | A stale collector budget | systemctl show --property=MemoryMax -- personal-fleet-disk-gc.service | prints MemoryMax=536870912 | DISK_GC_MEMORY_POLICY_STALE |
       | A disk GC that stopped running | date +%s | prints 200000 | DISK_GC_RUN_STALE |

@@ -60,3 +60,12 @@ Feature: A quiet session survives another workload's stalls
       | agents/run-p100-i200.service    |
       | run-p100-i200.scope             |
       | agents/run-p100-i200.scope      |
+
+  Scenario: A shared Codex provider is never the CPU pressure victim
+    Given host CPU PSI is 80 percent
+    And these scopes hold memory in the worker cgroup tree:
+      | scope                             | memory | swap | bytes per second | io psi | cpu percent |
+      | agents/t3code-codex-shared.scope   | 400    | 10   | 0                | 0      | 95          |
+      | agents/homelab-tool-fixture.scope  | 400    | 10   | 0                | 0      | 90          |
+    When the guard samples host I/O PSI "0,0,0,0,0,0" every 10 seconds with 0 device bytes per second, threshold 50, duration 30 and cooldown 120
+    Then it records 1 kills and only "agents/homelab-tool-fixture.scope" receives a kill

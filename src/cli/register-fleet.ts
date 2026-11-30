@@ -238,6 +238,10 @@ function registerSync({ program, defaults, complete }: Registration) {
       'Restart a worker T3 for a new release or policy even while agent turns run, which ends them (the default)'
     )
     .option(
+      '--no-restart-busy',
+      'Defer a worker T3 restart until idle, subject to the existing recovery deadline'
+    )
+    .option(
       '--allow-unmerged',
       'Converge to a revision that is not on the default branch of the source repository; without it such a revision is refused before anything changes'
     )

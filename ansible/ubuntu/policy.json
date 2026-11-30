@@ -274,7 +274,13 @@
     "diskGcScript": "/usr/local/lib/personal-fleet-disk-gc.py",
     "diskGcMemoryMaxMiB": 2048,
     "diskGcGitTempHours": 1,
-    "diskGcFetchMaxMiB": 256
+    "diskGcFetchMaxMiB": 256,
+    "agentTool": {
+      "memoryMiB": 4096,
+      "reserveMiB": 2048,
+      "swapMiB": 512,
+      "providerReserveMiB": 1024
+    }
   },
   "clock": {
     "warnOffsetSeconds": 2,

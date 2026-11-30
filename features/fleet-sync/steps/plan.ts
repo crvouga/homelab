@@ -93,13 +93,14 @@ Given('no repository on the manager holds an older revision', (world) => {
 });
 
 When(
-  /^the plan from "([^"]*)" to "([^"]*)" is made for the machines "([^"]*)"(?:, restarting a busy T3)?$/,
-  async (world, from: string, to: string, machines: string) => {
+  /^the plan from "([^"]*)" to "([^"]*)" is made for the machines "([^"]*)"(?:, (restarting a busy T3|keeping running turns))?$/,
+  async (world, from: string, to: string, machines: string, mode?: string) => {
     const made = await syncPlan(
       {
         from,
         to,
         state: 'in-sync',
+        ...(mode === 'keeping running turns' ? { restartBusy: false } : {}),
         nodes: machines.split(',').map((node) => node.trim()),
         sources: ['/checkout'],
         ...(definitions.has(world)

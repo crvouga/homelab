@@ -260,7 +260,9 @@ function requested(
   options: FleetSyncOptions
 ): Pick<BootstrapPayload, 'restartBusy' | 'allowMiseDowngrade'> {
   return {
-    ...(options.restartBusy ? { restartBusy: true } : {}),
+    ...(options.restartBusy === undefined
+      ? {}
+      : { restartBusy: options.restartBusy }),
     ...(allowsMiseDowngrade(options, options.revision)
       ? { allowMiseDowngrade: true }
       : {}),
