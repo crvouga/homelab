@@ -39,6 +39,12 @@ fixture SSH identities, trusts only that explicit host key, and uses QEMU's
 private forwarded SSH port. It does not mount host credentials, host networking,
 the Docker socket, or production application data. All VM logs and fixture keys
 remain under the private temporary directory; do not publish that directory.
+The runner keeps private artifacts under `~/homelab-vm-evidence/`, outside
+the disposable cache cleaned by worker policy. Remove them after diagnosis.
+The quiet memory session runs until the observer cleans it up, so slow reclaim
+cannot expire its lifetime and masquerade as a pressure kill. Successful hard-cap
+containment records the effective OOM policy and child result in
+`memory-containment.log`; availability failures retain separate service/journal evidence.
 Every run requires a new artifact directory. A directory with an existing
 guest disk is refused before boot: a partially modified guest is not a known
 fixture. The immutable Ubuntu base image may be copied into a new directory,

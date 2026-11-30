@@ -87,7 +87,12 @@ for dir in "$cg" "$(dirname "$cg")"; do
   grep -E '^(pgscan|pgsteal) ' "$dir/memory.stat"
 done
 grep -E '^pswp(in|out) ' /proc/vmstat"""
-    result = subprocess.run(ssh + [command], check=True, capture_output=True, text=True, timeout=5)
+    result = subprocess.run(ssh + [command], capture_output=True, text=True, timeout=5)
+    if result.returncode:
+        diagnosis = subprocess.run(ssh + ['systemctl --user show t3code-headless.service homelab-quiet.service -p ActiveState,SubState,Result,MainPID; sudo journalctl -u systemd-oomd -u personal-fleet-pressure-guard --since=20min --no-pager -o cat; journalctl --user -u homelab-quiet.service --since=20min --no-pager -o cat'],
+                                   capture_output=True, text=True, timeout=15)
+        (ROOT / 'pressure-availability-failure.log').write_text(result.stdout + result.stderr + diagnosis.stdout + diagnosis.stderr)
+        raise RuntimeError('Memory trial availability failed; inspect private artifact pressure-availability-failure.log')
     print(json.dumps(dict(ssh_ms=round(1000 * (time.monotonic() - start)),
                           quiet='active', samples=result.stdout.splitlines())), flush=True)
 
@@ -127,7 +132,9 @@ with tempfile.TemporaryFile() as f:
     ready = memory_fixture_ready(ssh, run, SERVER, answers(SERVER))
     (ROOT / 'memory-readiness.json').write_text(json.dumps({'ready': ready}))
     print('memory fixture ready: ' + ', '.join(ready), flush=True)
-    run(ssh + [f'systemd-run --user --unit={QUIET} --slice={THREAD}.slice sleep 240'])
+    # The observer owns this lifetime. A fixed sleep can expire during slow
+    # reclaim and incorrectly report a killed session after containment passed.
+    run(ssh + [f'systemd-run --user --unit={QUIET} --slice={THREAD}.slice sleep infinity'])
     unit = BUSY
     launch = (f'systemd-run --user --unit={unit} --slice={THREAD}.slice '
               '--property=MemoryHigh=24M --property=MemoryMax=256M --property=RuntimeMaxSec=150 ')
@@ -181,9 +188,10 @@ assert after > before
 assert int((group / 'memory.peak').read_text()) <= 256 * 1024 * 1024
 """
         subprocess.run(ssh + ['cat > runaway-fixture.py'], input=runaway.encode(), check=True)
-        run(ssh + [f'systemd-run --user --scope --unit=t3code-runaway --slice={THREAD}.slice '
+        containment = run(ssh + [f'systemd-run --user --scope --unit=t3code-runaway --slice={THREAD}.slice '
                    '--property=MemoryHigh=192M --property=MemoryMax=256M --property=MemorySwapMax=0 '
                    'python3 -u runaway-fixture.py'])
+        (ROOT / 'memory-containment.log').write_text(containment.stdout + containment.stderr)
         pressure_sample(ssh)
         print('SSH and the quiet session stayed live while the hard cap contained a thrashing session', flush=True)
     finally:

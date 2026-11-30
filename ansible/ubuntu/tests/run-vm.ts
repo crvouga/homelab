@@ -67,7 +67,8 @@ export function run(mode: Mode): number {
   const revision = must(['git', 'rev-parse', 'HEAD'], true).trim();
   // Both the guest source and compiled observer must describe this commit.
   must(['git', 'diff', '--quiet', 'HEAD']);
-  const cache = join(homedir(), '.cache');
+  // Evidence must survive the worker's disposable-cache garbage collection.
+  const cache = join(homedir(), 'homelab-vm-evidence');
   mkdirSync(cache, { recursive: true });
   const directory = mkdtempSync(join(cache, `fleet-vm-${mode}.`));
   for (const part of ['vm', 'source', 'verification', 'workspace'])
