@@ -60,4 +60,4 @@ Feature: A pull request reaches a release with nobody attending
 
   Scenario: A failed VM test keeps its evidence
     Then the "Ubuntu VM" workflow runs on "workflow_dispatch"
-    And its "vm" job keeps "~/.cache/fleet-vm-*/vm/*.log" when it fails
+    And its "vm" job keeps "~/homelab-vm-evidence/fleet-vm-*/vm/*.log" when it fails
