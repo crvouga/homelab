@@ -18,8 +18,9 @@ Feature: A worker's memory and disk guards are measured where they run
       | date +%s | prints 100900 |
       | systemctl show personal-fleet-disk-gc.service --property=Result --value | prints success |
       | cat /proc/uptime | prints 30000.0 5000.0 |
-      | systemctl show --property=MemoryMax -- user.slice                | prints MemoryMax=29720510464\n                                         |
+      | systemctl show --property=MemoryMax -- user.slice                | prints MemoryMax=7516192768\n                                         |
       | systemctl show --property=ManagedOOMSwap -- -.slice              | prints ManagedOOMSwap=kill\n                                           |
+      | systemctl show --property=ManagedOOMMemoryPressure -- user@….service | prints ManagedOOMMemoryPressure=auto |
       | test -f /etc/systemd/user/t3code-.scope.d/60-personal-fleet.conf | succeeds                                                               |
       | systemctl --user show app-t3code-agents.slice …                    | prints LoadState=loaded\nMemoryHigh=5153751040\nMemoryMax=6012534784\nMemorySwapMax=4294967296\nTasksMax=3000\nCPUWeight=50\nIOWeight=50\nManagedOOMMemoryPressure=auto |
       | sudo -n journalctl …--unit=systemd-oomd.service… | succeeds |
@@ -85,6 +86,7 @@ Feature: A worker's memory and disk guards are measured where they run
 
     Examples:
       | what is wrong              | command                                               | answer                                    | summary                 |
+      | User-service pressure killing | systemctl show --property=ManagedOOMMemoryPressure -- user@….service | prints ManagedOOMMemoryPressure=kill | AGENT_PRESSURE_KILL_ENABLED |
       | Thread pressure killing | systemctl --user show app-t3code-agents-*.slice … | prints auto\nkill | AGENT_PRESSURE_KILL_ENABLED |
       | Aggregate pressure killing | systemctl --user show app-t3code-agents.slice … | prints LoadState=loaded\nManagedOOMMemoryPressure=kill | AGENT_PRESSURE_KILL_ENABLED |
       | A missing agent slice | systemctl --user show app-t3code-agents.slice … | prints LoadState=not-found | AGENT_SLICE_MISSING |
@@ -93,6 +95,7 @@ Feature: A worker's memory and disk guards are measured where they run
       | A disabled disk GC timer | systemctl is-enabled personal-fleet-disk-gc.timer | prints disabled | DISK_GC_TIMER_MISSING |
       | A stopped disk guard       | systemctl is-active personal-fleet-disk-guard.service | fails printing failed\n                   | DISK_GUARD_INACTIVE |
       | A stopped disk GC timer    | systemctl is-active personal-fleet-disk-gc.timer      | fails printing inactive\n                 | DISK_GC_TIMER_MISSING |
+      | A user cap with no host reserve | systemctl show --property=MemoryMax -- user.slice | prints MemoryMax=8589934592 | MEMORY_RESERVE_MISSING |
       | Uncapped user memory       | systemctl show --property=MemoryMax -- user.slice     | prints MemoryMax=infinity\n               | MEMORY_RESERVE_MISSING  |
       | Disk swap without zram | cat /proc/swaps | prints Filename Type Size Used Priority\n/swap.img file 8388604 0 -2 | ZRAM_PRIORITY_MISMATCH |
       | Wrong reclaim tuning | cat /proc/sys/vm/swappiness /proc/sys/vm/page-cluster | prints 60\n3 | ZRAM_RECLAIM_MISMATCH |

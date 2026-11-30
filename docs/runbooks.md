@@ -14,7 +14,7 @@ It reads a code by where it stands, never by the word it ends with. The CLI
 proxy documents the codes of its own commands in
 [its README](../cliproxy/README.md); the ones converge reports are here.
 
-There are 507 codes; 111 need a person.
+There are 508 codes; 111 need a person.
 
 ## Bootstrap of a new or returning worker
 
@@ -98,7 +98,7 @@ There are 507 codes; 111 need a person.
 - `MEMORY_RESERVE_MISSING`: memory reserve missing.
 - `RESOURCE_CAPACITY_REQUIRED`: resource capacity required.
 - `OOMD_INACTIVE`: systemd-oomd has stopped.
-- `AGENT_PRESSURE_KILL_ENABLED`: an aggregate or active thread slice still enables pressure killing, or its policy could not be measured. Run `homelab converge`; it migrates existing slices and their property overrides without restarting agents. Inspect higher-priority drop-ins if it persists.
+- `AGENT_PRESSURE_KILL_ENABLED`: the worker user service, an aggregate slice or an active thread slice still enables pressure killing, or its policy could not be measured. Run `homelab converge`; it migrates existing slices and their property overrides without restarting agents. Inspect higher-priority drop-ins if it persists.
 - `PRESSURE_GUARD_INACTIVE`: the pressure guard has stopped.
 - `DISK_GUARD_INACTIVE`: the disk guard has stopped.
 - `DISK_GC_TIMER_MISSING`: the disk GC timer is missing, stopped or disabled.
@@ -117,6 +117,7 @@ There are 507 codes; 111 need a person.
 - `ZRAM_RECLAIM_MISMATCH`: reapply converge to restore the VM reclaim settings.
 - `SWAP_MISSING`: swap missing.
 - `TMP_QUOTA_EXHAUSTED`: tmp quota exhausted.
+- `UBUNTU_BASELINE_TIMEOUT`: the Ubuntu baseline reached its thirty-minute installation deadline. Inspect snapshot connectivity and package-manager activity before retrying converge. The earlier fifteen-minute budget could expire during cold snapshot downloads.
 - `UBUNTU_BASELINE_INCOMPLETE`: ubuntu baseline incomplete.
 - `UBUNTU_BASELINE_MISMATCH`: ubuntu baseline mismatch. **Needs a person.**
 - `UBUNTU_LINGER_REQUIRED`: ubuntu linger required.
