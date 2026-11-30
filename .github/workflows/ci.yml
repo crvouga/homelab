@@ -111,6 +111,8 @@ jobs:
       - run: bun run format
       - run: bun run tc
       - run: bun run lint
+      - name: Test the VM setup and snapshot examples without a machine
+        run: mise exec python -- bun run test:vm-setup
       # The runner's own PowerShell runs bootstrap/bootstrap.ps1 (@pwsh in
       # features/bootstrap): Windows PowerShell is the machine's there too,
       # never a pinned tool. A runner without it fails instead of skipping.

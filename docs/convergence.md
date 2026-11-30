@@ -13,6 +13,7 @@ is missing from it.
 
 | Playbook                                   | Converges                                                                          |
 | ------------------------------------------ | ---------------------------------------------------------------------------------- |
+| `ansible/ubuntu/tests/fixture.yml`         | Disposable VM setup only: marker-gated package timers and package-lock readiness   |
 | `ansible/ubuntu/baseline.yml`              | A worker's packages, Docker, services, power, user, SSH, disk                      |
 | `ansible/ubuntu/native-ssh.yml`            | Enroll and verify native SSH in both directions                                    |
 | `ansible/ubuntu/t3-mesh.yml`               | Replace or create one declared full-access T3 grant                                |

@@ -1,0 +1,39 @@
+---
+# Only the disposable guest seeded by vm.py may run this play. Timers are
+# stopped before waiting; an active package transaction is never killed.
+- name: Prepare the disposable VM package-manager fixture
+  hosts: localhost
+  connection: local
+  become: true
+  gather_facts: false
+  tasks:
+    - name: Read the disposable guest marker
+      ansible.builtin.slurp:
+        src: /etc/homelab-disposable-vm
+      register: disposable_marker
+    - name: Refuse a machine outside the disposable fixture
+      ansible.builtin.assert:
+        that: disposable_marker.content | b64decode | trim == 'homelab-disposable-vm'
+        fail_msg: This play is only for the disposable VM fixture.
+    - name: Prevent a new unattended package transaction during verification
+      ansible.builtin.systemd_service:
+        name: '{{ item }}'
+        state: stopped
+        enabled: false
+      loop: [apt-daily.timer, apt-daily-upgrade.timer]
+    - name: Wait for existing package transactions to finish without interrupting them
+      ansible.builtin.command:
+        argv:
+          - /usr/bin/python3
+          - -c
+          - |
+            import fcntl
+            handles = [open(path, 'r+') for path in ['/var/lib/dpkg/lock-frontend', '/var/lib/dpkg/lock']]
+            for handle in handles:
+                fcntl.lockf(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
+      changed_when: false
+      check_mode: false
+      register: package_idle
+      until: package_idle.rc == 0
+      retries: 180
+      delay: 5

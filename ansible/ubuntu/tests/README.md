@@ -39,8 +39,28 @@ fixture SSH identities, trusts only that explicit host key, and uses QEMU's
 private forwarded SSH port. It does not mount host credentials, host networking,
 the Docker socket, or production application data. All VM logs and fixture keys
 remain under the private temporary directory; do not publish that directory.
-Reuse the directory for an existing-machine rerun; use a new directory for a
-fresh-machine test. VM termination is bounded even after a failed assertion.
+Every run requires a new artifact directory. A directory with an existing
+guest disk is refused before boot: a partially modified guest is not a known
+fixture. The immutable Ubuntu base image may be copied into a new directory,
+but never the guest disk or seed. VM termination is bounded after a failure.
+
+Commit fixture changes before running. The runner checks the host's Bun
+against `mise.toml`, Docker access, Git and KVM, then archives committed HEAD
+and records the revision and tooling image ID in `vm/setup.json`. It checks
+the compiled observer against that same clean revision. The VM mounts the
+archive, rather than the live checkout, and uses an explicit Python
+entrypoint. The created container holds the image while isolated setup
+tests run, so image pruning cannot replace its tooling.
+
+On the guest, the fixture play checks its disposable marker, disables future
+APT timers, and waits up to fifteen minutes for existing package transactions
+to finish. It never removes locks or kills package transactions. The normal
+baseline repairs interrupted package state. Immediately before memory
+verification, read-only gates require the fixture files and observer, idle
+and clean package state, zram, the memory controller, and T3's active service
+and responding local API. `memory-readiness.json` records those gates.
+A failed gate is a setup failure; no memory workload is started. Fix the
+setup and use a new artifact directory instead of retrying that guest.
 
 The tracked test covers:
 

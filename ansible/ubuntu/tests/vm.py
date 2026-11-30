@@ -13,8 +13,11 @@ import time
 import tomllib
 import urllib.request
 
+from vm_fixture import memory_fixture_ready, validate_fixture_paths
+
 ROOT = Path('/artifacts')
-BOOTSTRAP = Path('/bootstrap/revision').exists()
+MODE = os.environ.get('HOMELAB_VM_MODE', 'baseline')
+BOOTSTRAP = MODE == 'bootstrap'
 # The desktop session needs a desktop installed in the guest: several GiB and
 # a graphical login on QEMU's virtual display. Opt in with FLEET_TEST_DESKTOP=1.
 DESKTOP = os.environ.get('FLEET_TEST_DESKTOP') == '1'
@@ -89,7 +92,6 @@ grep -E '^pswp(in|out) ' /proc/vmstat"""
 
 def test_agent_pressure(ssh):
     """Exercise reclaim inside a small test cgroup in the disposable guest."""
-    run(ssh + ["""test "$(swapon --show=NAME,PRIO --noheadings | sort -k2,2nr | head -1 | awk '{print $1}')" = /dev/zram0"""])
     # Keep the fixture small enough that even without oomd its hard cap bounds
     # the damage. File-backed pages drive reclaim on repeated scans.
     script = """import mmap, sys, tempfile, time
@@ -120,6 +122,9 @@ with tempfile.TemporaryFile() as f:
     archive = subprocess.run(['tar', '-C', '/workspace', '-cf', '-', 'cliproxy/tests', 'cliproxy/scripts', 'cliproxy/models.json'],
                              capture_output=True, check=True)
     subprocess.run(ssh + ['tar -xf -'], input=archive.stdout, check=True)
+    ready = memory_fixture_ready(ssh, run, SERVER, answers(SERVER))
+    (ROOT / 'memory-readiness.json').write_text(json.dumps({'ready': ready}))
+    print('memory fixture ready: ' + ', '.join(ready), flush=True)
     run(ssh + [f'systemd-run --user --unit={QUIET} --slice={THREAD}.slice sleep 240'])
     unit = BUSY
     launch = (f'systemd-run --user --unit={unit} --slice={THREAD}.slice '
@@ -237,6 +242,7 @@ sudo journalctl -u personal-fleet-pressure-guard --since=@{started} -o cat | gre
 
 def main():
     ROOT.mkdir(exist_ok=True)
+    validate_fixture_paths('/workspace', ROOT, '/verification', MODE, '/bootstrap' if BOOTSTRAP else None)
     image = ROOT / 'ubuntu.img'
     if not image.exists():
         with urllib.request.urlopen('https://cloud-images.ubuntu.com/releases/resolute/release-20261016/ubuntu-26.04-server-cloudimg-amd64.img', timeout=60) as response, image.open('wb') as target:
@@ -258,6 +264,10 @@ users:
     shell: /bin/bash
     ssh_authorized_keys:
       - {(ROOT / 'client.pub').read_text().strip()}
+write_files:
+  - path: /etc/homelab-disposable-vm
+    permissions: '0400'
+    content: homelab-disposable-vm
 ssh_keys:
   ed25519_private: |
 {private}
@@ -272,11 +282,7 @@ ssh_keys:
     log = (ROOT / 'serial.log').open('w')
     vm = subprocess.Popen(['qemu-system-x86_64', '-enable-kvm', '-cpu', 'host', '-smp', '2', '-m', '4096', '-display', 'none', '-serial', 'stdio', '-drive', f'file={ROOT}/guest.qcow2,if=virtio', '-drive', f'file={ROOT}/seed.img,format=raw,if=virtio', '-netdev', 'user,id=net0,hostfwd=tcp:127.0.0.1:2222-:22' + ''.join(f',hostfwd=tcp:127.0.0.1:{port}-:{port}' for port in (TAILNET_ONLY_PORT, PUBLIC_PORT)), '-device', 'virtio-net-pci,netdev=net0'], stdout=log, stderr=log)
     try:
-        for _ in range(120):
-            attempt = subprocess.run(ssh + ['true'], capture_output=True, timeout=5)
-            if attempt.returncode == 0:
-                break
-            time.sleep(2)
+        wait_for(ssh, 'true', 240, 'VM fixture SSH did not become ready; memory verification did not start')
         if BOOTSTRAP:
             # The bootstrap starts as soon as SSH answers, as a pipeline would:
             # it waits for the machine's own first boot (cloud-init) itself.
@@ -333,6 +339,9 @@ sudo systemd-run --unit=fixture-roster --working-directory="$HOME/roster" openss
         run(ssh + ['mkdir -p baseline && mkdir -p work && printf preserved > work/uncommitted'])
         archive = subprocess.run(['tar', '-C', '/workspace/ansible/ubuntu', '-cf', '-', '.'], capture_output=True, check=True).stdout
         subprocess.run(ssh + ['tar -C baseline -xf -'], input=archive, capture_output=True, check=True)
+        setup = run(ssh + ['cd baseline && ansible-playbook tests/fixture.yml'])
+        (ROOT / 'fixture-setup.log').write_text(setup.stdout + setup.stderr)
+        print('fixture setup ready: files installed; package timers disabled; existing transactions finished', flush=True)
         command = "cd baseline && ansible-playbook baseline.yml --extra-vars '" + json.dumps({'development_user': 'fleettest', 'development_uid': 1000, 'development_home': HOME, 'tailscale_address': '100.64.0.2', 'ssh_port': 22, 'worker_exposure': EXPOSURE}) + "'"
         first = run(ssh + [command])
         (ROOT / 'first-apply.log').write_text(first.stdout + first.stderr)

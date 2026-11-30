@@ -21,7 +21,10 @@ import time
 import urllib.error
 import urllib.request
 
+from pin_examples import synchronize_snapshot_examples
+
 POLICY = Path(__file__).resolve().parents[1] / 'policy.json'
+AUDIT_FEATURE = Path(__file__).resolve().parents[3] / 'features/machines/worker-audit.feature'
 COMPONENTS = ('main', 'universe', 'restricted', 'multiverse')
 ATTEMPTS = 5
 # Few enough parallel fetches to stay polite to a mirror that is struggling.
@@ -107,15 +110,23 @@ def advance(policy):
                 if newest != previous:
                     group[name] = newest
                     changed += 1
+    examples = AUDIT_FEATURE.read_text()
+    updated_examples = synchronize_snapshot_examples(examples, policy)
     if changed:
         policy['snapshot'] = snapshot
         POLICY.write_text(json.dumps(policy, indent=2) + '\n')
+    if updated_examples != examples:
+        AUDIT_FEATURE.write_text(updated_examples)
     print(f'Ubuntu snapshot: {changed} pins advanced')
     return 0
 
 
 def main():
     policy = json.loads(POLICY.read_text())
+    if sys.argv[1:] == ['--sync-examples']:
+        AUDIT_FEATURE.write_text(synchronize_snapshot_examples(AUDIT_FEATURE.read_text(), policy))
+        print('Ubuntu snapshot examples synchronized')
+        return 0
     if sys.argv[1:] == ['--advance']:
         return advance(policy)
     missing = []
