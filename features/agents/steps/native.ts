@@ -4,7 +4,6 @@ import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { render } from '../../../src/agents/render';
 import { select } from '../../../src/agents/registry';
-import { rewriteAuthenticate } from '../../../src/agents/launch';
 import {
   NATIVE_AGENTS,
   parsePins,
@@ -485,20 +484,3 @@ Then(
     expect(machine(world).commands.ran(launches(launcher))).toHaveLength(count);
   }
 );
-
-// ── Antigravity's sign-in ────────────────────────────────────────────────
-
-const signIn = part(() => ({ sent: '', received: '' }));
-
-When('T3 sends Antigravity the message:', (world, message: string) => {
-  signIn(world).sent = message;
-  signIn(world).received = rewriteAuthenticate(message);
-});
-
-Then('Antigravity receives:', (world, message: string) => {
-  expect(JSON.parse(signIn(world).received)).toEqual(JSON.parse(message));
-});
-
-Then('Antigravity receives the message unchanged', (world) => {
-  expect(signIn(world).received).toBe(signIn(world).sent);
-});

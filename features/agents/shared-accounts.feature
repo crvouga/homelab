@@ -10,8 +10,6 @@ Feature: Shared provider accounts
       | claude-a@example.com/claude-sonnet-5-5     |
       | claude-b@example.com/claude-sonnet-5-5     |
       | codex-a@example.com/gpt-x                  |
-      | antigravity-a@example.com/gemini-3.8-flash |
-      | antigravity-a@example.com/gemini-3-flash   |
       | devin/claude-opus-5-5                      |
       | xai-a@example.com/grok                     |
 
@@ -26,7 +24,6 @@ Feature: Shared provider accounts
         | claude   | a@example.com | claude-a@example.com      | claude-sonnet-5-5, claude-haiku-5-5 |
         | claude   | b@example.com | claude-b@example.com      | claude-sonnet-5-5                   |
         | codex    | a@example.com | codex-a@example.com       | gpt-x                               |
-        | antigravity | a@example.com | antigravity-a@example.com | gemini-3.8-flash, gemini-3-flash |
 
     Scenario: A model that no account owns puts nobody on the roster
       Given the proxy lists only the model "claude-opus-5-5"
@@ -64,7 +61,7 @@ Feature: Shared provider accounts
 
     Scenario: The roster is asked of the proxy with the machine's own key
       When the roster is asked of the proxy with the key "key"
-      Then the roster has 4 accounts
+      Then the roster has 3 accounts
 
     Scenario Outline: A proxy that answers <status> without its models is not an empty roster
       Given the proxy answers a request for its models with the status <status> and no list
@@ -79,8 +76,8 @@ Feature: Shared provider accounts
   Rule: Only a real account of a routed tool has a prefix
 
     Scenario: An account's models carry the prefix of its provider
-      When the prefix of the "antigravity" account "a@example.com" is asked for
-      Then the prefix is "antigravity-a@example.com"
+      When the prefix of the "codex" account "a@example.com" is asked for
+      Then the prefix is "codex-a@example.com"
 
     Scenario Outline: <what> has no prefix
       When the prefix of the "<tool>" account "<email>" is asked for
@@ -100,13 +97,6 @@ Feature: Shared provider accounts
       When "claude" is launched on the machine "node" for the account "a@example.com", with its profile in "/tmp/x/claude/proxy"
       Then its environment sets "ANTHROPIC_BASE_URL" to "http://127.0.0.1:9"
       And its environment sets "ANTHROPIC_DEFAULT_HAIKU_MODEL" to "claude-haiku-5-5"
-
-    Scenario: Antigravity talks to a relay that pins the model it names in the path
-      Antigravity speaks the Gemini protocol, which names the model in the
-      request path; the relay adds the account's prefix there.
-      Given a relay that listens at "http://127.0.0.1:9"
-      When "antigravity" is launched on the machine "node" for the account "a@example.com", with its profile in "/tmp/x/antigravity/proxy"
-      Then its environment sets "GOOGLE_GEMINI_BASE_URL" to "http://127.0.0.1:9"
 
     Scenario: An account that is not signed in on the proxy is refused
       When "codex" is launched on the machine "node" for the account "b@example.com", with its profile in "/tmp/x/codex/proxy"

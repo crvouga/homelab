@@ -18,7 +18,6 @@ Feature: A proxy outage is retried by every launcher and then named
     Examples:
       | tool        | how                                                                                      |
       | claude      | its environment sets "ANTHROPIC_BASE_URL" to "http://127.0.0.1:4000"                     |
-      | antigravity | its environment sets "GOOGLE_GEMINI_BASE_URL" to "http://127.0.0.1:4000"                 |
       | codex       | it is given the arguments "-c model_providers.personal_proxy.base_url=\"http://127.0.0.1:4000/v1\"" |
       | grok        | no relay is started                                                                      |
 

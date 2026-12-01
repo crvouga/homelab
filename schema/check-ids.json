@@ -51,30 +51,6 @@
       }
     },
     {
-      "id": "agent:antigravity",
-      "meaning": "A coding agent CLI is installed at its pinned version on this machine.",
-      "severity": "required",
-      "repair": {
-        "manual": "Re-converge the machine with converge; an agent that needs a sign-in is a person’s."
-      }
-    },
-    {
-      "id": "agent:antigravity:session",
-      "meaning": "The shared account of a coding agent is signed in and usable.",
-      "severity": "required",
-      "repair": {
-        "manual": "Re-converge the machine with converge; an agent that needs a sign-in is a person’s."
-      }
-    },
-    {
-      "id": "agent:antigravity:version",
-      "meaning": "A coding agent runs the version the fleet pins.",
-      "severity": "required",
-      "repair": {
-        "manual": "Re-converge the machine with converge; an agent that needs a sign-in is a person’s."
-      }
-    },
-    {
       "id": "agent:claude",
       "meaning": "A coding agent CLI is installed at its pinned version on this machine.",
       "severity": "required",
@@ -248,14 +224,6 @@
       "severity": "required",
       "repair": {
         "manual": "Re-converge the machine with converge; an agent that needs a sign-in is a person’s."
-      }
-    },
-    {
-      "id": "auth:antigravity",
-      "meaning": "Not applicable: antigravity has no sign-in of its own on this machine; its summary names the check that proves its access instead.",
-      "severity": "advisory",
-      "repair": {
-        "manual": "It needs a person: a sign-in, an approval or a choice only the operator can make."
       }
     },
     {
@@ -1148,22 +1116,6 @@
         "manual": "It is a property of the hardware, the firmware or the operating system release, which no command changes."
       },
       "requirement": true
-    },
-    {
-      "id": "provider:antigravity:authentication",
-      "meaning": "A proxy provider authenticates unattended.",
-      "severity": "required",
-      "repair": {
-        "manual": "It needs a person: a sign-in, an approval or a choice only the operator can make."
-      }
-    },
-    {
-      "id": "provider:antigravity:inference",
-      "meaning": "A proxy provider answers a bounded inference round trip.",
-      "severity": "required",
-      "repair": {
-        "manual": "It needs a person: a sign-in, an approval or a choice only the operator can make."
-      }
     },
     {
       "id": "provider:claude:authentication",

@@ -24,25 +24,25 @@ Feature: Every provider account has a state, and a provider without a usable one
     The account still serves its other models, so it counts as usable.
     Given the proxy reports these accounts:
       | provider    | index | label         | state  | until |
-      | antigravity | 1     | a@example.com | usable |       |
-      | antigravity | 2     | b@example.com | usable |       |
+      | codex | 1     | a@example.com | usable |       |
+      | codex | 2     | b@example.com | usable |       |
     And the proxy holds these models back:
       | provider    | index | model                 | reason | until                |
-      | antigravity | 1     | gemini-3.8-flash-high | quota  | 2027-01-15T09:00:00Z |
+      | codex | 1     | gpt-6.1-sol | quota  | 2027-01-15T09:00:00Z |
     When the account checks are made
-    Then the check "proxy:account:antigravity" passes saying "2 of 2 antigravity accounts usable (account 1 cooling-down on gemini-3.8-flash-high until 2027-01-15T09:00:00Z)"
+    Then the check "proxy:account:codex" passes saying "2 of 2 codex accounts usable (account 1 cooling-down on gpt-6.1-sol until 2027-01-15T09:00:00Z)"
     And no check names "example.com"
 
   Scenario: The roster lists the model held back on an account, why and until when
     Given the proxy reports these accounts:
       | provider    | index | label         | state  | until |
-      | antigravity | 1     | a@example.com | usable |       |
+      | codex | 1     | a@example.com | usable |       |
     And the proxy holds these models back:
       | provider    | index | model                 | reason | until                |
-      | antigravity | 1     | gemini-3.8-flash-high | quota  | 2027-01-15T09:00:00Z |
+      | codex | 1     | gpt-6.1-sol | quota  | 2027-01-15T09:00:00Z |
     When the operator runs accounts with ""
-    Then it lists antigravity account 1 as "usable"
-    And it lists the model "gemini-3.8-flash-high" of antigravity account 1 as held back for "quota" until "2027-01-15T09:00:00Z"
+    Then it lists codex account 1 as "usable"
+    And it lists the model "gpt-6.1-sol" of codex account 1 as held back for "quota" until "2027-01-15T09:00:00Z"
 
   Scenario: A rejected refresh token asks for a new sign-in of exactly that account
     Given the proxy reports these accounts:
@@ -57,12 +57,12 @@ Feature: Every provider account has a state, and a provider without a usable one
   Scenario Outline: The fleet says how many usable accounts are enough
     Given the proxy reports these accounts:
       | provider    | index | label         | state           | until |
-      | antigravity | 1     | a@example.com | usable          |       |
-      | antigravity | 2     | b@example.com | refresh-failing |       |
-      | antigravity | 3     | c@example.com | usable          |       |
+      | codex | 1     | a@example.com | usable          |       |
+      | codex | 2     | b@example.com | refresh-failing |       |
+      | codex | 3     | c@example.com | usable          |       |
     And the fleet wants <minimum> usable accounts of every provider
     When the account checks are made
-    Then the check "proxy:account:antigravity" <verdict>
+    Then the check "proxy:account:codex" <verdict>
 
     Examples:
       | minimum | verdict |

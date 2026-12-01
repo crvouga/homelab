@@ -55,7 +55,6 @@ const AGENT_TOOLS = [
   'copilot',
   'aqua:anomalyco/opencode',
   'http:grok',
-  'http:antigravity',
   'http:cursor-agent',
 ];
 

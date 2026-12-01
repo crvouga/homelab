@@ -57,7 +57,7 @@ Feature: Every provider T3 lists is named by one convention
             "displayName": "Claude second@example.com",
             "config": { "homePath": "/other" }
           },
-          "antigravity": { "driver": "antigravity", "displayName": "AntiGravity" },
+          "antigravity": { "driver": "antigravity", "displayName": "Antigravity" },
           "custom": { "driver": "pi", "displayName": "Pi thing" },
           "codex": { "driver": "codex", "displayName": "Codex first@example.com" }
         }
@@ -155,7 +155,6 @@ Feature: Every provider T3 lists is named by one convention
         | claudeAgent | that home directory             | "a@example.com" |
         | codex       | that home directory             | "b@example.com" |
         | codex       | a directory that does not exist | none            |
-        | antigravity | that home directory             | none            |
 
   Rule: The fleet's check conforms the T3 home it is given
 

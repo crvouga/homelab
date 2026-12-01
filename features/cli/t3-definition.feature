@@ -36,7 +36,7 @@ Feature: The T3 providers a machine gets
       And these accounts are signed in on the CLI proxy:
         | tool     | email         | prefix                    | models |
         | claude   | a@example.com | claude-a@example.com      | m      |
-        | antigravity | a@example.com | antigravity-a@example.com | g      |
+        | codex    | a@example.com | codex-a@example.com       | g      |
       When the providers are worked out for the machine "node" with homelab at "/repo"
       Then the provider "personal_claude_a_example_com" is declared exactly as:
         """
@@ -58,9 +58,9 @@ Feature: The T3 providers a machine gets
           ]
         }
         """
-      And the provider "personal_antigravity_a_example_com" is declared with at least:
+      And the provider "personal_codex_a_example_com" is declared with at least:
         """
-        { "driver": "antigravity", "displayName": "AntiGravity a@example.com", "config": { "binaryPath": "/repo/agents/bin/agy", "authMethod": "gemini-api-key", "apiKey": "••••••" } }
+        { "driver": "codex", "displayName": "Codex a@example.com", "config": { "binaryPath": "/repo/agents/codex-proxy.ts" } }
         """
 
     Scenario: No account is ever named in tracked source

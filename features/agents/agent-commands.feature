@@ -21,8 +21,6 @@ Feature: On a worker an agent's command is the fleet's launcher
         | codex       | codex       |
         | opencode    | opencode    |
         | grok        | grok        |
-        | antigravity | antigravity |
-        | agy         | antigravity |
 
     Scenario: Every agent the fleet verifies has a command
       When the agent commands of the repository are listed

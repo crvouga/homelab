@@ -12,7 +12,6 @@ Feature: Native agents are verified on every machine
         | claude      | claude                  |
         | codex       | codex                   |
         | grok        | http:grok               |
-        | antigravity | http:antigravity        |
         | muse        | aqua:anomalyco/opencode |
       And "http:grok" is pinned to a release number
       And "claude" is pinned to a release number
@@ -26,13 +25,12 @@ Feature: Native agents are verified on every machine
       Given every agent reports the version mise.toml pins
       And every launcher answers "OK"
       When the agents of the machine "node-a" are verified
-      Then there are 12 provider version and session checks
+      Then there are 10 provider version and session checks
       And every check passes
       And exactly these launchers were run:
         | claude-proxy.ts      |
         | codex-proxy.ts       |
         | grok-proxy.ts        |
-        | antigravity-proxy.ts |
         | opencode-proxy.ts    |
 
     Scenario: A version drift or a missing Vault session fails with a stable code only
@@ -42,16 +40,10 @@ Feature: Native agents are verified on every machine
         """
         Required secret unavailable: secret/data/personal/prd CLIPROXY_FLEET_CLIENT_API_KEY. raw-detail
         """
-      And the "antigravity-proxy.ts" launcher fails with:
-        """
-        unknown provider for model gemini-3.8-flash
-        """
       When the agents of the machine "node-a" are verified
       Then the check "agent:grok:version" reports "AGENT_VERSION_MISMATCH"
       And the remedy of the check "agent:grok:version" mentions "mise install"
       And the check "agent:grok:session" reports "AGENT_VAULT_UNAVAILABLE"
-      And the check "agent:antigravity:session" reports "AGENT_MODEL_UNSERVED"
-      And the remedy of the check "agent:antigravity:session" mentions "proxy:config-pending"
       And the check "agent:claude:session" passes
       And no check contains "raw-detail"
 
@@ -79,11 +71,11 @@ Feature: Native agents are verified on every machine
       A vendor's self-updater rewrote the binary; the locked artifact is
       installed over it and the version is checked again.
       Given every agent reports the version mise.toml pins
-      But "antigravity" reports the version "9.9.9" until it is reinstalled
+      But "grok" reports the version "9.9.9" until it is reinstalled
       And every launcher answers "OK"
       When the agents of the machine "node-a" are verified
       Then every check passes
-      And the only reinstall was of "http:antigravity", at the version mise.toml pins
+      And the only reinstall was of "http:grok", at the version mise.toml pins
 
     Scenario: An account out of quota passes quietly without launching its session
       Quota is the account's, not the machine's.
@@ -181,7 +173,6 @@ Feature: Native agents are verified on every machine
         | inside a Codex session        | "WS_AGENT_NODE=node-b WS_AGENT_ACCOUNT=someone@example.com CODEX_HOME=/elsewhere" |
         | inside a launcher's session   | "CLIPROXY_API_KEY=inherited-key OPENCODE_CONFIG=/shared.json GROK_HOME=/elsewhere" |
         | inside a Claude Code session  | "CLAUDECODE=1 ANTHROPIC_BASE_URL=http://127.0.0.1:9 ANTHROPIC_AUTH_TOKEN=inherited" |
-        | inside an Antigravity session | "GEMINI_API_KEY=inherited GOOGLE_GEMINI_BASE_URL=http://127.0.0.1:9 AGY_CLI_DISABLE_AUTO_UPDATE=true" |
 
   Rule: On a worker, a session runs in the environment T3 starts it in
 
@@ -215,7 +206,6 @@ Feature: Native agents are verified on every machine
         | claude-proxy         |
         | codex-proxy.ts       |
         | grok-proxy.ts        |
-        | bin/agy              |
         | opencode-proxy.ts    |
 
     Scenario: On a headless worker the environment is the one of the server's unit
