@@ -36,6 +36,43 @@ Feature: The watchdog keeps a worker's T3 up, responsive and on its installed re
       When the watchdog runs
       Then it runs "systemctl --user reset-failed t3code-desktop.service" before "systemctl --user restart t3code-desktop.service"
 
+  Rule: A hung T3 leaves a record of why, and a restart does not loop
+    A restart destroys the hung process and its blocked system call, so the
+    first failed check writes a snapshot. Each restart of an unresponsive T3
+    makes the next one wait longer within the hour, so a persistent fault
+    does not restart T3 every few minutes. Every decision is a line of the
+    watchdog log, which worker:t3-stability reads.
+
+    Background:
+      Given the T3 desktop service is running
+      But T3 does not answer its health check
+
+    Scenario: The first failed check writes a snapshot and says where
+      When the watchdog runs
+      Then a snapshot of the hung T3 was written
+      And it says "T3_HANG_SNAPSHOT"
+      And the watchdog log records a "probe" event
+
+    Scenario: A restart is announced with its snapshot and logged
+      Given the watchdog has run 2 times
+      When the watchdog runs
+      Then it says "T3 is unresponsive; restarting it (snapshot: "
+      And the watchdog log records a "restarted" event
+
+    Scenario: A second restart soon after the first waits
+      Given the watchdog restarted T3 for being unresponsive 60 seconds ago
+      And the watchdog has run 2 times
+      When the watchdog runs
+      Then it says "T3_RESTART_BACKOFF"
+      And it has restarted nothing
+      And the watchdog log records a "backoff" event
+
+    Scenario: A restart long after the last one is not delayed
+      Given the watchdog restarted T3 for being unresponsive 600 seconds ago
+      And the watchdog has run 2 times
+      When the watchdog runs
+      Then it runs "systemctl --user restart t3code-desktop.service"
+
   Rule: The former headless server is retired, then the desktop app recovered
     One T3 runs on a worker. A headless server still there is stopped and
     disabled, and the desktop app gets the same recovery as anywhere else.

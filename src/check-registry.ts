@@ -574,6 +574,8 @@ export const CHECK_MEANINGS: Record<string, string> = {
     'The worker last applied the approved revision and its last apply succeeded.',
   'worker:pressure-events':
     'The pressure guard reports recent CPU, I/O and memory stops of agents.',
+  'worker:t3-stability':
+    'The watchdog restarted T3 no more than the policy allows in the last 24 hours, and the T3 local API answered quickly.',
   'worker:t3-deadline-restarts':
     'No pending restart of T3 reached its deadline in the last 24 hours: none ended running agent turns.',
   'worker:t3-renderers':

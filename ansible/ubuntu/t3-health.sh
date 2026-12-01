@@ -13,7 +13,11 @@
 #   worker has no session to wait for.
 # - Stopped or failed: reset its start limit and start it.
 # - Running but its local API has not answered for three checks in a row:
-#   restart it, since a hung server serves no turns.
+#   restart it, since a hung server serves no turns. The first failed check
+#   leaves a snapshot of why (t3-hang-snapshot.sh) and every decision is a
+#   line of the watchdog log (T3_WATCHDOG_LOG), which worker:t3-stability
+#   reads. A restart after a restart waits longer each time within the hour
+#   (T3_RESTART_BACKOFF), so a persistent fault does not loop.
 # - Running another release than the installed one, or a restart a play
 #   deferred: restart it once it runs no agent turn (T3_RESTART_PENDING). A
 #   busy worker is never idle, so the wait is bounded: the restart is applied
@@ -36,6 +40,14 @@ restarted="$runtime/personal-t3-restarted-for"
 installed="${T3_DESKTOP_DIR:-/opt/T3 Code (Nightly)}/.personal-fleet-version"
 here=$(dirname "$0")
 limit=3
+# What the watchdog leaves behind: its decisions, and a snapshot per hang.
+state="${XDG_STATE_HOME:-$HOME/.local/state}/personal"
+watchdog_log="$state/t3-watchdog.ndjson"
+hangs="$state/t3-hangs"
+backoff_base="${T3_RESTART_BACKOFF_BASE_SECONDS:-120}"
+backoff_max="${T3_RESTART_BACKOFF_MAX_SECONDS:-1800}"
+log_lines="${T3_WATCHDOG_LOG_LINES:-4000}"
+hangs_kept="${T3_HANG_SNAPSHOTS_KEPT:-10}"
 # Both the installed timer and the play hold this lock through handoff/start.
 exec 9>"$runtime/personal-t3-recovery.lock"
 if [ "${1:-}" = --apply ]; then
@@ -54,6 +66,39 @@ stage=${2:-}
 force=${3:-}
 record_pending() {
   [ -s "$pending" ] || date +%s > "$pending"
+}
+
+# record EVENT FIELDS: one line of the watchdog log, bounded to log_lines.
+# FIELDS is JSON members that start with a comma and hold no user input.
+record() {
+  mkdir -p "$state" 2>/dev/null || return 0
+  printf '{"t":%s,"event":"%s"%s}\n' "$(date +%s)" "$1" "${2:-}" >> "$watchdog_log" 2>/dev/null || return 0
+  if [ "$(wc -l < "$watchdog_log")" -gt "$log_lines" ]; then
+    tail -n "$log_lines" "$watchdog_log" > "$watchdog_log.tmp" && mv "$watchdog_log.tmp" "$watchdog_log"
+  fi
+}
+
+# backoff_seconds: how much longer a restart of an unresponsive T3 must wait.
+# After n restarts for unresponsiveness in the last hour, the next one waits
+# base * 2^n seconds after the last, at most backoff_max.
+backoff_seconds() {
+  now=$(date +%s)
+  seen=$(awk -v now="$now" '/"event":"restarted"/ && /"cause":"unresponsive"/ {
+    match($0, /"t":[0-9]+/); t = substr($0, RSTART + 4, RLENGTH - 4) + 0
+    if (now - t < 3600) { n++; if (t > last) last = t }
+  } END { print n + 0, last + 0 }' "$watchdog_log" 2>/dev/null)
+  set -- $seen
+  n=${1:-0}
+  last=${2:-0}
+  [ "$n" -gt 0 ] || { echo 0; return; }
+  wait=$backoff_base
+  while [ "$n" -gt 1 ] && [ "$wait" -lt "$backoff_max" ]; do
+    wait=$((wait * 2))
+    n=$((n - 1))
+  done
+  [ "$wait" -le "$backoff_max" ] || wait=$backoff_max
+  left=$((last + wait - now))
+  [ "$left" -gt 0 ] && echo "$left" || echo 0
 }
 
 count() {
@@ -169,19 +214,40 @@ if [ -z "$headless" ] && [ -n "${T3_RENDERER_HIGH_MIB:-}" ]; then
   python3 -I -B "$here/t3-renderers.py" --main-pid "$main_pid" "$group" "$T3_RENDERER_HIGH_MIB" "$T3_RENDERER_MAX_MIB" ||
     echo "T3 renderer limits could not be applied."
 fi
+probe_started=$(date +%s%N)
 if ! environment=$(curl --fail --silent --max-time 10 "$url"); then
   # Only timed observations count toward the unresponsive threshold.
   [ "${1:-}" != --apply ] || exit 0
   failed=$(count "$failures")
   echo "T3 local API did not answer ($failed/$limit)."
+  record probe ",\"ok\":false,\"failures\":$failed"
+  if [ "$failed" -eq 1 ]; then
+    # The evidence is gone after a restart: take it on the first failure.
+    rm -f "$runtime/personal-t3-last-snapshot"
+    snapshot=$(sh "$here/t3-hang-snapshot.sh" "$unit" "$hangs" "$hangs_kept" 2>/dev/null | tail -n 1)
+    [ -z "$snapshot" ] || printf '%s\n' "$snapshot" > "$runtime/personal-t3-last-snapshot"
+    echo "T3_HANG_SNAPSHOT: ${snapshot:-not written}."
+  fi
   if [ "$failed" -ge "$limit" ]; then
+    wait=$(backoff_seconds)
+    if [ "$wait" -gt 0 ]; then
+      echo "T3_RESTART_BACKOFF: T3 was restarted for being unresponsive recently; the next restart waits $wait more seconds."
+      record backoff ",\"seconds\":$wait"
+      exit 0
+    fi
     rm -f "$failures" "$pending"
-    echo "T3 is unresponsive; restarting it."
+    snapshot=$(cat "$runtime/personal-t3-last-snapshot" 2>/dev/null)
+    echo "T3 is unresponsive; restarting it (snapshot: ${snapshot:-none})."
     systemctl --user reset-failed "$unit" 2>/dev/null
-    exec systemctl --user restart "$unit"
+    began=$(date +%s)
+    systemctl --user restart "$unit"
+    status=$?
+    record restarted ",\"cause\":\"unresponsive\",\"failures\":$failed,\"seconds\":$(($(date +%s) - began)),\"status\":$status,\"snapshot\":\"$snapshot\""
+    exit "$status"
   fi
   exit 0
 fi
+record probe ",\"ok\":true,\"ms\":$((($(date +%s%N) - probe_started) / 1000000))"
 rm -f "$failures"
 
 running=$(printf '%s' "$environment" | sed -n 's/.*"serverVersion" *: *"\([^"]*\)".*/\1/p')
@@ -208,7 +274,9 @@ fi
 restart() {
   echo "$1"
   systemctl --user reset-failed "$unit" 2>/dev/null
+  began=$(date +%s)
   systemctl --user restart "$unit" || exit 1
+  record restarted ",\"cause\":\"planned\",\"seconds\":$(($(date +%s) - began))"
   rm -f "$pending"
   [ "$reason" != "release $release" ] || echo "$release" > "$restarted"
   exit 0
