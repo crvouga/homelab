@@ -87,8 +87,9 @@ type Agent = (typeof NATIVE_AGENTS)[number];
 
 export const ADDITIONAL_PROVIDER_CLIS = ['gemini', 'copilot'] as const;
 
-/** The user service T3 runs as on a worker, and so the environment every
- * agent it starts inherits.
+/** The user service T3 runs as on a desktop worker, and so the environment
+ * every agent it starts inherits. A headless worker's is
+ * `t3code-headless.service` (`options.t3Unit`).
  */
 export const T3_SERVICE = 't3code-desktop.service';
 
@@ -158,6 +159,9 @@ export async function verifyNativeAgents(
     outOfQuota?: Set<string>;
     cache?: VerifyCache;
     t3Service?: boolean;
+    /** The user unit of that service: the desktop app's by default, the
+     * server's on a headless worker. */
+    t3Unit?: string;
     /** The proxy's accounts and what this node offers. Every cached result
      * is keyed on the roster version and the client key's version, so any
      * account change or key rotation re-verifies at once.
@@ -175,7 +179,7 @@ export async function verifyNativeAgents(
   const pins = parsePins(await readFile(join(workspace, 'mise.toml'), 'utf8'));
   const sync = syncLaunchEnvironment(options.inherited);
   const environment = options.t3Service
-    ? await serviceLaunch(run, sync)
+    ? await serviceLaunch(run, sync, options.t3Unit ?? T3_SERVICE)
     : { launch: { kind: 'sync', env: sync } as Launch, checks: [] };
   const { launch } = environment;
   const cwd = await mkdtemp(join(tmpdir(), 'fleet-agents-'));
@@ -200,7 +204,7 @@ export async function verifyNativeAgents(
           outOfQuota.has(agent.name)
             ? quotaPass(agent)
             : launch.kind === 'incomplete'
-              ? incompleteSession(agent)
+              ? incompleteSession(agent, options.t3Unit ?? T3_SERVICE)
               : await cachedCheck(
                   `agent-${node}-${agent.name}`,
                   key,
@@ -575,7 +579,8 @@ async function sessionCheck(
  */
 async function serviceLaunch(
   run: Runner,
-  sync: Record<string, string>
+  sync: Record<string, string>,
+  service: string
 ): Promise<{ launch: Launch; checks: Check[] }> {
   const manager = await run(['systemctl', '--user', 'show-environment'], {
     timeoutMs: 15_000,
@@ -585,7 +590,7 @@ async function serviceLaunch(
       'systemctl',
       '--user',
       'show',
-      T3_SERVICE,
+      service,
       '--property=Environment',
       '--value',
     ],
@@ -618,7 +623,7 @@ async function serviceLaunch(
         environmentCheck(
           'fail',
           'AGENT_SERVICE_ENVIRONMENT_INCOMPLETE',
-          INCOMPLETE_REMEDY
+          incompleteRemedy(service)
         ),
       ],
     };
@@ -633,7 +638,8 @@ async function serviceLaunch(
   };
 }
 
-const INCOMPLETE_REMEDY = `The PATH of ${T3_SERVICE} does not find Bun, so T3 cannot start any agent launcher even though they work from a shell. Put the pinned shims on the PATH of the user service manager through the baseline (never by hand), then run converge.`;
+const incompleteRemedy = (service: string): string =>
+  `The PATH of ${service} does not find Bun, so T3 cannot start any agent launcher even though they work from a shell. Put the pinned shims on the PATH of the user service manager through the baseline (never by hand), then run converge.`;
 
 function environmentCheck(
   status: Check['status'],
@@ -648,12 +654,12 @@ function environmentCheck(
   };
 }
 
-function incompleteSession(agent: Agent): Check {
+function incompleteSession(agent: Agent, service: string): Check {
   return {
     id: `agent:${agent.name}:session`,
     status: 'fail',
     summary: 'AGENT_SERVICE_ENVIRONMENT_INCOMPLETE',
-    remedy: { action: INCOMPLETE_REMEDY },
+    remedy: { action: incompleteRemedy(service) },
   };
 }
 

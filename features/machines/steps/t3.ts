@@ -13,6 +13,7 @@ import { parse } from 'yaml';
 import {
   T3_RESTARTED_SUMMARY,
   loadedT3Policy,
+  policyPlayVariables,
   stableWorkspace,
   verifyT3Policy,
   workerPolicy,
@@ -55,6 +56,36 @@ When(
         },
       }),
     ];
+  }
+);
+
+When(
+  'the policy play is given the variables of a worker with the {word} session',
+  (world, session: string) => {
+    world.staging = policyPlayVariables(
+      '/managed/t3',
+      {},
+      { username: 'dev', uid: 1000, homedir: '/home/dev' },
+      { session: session as 'desktop' | 'headless' }
+    );
+  }
+);
+
+Then('the policy play restarts the unit {string}', (world, unit: string) => {
+  expect(world.staging?.['t3_unit']).toBe(unit);
+});
+
+Then(
+  "{string} asks the unit named by {string}, and the desktop app's unless it is named",
+  (_world, playbook: string, variable: string) => {
+    const text = readFileSync(
+      resolve(import.meta.dir, '../../..', playbook),
+      'utf8'
+    );
+    expect(text).toContain(
+      `{{ ${variable} | default('t3code-desktop.service') }}`
+    );
+    expect(text).not.toMatch(/is-active,\s*--quiet,\s*t3code-desktop\.service/);
   }
 );
 

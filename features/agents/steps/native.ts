@@ -54,6 +54,8 @@ const machine = part(() => ({
   cache: undefined as VerifyCache | undefined,
   /** Whether sessions run where T3 runs them, in its service's environment. */
   service: false,
+  /** The user unit of that service, when it is not the desktop app's. */
+  unit: undefined as string | undefined,
   outOfQuota: new Set<string>(),
   checks: [] as Check[],
   /** Where the agent profiles are rendered; none unless a step says so. */
@@ -181,6 +183,7 @@ async function verify(world: AgentsWorld, id: string): Promise<Check[]> {
     outOfQuota,
     cache,
     t3Service: machine(world).service,
+    ...(machine(world).unit ? { t3Unit: machine(world).unit! } : {}),
     profiles,
     ...(accounts ? { accounts } : {}),
     ...(inherited ? { inherited } : {}),
@@ -294,6 +297,21 @@ Given(
           .join('')
       )
     );
+  }
+);
+
+Given('the T3 service is the unit {string}', (world, unit: string) => {
+  machine(world).unit = unit;
+});
+
+Then(
+  'the environment of the T3 service was read from the unit {string}',
+  (world, unit: string) => {
+    expect(
+      machine(world).commands.calls.some(
+        ({ command }) => isShow(command) && command.includes(unit)
+      )
+    ).toBe(true);
   }
 );
 

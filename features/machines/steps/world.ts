@@ -40,6 +40,8 @@ export class MachinesWorld extends CommandWorld {
   // Ansible: one run, and applies recorded by a receipt.
   interruption: string | undefined;
   ansible: AnsibleRun | undefined;
+  /** The variables the policy play is given. */
+  staging: Record<string, unknown> | undefined;
   playbook = '';
   sources = '';
   receipts = '';
