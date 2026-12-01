@@ -78,7 +78,15 @@
       CPUWeight=1
       IOWeight=1
       IOSchedulingClass=idle
-      ExecStart=/usr/bin/python3 {{ development_source }}/ansible/ubuntu/wip-guard.py --root {{ development_home }}/.t3/worktrees --node %l
+      # A run is bounded in time (the budget resumes on the next tick), memory
+      # and processes; its page cache is reclaimed at MemoryHigh instead of
+      # competing with T3 and the agents.
+      MemoryHigh={{ resourceSafety.wipGuard.memoryHighMiB }}M
+      MemoryMax={{ resourceSafety.wipGuard.memoryMaxMiB }}M
+      MemorySwapMax=0
+      TasksMax={{ resourceSafety.wipGuard.tasks }}
+      StateDirectory=personal/wip-guard
+      ExecStart=/usr/bin/python3 {{ development_source }}/ansible/ubuntu/wip-guard.py --root {{ development_home }}/.t3/worktrees --node %l --budget {{ resourceSafety.wipGuard.budgetSeconds }} --state %S/personal/wip-guard
       TimeoutStartSec=600
 - name: Declare how often work in progress is saved
   ansible.builtin.copy:
@@ -91,6 +99,8 @@
       [Timer]
       OnBootSec=5min
       OnUnitActiveSec=15min
+      # Do not line up with the other timers of the worker.
+      RandomizedDelaySec={{ resourceSafety.wipGuard.randomizedDelaySeconds }}
       Persistent=true
       [Install]
       WantedBy=timers.target

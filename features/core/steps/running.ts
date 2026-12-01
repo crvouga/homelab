@@ -31,6 +31,32 @@ When(
 );
 
 When(
+  'this script is run with a deadline of {int} milliseconds, leaving a helper in its group:',
+  async (world, timeoutMs: number, script: string) => {
+    const directory = await mkdtemp(join(tmpdir(), 'fleet-helper-'));
+    world.defer(() => rm(directory, { recursive: true, force: true }));
+    const pidFile = join(directory, 'helper.pid');
+    world.helperPid = pidFile;
+    // The helper writes its process id, then outlives its parent's patience.
+    const program = `require('node:child_process').spawn('sh', ['-c', 'echo $$ > "$1"; exec sleep 60', 'fixture', ${JSON.stringify(pidFile)}], { stdio: 'ignore' }); ${script}`;
+    world.result = await runCommand([process.execPath, '-e', program], {
+      timeoutMs,
+    });
+  }
+);
+
+Then('the helper it left running has ended', async (world) => {
+  const pid = Number(
+    await readFile(
+      need(world, world.helperPid || undefined, 'a helper'),
+      'utf8'
+    )
+  );
+  expect(pid).toBeGreaterThan(0);
+  expect(() => process.kill(pid, 0)).toThrow();
+});
+
+When(
   'this script is run until it prints {string}:',
   async (world, text: string, script: string) => {
     world.result = await runCommand([process.execPath, '-e', script], {

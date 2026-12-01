@@ -16,6 +16,58 @@ function terminate(child: ChildProcess): void {
   } catch {}
 }
 
+const pause = (ms: number): Promise<void> =>
+  new Promise((done) => setTimeout(done, ms));
+
+/** Whether any process of the group still exists, whoever owns it. */
+function groupExists(group: number): boolean {
+  try {
+    process.kill(-group, 0);
+    return true;
+  } catch (error) {
+    // A group whose members this user may not signal still exists.
+    return (error as NodeJS.ErrnoException).code === 'EPERM';
+  }
+}
+
+/** Ends what a stopped command left in its process group. A process a
+ * privileged helper started for it (an Ansible module run through sudo) is
+ * not the user's to signal, so it outlives the SIGKILL, keeps the operation
+ * lock it inherited and blocks the next converge. It is signalled through
+ * sudo, which never asks for a password here and is left alone without it.
+ */
+async function reap(
+  group: number | undefined,
+  privileged: (group: number) => Promise<void> = signalThroughSudo
+): Promise<void> {
+  if (process.platform === 'win32' || !group) return;
+  for (let waited = 0; waited < 500; waited += 25) {
+    if (!groupExists(group)) return;
+    await pause(25);
+  }
+  await privileged(group);
+  for (let waited = 0; waited < 1000 && groupExists(group); waited += 25)
+    await pause(25);
+}
+
+function signalThroughSudo(group: number): Promise<void> {
+  return new Promise((done) => {
+    const kill = spawn('sudo', ['-n', 'kill', '-KILL', '--', `-${group}`], {
+      stdio: 'ignore',
+    });
+    const timer = setTimeout(() => {
+      kill.kill('SIGKILL');
+      done();
+    }, 5000);
+    const end = (): void => {
+      clearTimeout(timer);
+      done();
+    };
+    kill.on('error', end);
+    kill.on('close', end);
+  });
+}
+
 export function runCommand(
   command: string[],
   options: CommandOptions = {}
@@ -47,16 +99,20 @@ export function runCommand(
       child.stderr.destroy();
       resolve({ ok, stdout, stderr, reason });
     };
+    let stopping = false;
     const abort = (cause: CommandResult['reason']): void => {
+      if (stopping) return;
+      stopping = true;
       reason = cause;
       terminate(child);
-      finish(false);
+      // The result waits until nothing of the command is left running.
+      void reap(child.pid).then(() => finish(false));
     };
     const timer = setTimeout(() => {
       abort('timeout');
     }, options.timeoutMs ?? 15_000);
     const capture = (stream: 'stdout' | 'stderr', chunk: string): void => {
-      if (finished) return;
+      if (finished || stopping) return;
       bytes += Buffer.byteLength(chunk);
       if (bytes > MAX_OUTPUT_BYTES) {
         abort('overflow');
@@ -77,6 +133,7 @@ export function runCommand(
       abort('missing');
     });
     child.on('close', (code) => {
+      if (stopping) return;
       finish(code === 0 && reason === 'exit');
     });
     child.stdin.end(options.input);
