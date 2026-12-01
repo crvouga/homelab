@@ -45,7 +45,7 @@ git-lfs = "3.8.1"
 docker-cli = "29.10.1"
 "npm:vercel" = "68.0.0"
 "npm:wrangler" = "4.170.0"
-railway = "5.76.2"
+railway = "5.77.1"
 "aqua:anomalyco/opencode" = "1.19.6"
 vault = "2.2.2"
 claude = "2.1.332"
@@ -57,15 +57,15 @@ copilot = "1.0.117"
 "http:antigravity" = { version = "1.5.20", bin = "antigravity", platforms = { linux-x64 = { url = "https://storage.googleapis.com/antigravity-public/antigravity-cli/1.5.20-6722198040346624/linux-x64/cli_linux_x64.tar.gz" }, linux-arm64 = { url = "https://storage.googleapis.com/antigravity-public/antigravity-cli/1.5.20-6722198040346624/linux-arm/cli_linux_arm64.tar.gz" }, macos-x64 = { url = "https://storage.googleapis.com/antigravity-public/antigravity-cli/1.5.20-6722198040346624/darwin-x64/cli_mac_x64.tar.gz" }, macos-arm64 = { url = "https://storage.googleapis.com/antigravity-public/antigravity-cli/1.5.20-6722198040346624/darwin-arm/cli_mac_arm64.tar.gz" } }, os = ["linux", "macos"] }
 "http:cursor-agent" = { version = "2026.11.22-e9042b2", bin = "cursor-agent", bin_path = "dist-package", os = ["linux", "macos"], platforms = { linux-x64 = { url = "https://downloads.cursor.com/lab/{{version}}/linux/x64/agent-cli-package.tar.gz" }, linux-arm64 = { url = "https://downloads.cursor.com/lab/{{version}}/linux/arm64/agent-cli-package.tar.gz" }, macos-x64 = { url = "https://downloads.cursor.com/lab/{{version}}/darwin/x64/agent-cli-package.tar.gz" }, macos-arm64 = { url = "https://downloads.cursor.com/lab/{{version}}/darwin/arm64/agent-cli-package.tar.gz" } } }
 
-"aws" = { version = "2.43.0", os = ["linux", "macos"] }
+"aws" = { version = "2.43.1", os = ["linux", "macos"] }
 "rust" = "1.100.1"
 "cmake" = "4.5.1"
 "ninja" = "1.13.2"
 "just" = "1.59.0"
 "gitleaks" = "8.30.1"
-"shfmt" = "3.14.1"
+"shfmt" = "3.15.0"
 "sops" = "3.13.3"
-"age" = "1.3.2"
+"age" = "1.4.0"
 "kubectl" = "1.37.3"
 "helm" = "4.3.2"
 "xh" = "0.26.3"
