@@ -53,23 +53,27 @@ export function maintenanceStopsRollout(node: { checks: Check[] }): boolean {
   );
 }
 
-/** Installed updates, or the io reserve of T3 the user manager takes on its
- * next start, wait for a reboot: what --maintenance-reboot applies. */
+/** Explicit maintenance settles the same pending boot state as first converge,
+ * and refuses a failed bootstrap before selecting a reboot. */
 export function updatesPending(checks: Check[]): boolean {
-  return checks.some(
-    (check) =>
-      (check.id === 'worker:reboot-pending' && check.status !== 'pass') ||
-      protectionWaitsForReboot(check)
-  );
+  return rebootNeeded(checks);
 }
+
+/** Where a worker keeps what converge manages, under the account home. */
+export const MANAGED_WORKSPACE = '/.local/share/personal/fleet';
 
 /** The home of the account a roster entry converges, from its workspace. */
 export function workerHome(node: FleetNode): string | null {
-  const suffix = '/.local/share/personal/fleet';
-  return node.workspace.endsWith(suffix)
-    ? node.workspace.slice(0, -suffix.length) || null
+  return node.workspace.endsWith(MANAGED_WORKSPACE)
+    ? node.workspace.slice(0, -MANAGED_WORKSPACE.length) || null
     : null;
 }
+
+/** Said when no account home is known for a worker: the roster entry names a
+ * workspace elsewhere and the worker did not report its home.
+ */
+export const HOME_UNKNOWN =
+  'The worker did not report its account home and the roster workspace is not under it, so the playbook was not applied. Check that the SSH alias logs in, or set the roster workspace to <home>/.local/share/personal/fleet, then rerun converge.';
 
 /** How a playbook the manager applies reaches a worker: `user@alias` only
  * for a worker whose account this run created; a worker reached from
@@ -112,8 +116,7 @@ export async function rebootWorker(
       status: 'fail',
       summary: 'WORKER_REBOOT_FAILED',
       remedy: {
-        action:
-          'The roster names no workspace under the account home, so the worker was not rebooted. Rerun converge once it is enrolled.',
+        action: `${HOME_UNKNOWN} The worker was not rebooted.`,
       },
     };
   const result = await playbook(

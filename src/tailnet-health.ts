@@ -1,3 +1,4 @@
+import { sshConnectivity } from './ssh-health';
 import { compareFingerprints } from './fingerprint';
 import { probe } from './probe';
 import { inspectRemote } from './transport';
@@ -70,6 +71,7 @@ export async function tailnetHealth(
       },
       run
     );
+    checks.push(...(await sshConnectivity(node, run)));
     return combine(peer, checks, report, manager);
   });
   const absent = nodes.filter(

@@ -152,6 +152,9 @@
         # the I/O weights of T3 and the agents without effect. The user manager takes it on its next start.
         [Service]
         Delegate=cpu io memory pids
+        # Override Ubuntu's ancestor PSI killer for this worker user only.
+        # Local MemoryHigh reclaim is bounded by the existing hard caps.
+        ManagedOOMMemoryPressure=auto
   loop_control:
     label: '{{ item.dest }}'
   register: slice_policy
@@ -163,7 +166,7 @@
     mode: '0644'
     content: |
       # Managed by personal converge. Applies to every t3code-*.scope T3 starts for an agent.
-      # OOMPolicy=continue: the kernel kills the largest process in the agent; the agent itself keeps running.
+      # OOMPolicy=continue permits surviving processes to continue; it cannot protect the provider itself.
       # IOAccounting=yes: the pressure guard needs each agent's io.stat to tell a writer from a reader it blocks.
       [Scope]
       MemoryMax={{ resourceSafety.agentMemoryMax }}
@@ -171,6 +174,48 @@
       OOMPolicy=continue
       IOAccounting=yes
   register: agent_policy
+# Codex app-server serves many threads. Its shell tools are separately admitted
+# and capped; protecting the provider does not remove the aggregate hard cap.
+- name: Create shared-provider and tool policy directories
+  ansible.builtin.file:
+    path: '{{ item }}'
+    state: directory
+    owner: root
+    group: root
+    mode: '0755'
+  loop:
+    - /etc/systemd/user/t3code-codex-.scope.d
+    - /usr/local/lib/personal-fleet-agent-tool
+- name: Declare the shared Codex provider reserve
+  ansible.builtin.copy:
+    dest: /etc/systemd/user/t3code-codex-.scope.d/60-personal-fleet.conf
+    owner: root
+    group: root
+    mode: '0644'
+    content: |
+      # Managed by personal converge. A shared provider is not one shell tool.
+      [Scope]
+      MemoryMax=infinity
+      MemorySwapMax=infinity
+      MemoryMin={{ resourceSafety.agentTool.providerReserveMiB }}M
+      MemoryLow={{ resourceSafety.agentTool.providerReserveMiB }}M
+      OOMPolicy=continue
+  register: shared_provider_policy
+- name: Install bounded shell tool admission
+  ansible.builtin.copy:
+    src: '{{ playbook_dir }}/{{ item }}'
+    dest: '/usr/local/lib/personal-fleet-agent-tool/{{ item }}'
+    owner: root
+    group: root
+    mode: '0644'
+  loop: [agent-tool.py, agent-tool.bash]
+- name: Declare shell tool admission budgets
+  ansible.builtin.copy:
+    dest: /usr/local/lib/personal-fleet-agent-tool/agent-tool-policy.json
+    owner: root
+    group: root
+    mode: '0644'
+    content: '{{ resourceSafety.agentTool | to_nice_json }}'
 - name: Charge automatically named systemd-run jobs to the shared agent budget
   ansible.builtin.copy:
     dest: '/etc/systemd/user/run-.{{ item | lower }}.d/60-personal-fleet.conf'
@@ -201,8 +246,9 @@
       TasksMax={{ resourceSafety.agentSlice.tasks }}
       CPUWeight={{ resourceSafety.agentSlice.weight }}
       IOWeight={{ resourceSafety.agentSlice.weight }}
-      ManagedOOMMemoryPressure=kill
-      ManagedOOMMemoryPressureLimit={{ resourceSafety.agentSlice.oomPressurePercent }}%
+      # Reclaim at MemoryHigh must not terminate whole sessions. Host-level
+      # guards and hard memory caps still contain runaway workloads.
+      ManagedOOMMemoryPressure=auto
   loop:
     - unit: app-t3code-agents
       high: '{{ resourceSafety.agentSlice.highPercent }}'
@@ -211,19 +257,45 @@
       high: '{{ resourceSafety.agentSlice.threadHighPercent }}'
       max: '{{ resourceSafety.agentSlice.threadMaxPercent }}'
   register: agent_slices
-- name: Restore the declared properties over systemctl set-property overrides
+- name: Find property overrides for agent slices
+  become: true
+  become_user: '{{ development_user }}'
+  ansible.builtin.find:
+    paths:
+      - '{{ development_home }}/.config/systemd/user.control'
+      - '/run/user/{{ development_uid }}/systemd/user.control'
+    recurse: true
+    file_type: file
+    patterns:
+      - 50-MemoryHigh.conf
+      - 50-MemoryMax.conf
+      - 50-MemorySwapMax.conf
+      - 50-TasksMax.conf
+      - 50-CPUWeight.conf
+      - 50-IOWeight.conf
+      - 50-ManagedOOMMemoryPressure.conf
+      - 50-ManagedOOMMemoryPressureLimit.conf
+  register: agent_override_files
+- name: Restore declared properties for aggregate and existing thread slices
   become: true
   become_user: '{{ development_user }}'
   ansible.builtin.file:
-    path: '{{ item.0 }}/systemd/user.control/app-t3code-agents.slice.d/50-{{ item.1 }}.conf'
+    path: '{{ item.path }}'
     state: absent
-  loop: "{{ [development_home ~ '/.config', '/run/user/' ~ development_uid] | product(['MemoryHigh', 'MemoryMax', 'MemorySwapMax', 'TasksMax', 'CPUWeight', 'IOWeight']) | list }}"
+  loop: '{{ agent_override_files.files }}'
+  when: item.path is match('^.*/(?:app-t3code-agents(?:-[^/]*)?\\.slice|t3code-codex-[^/]+\\.scope)\\.d/50-[^/]+\\.conf$')
   register: agent_overrides
+- name: Restore declared pressure policy over worker user-service overrides
+  ansible.builtin.file:
+    path: '{{ item.0 }}/systemd/system.control/user@{{ development_uid }}.service.d/50-{{ item.1 }}.conf'
+    state: absent
+  loop: "{{ ['/etc', '/run'] | product(['ManagedOOMMemoryPressure', 'ManagedOOMMemoryPressureLimit']) | list }}"
+  register: user_service_overrides
 - name: Apply slice limits without restarting services
   ansible.builtin.systemd_service:
     daemon_reload: true
-  when: slice_policy.changed
-- name: Load the agent limits into the running user manager for new agents
+  when: slice_policy.changed or user_service_overrides.changed
+- name: Apply agent slice policy to the running user manager without restarting agents
   become: true
   become_user: '{{ development_user }}'
   environment:
@@ -231,7 +303,7 @@
   ansible.builtin.systemd_service:
     scope: user
     daemon_reload: true
-  when: agent_policy.changed or transient_limits.changed or agent_slices.changed or agent_overrides.changed
+  when: agent_policy.changed or shared_provider_policy.changed or transient_limits.changed or agent_slices.changed or agent_overrides.changed
   failed_when: false
 - name: Run systemd-oomd
   ansible.builtin.systemd_service:
@@ -313,6 +385,14 @@
     checksum_algorithm: sha256
   register: disk_guard_source
   when: development_source is defined
+- name: Install the tracked disk guard outside pruned revisions
+  ansible.builtin.copy:
+    src: '{{ playbook_dir }}/disk-guard.py'
+    dest: '{{ resourceSafety.diskGuardScript }}'
+    owner: root
+    group: root
+    mode: '0644'
+  when: development_source is defined and disk_guard_source.stat.exists
 - name: Declare the disk guard service
   ansible.builtin.copy:
     dest: /etc/systemd/system/personal-fleet-disk-guard.service
@@ -327,7 +407,7 @@
       StartLimitIntervalSec=0
       [Service]
       Type=simple
-      ExecStart=/usr/bin/python3 -I -B {{ disk_guard_source.stat.path }} --path / --path {{ development_home }} --floor-mib {{ worker_disk_guard_floor_mib }} --inode-floor-percent {{ resourceSafety.inodeFailFreePercent }} --write-mib {{ resourceSafety.diskGuardWriteMiB }} --interval {{ resourceSafety.diskGuardIntervalSeconds }}
+      ExecStart=/usr/bin/python3 -I -B {{ resourceSafety.diskGuardScript }} --path / --path {{ development_home }} --floor-mib {{ worker_disk_guard_floor_mib }} --inode-floor-percent {{ resourceSafety.inodeFailFreePercent }} --managed-cgroup /sys/fs/cgroup/system.slice/personal-fleet-disk-gc.service --write-mib {{ resourceSafety.diskGuardWriteMiB }} --interval {{ resourceSafety.diskGuardIntervalSeconds }}
       Restart=always
       RestartSec=5
       OOMScoreAdjust=-1000
@@ -362,6 +442,16 @@
     checksum_algorithm: sha256
   register: disk_gc_source
   when: development_source is defined
+# Keep the running collector outside the revision cache it prunes. This also
+# supports applying the resource play independently of a toolchain/T3 rollout.
+- name: Install the tracked disk GC outside pruned revisions
+  ansible.builtin.copy:
+    src: '{{ playbook_dir }}/disk-gc.py'
+    dest: '{{ resourceSafety.diskGcScript }}'
+    owner: root
+    group: root
+    mode: '0644'
+  when: development_source is defined and disk_gc_source.stat.exists
 # storage.disposable in fleet.json (fleet_storage_disposable) switches every
 # node to the disposable policy (docs/ubuntu-sync.md, Disk GC): hours instead
 # of days, worktrees saved in a recovery ref or done with on their remote,
@@ -392,7 +482,7 @@
         After=docker.service
         [Service]
         Type=oneshot
-        ExecStart=/usr/bin/python3 -I -B {{ disk_gc_source.stat.path }} --home {{ development_home }} --path / --path {{ development_home }} --idle-days {{ gc_idle_days }} --pressure-mib {{ worker_disk_gc_pressure_mib }}{{ (' --target-used-percent ' ~ (fleet_storage_target_used_percent | default(gc_disposable.targetUsedPercent))) if disposable else '' }} --pressure-inode-percent {{ resourceSafety.inodeWarnFreePercent }} --pressure-idle-hours {{ resourceSafety.diskGcPressureIdleHours }} --docker-age-hours {{ resourceSafety.diskGcDockerAgeHours }} --pressure-docker-age-hours {{ resourceSafety.diskGcPressureDockerAgeHours }} --docker-cap-percent {{ resourceSafety.diskGcBuildCachePercent }} --host-var-tmp /run/homelab-host-var-tmp --host-tmp /run/homelab-host-tmp --mise-cache-mib {{ resourceSafety.diskGcMiseCacheMiB }} --home-cache-mib {{ resourceSafety.diskGcHomeCacheMiB }}{% for cache in resourceSafety.diskGcExcludedCaches %} --exclude-cache {{ cache }}{% endfor %}{% for store, mib in resourceSafety.diskGcStoreCapsMiB.items() %} --store-cap {{ store }}={{ mib }}{% endfor %}{% for root in resourceSafety.diskGcWorktreeRoots %} --worktree-root {{ root }}{% endfor %} --worktree-idle-days {{ gc_worktree_idle_days }}{{ ' --disposable' if disposable else '' }}{% for cache, mib in resourceSafety.diskGcCacheCapsMiB.items() %} --cache-cap {{ cache }}={{ mib }}{% endfor %} --keep-newest /var/cache/personal-fleet={{ resourceSafety.diskGcPackagesKept }}{% for root in resourceSafety.diskGcCheckoutRoots %} --keep-checkouts {{ root }}={{ resourceSafety.diskGcCheckoutsKept }}{% endfor %} --current {{ resourceSafety.diskGcCurrentCheckout }}{% for directory, hours in resourceSafety.diskGcExpireHours.items() %} --expire {{ directory }}={{ hours }}{% endfor %} --report {{ resourceSafety.diskGcReport }} --mise {{ development_home }}/.local/bin/mise --user {{ development_user }}{{ '' if worker_containers_on | default(true) | bool else ' --no-docker' }}
+        ExecStart=/usr/bin/python3 -I -B {{ resourceSafety.diskGcScript }} --home {{ development_home }} --git-temp-hours {{ resourceSafety.diskGcGitTempHours }} --fetch-max-mib {{ resourceSafety.diskGcFetchMaxMiB }} --path / --path {{ development_home }} --idle-days {{ gc_idle_days }} --pressure-mib {{ worker_disk_gc_pressure_mib }}{{ (' --target-used-percent ' ~ (fleet_storage_target_used_percent | default(gc_disposable.targetUsedPercent))) if disposable else '' }} --pressure-inode-percent {{ resourceSafety.inodeWarnFreePercent }} --pressure-idle-hours {{ resourceSafety.diskGcPressureIdleHours }} --docker-age-hours {{ resourceSafety.diskGcDockerAgeHours }} --pressure-docker-age-hours {{ resourceSafety.diskGcPressureDockerAgeHours }} --docker-cap-percent {{ resourceSafety.diskGcBuildCachePercent }} --host-var-tmp /run/homelab-host-var-tmp --host-tmp /run/homelab-host-tmp --mise-cache-mib {{ resourceSafety.diskGcMiseCacheMiB }} --home-cache-mib {{ resourceSafety.diskGcHomeCacheMiB }}{% for cache in resourceSafety.diskGcExcludedCaches %} --exclude-cache {{ cache }}{% endfor %}{% for store, mib in resourceSafety.diskGcStoreCapsMiB.items() %} --store-cap {{ store }}={{ mib }}{% endfor %}{% for root in resourceSafety.diskGcWorktreeRoots %} --worktree-root {{ root }}{% endfor %} --worktree-idle-days {{ gc_worktree_idle_days }}{{ ' --disposable' if disposable else '' }}{% for cache, mib in resourceSafety.diskGcCacheCapsMiB.items() %} --cache-cap {{ cache }}={{ mib }}{% endfor %} --keep-newest /var/cache/personal-fleet={{ resourceSafety.diskGcPackagesKept }}{% for root in resourceSafety.diskGcCheckoutRoots %} --keep-checkouts {{ root }}={{ resourceSafety.diskGcCheckoutsKept }}{% endfor %} --current {{ resourceSafety.diskGcCurrentCheckout }}{% for directory, hours in resourceSafety.diskGcExpireHours.items() %} --expire {{ directory }}={{ hours }}{% endfor %} --report {{ resourceSafety.diskGcReport }} --mise {{ development_home }}/.local/bin/mise --user {{ development_user }}{{ '' if worker_containers_on | default(true) | bool else ' --no-docker' }}
 
         StateDirectory=personal-fleet-disk-gc
         StateDirectoryMode=0755
@@ -400,7 +490,7 @@
         Nice=19
         IOSchedulingClass=idle
         CPUQuota=50%
-        MemoryMax=512M
+        MemoryMax={{ resourceSafety.diskGcMemoryMaxMiB }}M
         NoNewPrivileges=true
         PrivateTmp=true
         BindPaths=/var/tmp:/run/homelab-host-var-tmp /tmp:/run/homelab-host-tmp
@@ -451,7 +541,7 @@
       Description=Relieve sustained pressure from agents and transient user jobs
       [Service]
       RuntimeDirectory=personal-fleet-pressure-guard
-      ExecStart=/usr/bin/python3 -I -B /usr/local/lib/personal-fleet-pressure-guard.py --marker /run/personal-fleet-pressure-guard/active --agent-tree /sys/fs/cgroup/user.slice/user-{{ development_uid }}.slice/user@{{ development_uid }}.service/app.slice/app-t3code.slice/app-t3code-agents.slice --app-tree /sys/fs/cgroup/user.slice/user-{{ development_uid }}.slice/user@{{ development_uid }}.service/app.slice --threshold {{ resourceSafety.pressureGuard.threshold }} --duration {{ resourceSafety.pressureGuard.duration }} --cooldown {{ resourceSafety.pressureGuard.cooldown }} --interval {{ resourceSafety.pressureGuard.interval }}
+      ExecStart=/usr/bin/python3 -I -B /usr/local/lib/personal-fleet-pressure-guard.py --marker /run/personal-fleet-pressure-guard/active --agent-tree /sys/fs/cgroup/user.slice/user-{{ development_uid }}.slice/user@{{ development_uid }}.service/app.slice/app-t3code.slice/app-t3code-agents.slice --app-tree /sys/fs/cgroup/user.slice/user-{{ development_uid }}.slice/user@{{ development_uid }}.service/app.slice --threshold {{ resourceSafety.pressureGuard.threshold }} --cpu-threshold {{ resourceSafety.pressureGuard.cpuThreshold }} --duration {{ resourceSafety.pressureGuard.duration }} --cooldown {{ resourceSafety.pressureGuard.cooldown }} --interval {{ resourceSafety.pressureGuard.interval }}
       Restart=always
       RestartSec=5
       MemoryMax=64M

@@ -14,7 +14,7 @@ It reads a code by where it stands, never by the word it ends with. The CLI
 proxy documents the codes of its own commands in
 [its README](../cliproxy/README.md); the ones converge reports are here.
 
-There are 494 codes; 105 need a person.
+There are 510 codes; 111 need a person.
 
 ## Bootstrap of a new or returning worker
 
@@ -98,10 +98,13 @@ There are 494 codes; 105 need a person.
 - `MEMORY_RESERVE_MISSING`: memory reserve missing.
 - `RESOURCE_CAPACITY_REQUIRED`: resource capacity required.
 - `OOMD_INACTIVE`: systemd-oomd has stopped.
+- `AGENT_PRESSURE_KILL_ENABLED`: the worker user service, an aggregate slice or an active thread slice still enables pressure killing, or its policy could not be measured. Run `homelab converge`; it migrates existing slices and their property overrides without restarting agents. Inspect higher-priority drop-ins if it persists.
 - `PRESSURE_GUARD_INACTIVE`: the pressure guard has stopped.
 - `DISK_GUARD_INACTIVE`: the disk guard has stopped.
 - `DISK_GC_TIMER_MISSING`: the disk GC timer is missing, stopped or disabled.
+- `DISK_GC_MEMORY_POLICY_STALE`: the effective collector memory limit differs from the bounded Git-maintenance budget in the Ubuntu policy. Run `homelab converge` and inspect service drop-ins if it remains different; the old 512 MiB limit cannot complete representative large-repository maintenance.
 - `DISK_GC_RUN_STALE`: the disk GC failed or its timer has not fired for two hours.
+- `DISK_GC_INVENTORY_STALE`: cleanup reported its result, but footprint inventory has been pending for over a minute. Inspect the collector service and storage I/O pressure. The reported reclaimed space and cleanup failure count remain available.
 - `DISK_GC_NOT_REPORTED`: the disk GC has left no report (`resourceSafety.diskGcReport` in `ansible/ubuntu/policy.json`) since converge installed it, so `ubuntu:disk-gc` is skipped. It reports after its next run, within the hour; one that never does fails `DISK_GC_RUN_STALE`.
 - `PACKAGE_STORE_OTHER_FILESYSTEM`: a package store (`~/.local/share/pnpm/store`, `~/.bun/install/cache`) is on another filesystem than the agent worktrees (`~/.t3/worktrees`), so every install copies its packages instead of linking them, and the disk fills faster. `ubuntu:disk-gc` and `manager:disk-gc` warn. Put the store and the worktrees on one filesystem, or unset an override of `pnpm_config_store_dir` or `BUN_INSTALL_CACHE_DIR`. **Needs a person.**
 - `SERVICE_NOT_ENABLED`: service not enabled.
@@ -116,6 +119,7 @@ There are 494 codes; 105 need a person.
 - `ZRAM_RECLAIM_MISMATCH`: reapply converge to restore the VM reclaim settings.
 - `SWAP_MISSING`: swap missing.
 - `TMP_QUOTA_EXHAUSTED`: tmp quota exhausted.
+- `UBUNTU_BASELINE_TIMEOUT`: the Ubuntu baseline reached its thirty-minute installation deadline. Inspect snapshot connectivity and package-manager activity before retrying converge. The earlier fifteen-minute budget could expire during cold snapshot downloads.
 - `UBUNTU_BASELINE_INCOMPLETE`: ubuntu baseline incomplete.
 - `UBUNTU_BASELINE_MISMATCH`: ubuntu baseline mismatch. **Needs a person.**
 - `UBUNTU_LINGER_REQUIRED`: ubuntu linger required.
@@ -139,14 +143,22 @@ There are 494 codes; 105 need a person.
 - `SSH_CONFIG_REJECTED`: `sshd -t` refused the complete SSH configuration with the fragments converge wrote. The previous fragments were restored and sshd was not reloaded, so the worker serves SSH as before. On the worker `sudo sshd -t` names the line; it is usually another fragment under `/etc/ssh/sshd_config.d` that a person corrects before `homelab converge` is run again. **Needs a person.**
 
 On workers, automatically named `systemd-run --user` services and scopes
-share the T3 agents' memory budget. Under sustained I/O or memory pressure
-the pressure guard can stop an agent or a transient build, including a job
-still running in `app.slice` from before the policy was applied.
+share the T3 agents' memory budget. Memory pressure is reported without
+killing a session; hard caps contain allocations. Under attributed sustained
+CPU or I/O pressure the guard can stop an agent or a transient build, including
+a job still running in `app.slice` from before the policy was applied.
+The same check counts systemd-oomd agent kills separately. A kill during a
+build can come from the former nested slice pressure policy, even below its
+memory cap. Run `homelab converge` to migrate that policy before retrying
+sessions; inspect `sudo journalctl -u systemd-oomd --since yesterday` for
+remaining ancestor-policy or swap-exhaustion kills. An unavailable journal
+warns instead of claiming no kills.
+
 Inspect `journalctl -u personal-fleet-pressure-guard --since yesterday` for
 the scope, memory usage and pressure at each decision. During a stall,
 connect with `ssh -t WORKER bash --noprofile --norc` and inspect
-`memory.current` on the T3 agent scopes. To stop a confirmed runaway,
-write `1` to that agent scope’s `cgroup.kill`.
+`memory.current` and `cpu.stat` on the T3 agent scopes. To stop a confirmed
+runaway, write `1` to that agent scope’s `cgroup.kill`.
 
 ## Worker size and features
 
@@ -343,6 +355,7 @@ write `1` to that agent scope’s `cgroup.kill`.
 - `T3_PRIVATE_ROUTE_UNVERIFIED`: t3 private route unverified.
 - `T3_CLIENT_SETTINGS_UNVERIFIED`: check the manager’s T3 client-settings.json, fleet state availability and the worker desktop service, then rerun converge. A pending desktop restart is retried.
 - `T3_DESKTOP_ACTIVATION_FAILED`: open the verified manager bundle named in the remedy and rerun converge.
+- `T3_DESKTOP_ACTIVATION_SCHEDULED`: the detached Ansible job waits for converge to exit, then restarts T3 and verifies the pinned release. The remedy names its result file. If the job failed, check the result and rerun converge.
 - `T3_CUSTOMIZATIONS_CONFLICT`: inspect the ownership marker in the manager’s T3 userdata directory. Move an unrelated marker aside before recovering the saved snapshot.
 - `T3_CUSTOMIZATIONS_INVALID`: check that keybindings are a JSON array, theme files are regular files listed by the pinned T3 CLI, and the encoded customization snapshot fits the 1 MiB fleet state document limit.
 - `T3_CLIENT_SETTINGS_INVALID`: repair the manager’s client-settings.json so its settings are a JSON object.
@@ -354,10 +367,9 @@ write `1` to that agent scope’s `cgroup.kill`.
 - `T3_PROVIDERS_PENDING`: t3 providers pending.
 - `T3_RECONCILIATION_UNAVAILABLE`: a local reconciliation precondition failed. Follow the stage-specific remedy to inspect the receipt, installed definition or T3 settings and ownership record locally. Restore a valid backup or correct permissions, then retry `homelab t3-reconcile --dry-run`. Never share raw file contents.
 - `T3_ACCOUNT_ROSTER_UNAVAILABLE`: the proxy account roster could not be read. Run `homelab accounts` on the affected machine to verify proxy access and the proxy-client-key secret, then retry `homelab t3-reconcile --dry-run`. Existing providers are preserved. If access still fails, report this code without credentials.
-- `T3_QUOTA_COVERAGE_MISSING`: the manager could not match a hub quota reading to each declared Antigravity account. Check its T3 usage-limit source and the account on the proxy.
 - `T3_CLI_MISSING`: the provider check could not start the T3 CLI from PATH or its user installation. Restore the executable and rerun converge to verify the account sessions.
 - `T3_ANTIGRAVITY_SESSION_UNVERIFIED`: T3 could not open an authenticated ACP session for the reported account positions. Check that T3 is running on this machine, refresh those instances in Settings > Providers, and compare their proxy account session checks before rerunning converge.
-- `T3_PROVIDERS_UNVERIFIED`: provider reconciliation stopped before it could report a plan. The remedy is the authored cause (a stale plan, a held lock, or the credential playbook). An unexpected error stays out of the report, because it can carry a secret. Run `devfleet t3-reconcile --dry-run` on the machine.
+- `T3_PROVIDERS_UNVERIFIED`: provider reconciliation stopped before it could report a plan. The remedy is the authored cause (a stale plan, a held lock, or the credential playbook). An unexpected error stays out of the report, because it can carry a secret. Run `homelab t3-reconcile --dry-run` on the machine.
 - `T3_PROVIDER_CONFLICT`: t3 provider conflict.
 - `T3_PROVIDER_NAMES_PENDING`: t3 provider names pending.
 - `T3_PROVIDER_NAMES_UNVERIFIED`: t3 provider names unverified.
@@ -370,7 +382,7 @@ write `1` to that agent scope’s `cgroup.kill`.
 - `T3_SERVER_STOPPED`: t3 server stopped: the lingering `t3code-headless.service` of a headless worker is not running.
 - `T3_SETTINGS_BUSY`: t3 settings busy.
 - `T3_VERSION_UNKNOWN`: a warning of `t3:version`: T3 on the machine the check names has not recorded the version it runs, so it cannot be compared with the pin. Start T3 there once, then run `homelab converge`.
-- `T3_VERSION_SKEW`: a warning of `t3:version`: T3 on the machine the check names runs another release than the fleet pins; the remedy names both. `homelab converge` installs the pinned release on a worker and restarts T3. On the manager, converge switches a running desktop to the verified bundle.
+- `T3_VERSION_SKEW`: a warning of `t3:version`: T3 on the machine the check names runs another release than the fleet pins; the remedy names both. `homelab converge` installs the pinned release on a worker and restarts T3. On the manager, converge switches a running desktop to the verified bundle when the running release differs from the pin. The same release is left running. See `T3_DESKTOP_ACTIVATION_SCHEDULED`.
 - `T3_UPDATES_UNMANAGED`: a warning of `t3:updates`: the administrator policy of T3 on the manager does not turn its own updater off, so T3 may update itself away from the pinned release. Stage the fleet's policy once, as an administrator, with the command the remedy prints. **Needs a person.**
 - `T3_RUNNING_VERSION_UNKNOWN`: `t3:running-version` could not read the version of the running server from its local API, or the release installed on the worker. Read `worker:t3-health`, then run `homelab converge`, which reinstalls the pinned T3.
 - `T3_RUNNING_VERSION_MISMATCH`: logged by `personal-worker-recovery` on the worker: T3 was restarted once for the installed release and still reports another version. It is not restarted again for that release and the run fails (`WORKER_RECOVERY_LAST_RUN_FAILED`). Run `homelab converge`, which reinstalls the pinned T3.
@@ -398,27 +410,27 @@ write `1` to that agent scope’s `cgroup.kill`.
 ## Orca
 
 - **Meaning:** A fleet that lists `orca` under `ides` runs Orca with every machine listed as an SSH host of every other machine. Orca has no command that adds an SSH target, so a missing one is a warning. These checks never fail a sync.
-- **Confirm:** The `orca:*` checks of `devfleet converge`. On the manager, `orca status --json` and `orca host list --json`. On Linux the CLI is `orca-ide`.
-- **Fix:** Follow the remedy, then run `devfleet converge`.
+- **Confirm:** The `orca:*` checks of `homelab converge`. On the manager, `orca status --json` and `orca host list --json`. On Linux the CLI is `orca-ide`.
+- **Fix:** Follow the remedy, then run `homelab converge`.
 - **Escalate:** When Orca is running, the SSH target is in Settings → SSH, and `orca:host` still warns.
 
-- `ORCA_NOT_INSTALLED`: a warning of `orca:app` or `orca:host`: the CLI is not on the machine the check names. Install Orca from <https://www.onorca.dev/download>, start it once, then run `devfleet converge`. **Needs a person.**
-- `ORCA_NOT_RUNNING`: a warning of `orca:app` or `orca:host`: the CLI is there and no running app answers it. Start Orca, then run `devfleet converge`.
-- `ORCA_REFUSED`: a warning of `orca:app` or `orca:host`: Orca answered with an error dev-fleet does not know. The remedy names the code and nothing else. Update Orca and start it again.
+- `ORCA_NOT_INSTALLED`: a warning of `orca:app` or `orca:host`: the CLI is not on the machine the check names. Install Orca from <https://www.onorca.dev/download>, start it once, then run `homelab converge`. **Needs a person.**
+- `ORCA_NOT_RUNNING`: a warning of `orca:app` or `orca:host`: the CLI is there and no running app answers it. Start Orca, then run `homelab converge`.
+- `ORCA_REFUSED`: a warning of `orca:app` or `orca:host`: Orca answered with an error homelab does not know. The remedy names the code and nothing else. Update Orca and start it again.
 - `ORCA_SSH_TARGET_MISSING`: a warning of `orca:host`: `orca host list` does not include that machine. In Orca open Settings → SSH and add the SSH destination the remedy names. **Needs a person.**
 
 ## Paradev
 
 - **Meaning:** A fleet that lists `paradev` under `ides` runs Paradev (formerly Superset) with every machine set up as a host of every other machine by `paradev hosts add`. These checks never fail a sync.
-- **Confirm:** The `paradev:*` checks of `devfleet converge`. On the manager, `paradev auth whoami --json`, `paradev status --json` and `paradev hosts list --json`.
-- **Fix:** Follow the remedy, then run `devfleet converge`. It starts the host and adds any machine that is missing.
+- **Confirm:** The `paradev:*` checks of `homelab converge`. On the manager, `paradev auth whoami --json`, `paradev status --json` and `paradev hosts list --json`.
+- **Fix:** Follow the remedy, then run `homelab converge`. It starts the host and adds any machine that is missing.
 - **Escalate:** When the manager is signed in, `paradev hosts add` succeeds from a terminal, and `paradev:host` still warns.
 
 - `PARADEV_NOT_INSTALLED`: a warning of `paradev:app`, `paradev:host` or `paradev:service`: the CLI is not on the machine the check names. Install Paradev (<https://docs.paradev.com/remote-access>) and start it once. **Needs a person.**
-- `PARADEV_NOT_SIGNED_IN`: a warning of `paradev:app`: `paradev auth whoami` failed. Run `paradev auth login`, or set `SUPERSET_API_KEY`, then run `devfleet converge`. **Needs a person.**
+- `PARADEV_NOT_SIGNED_IN`: a warning of `paradev:app`: `paradev auth whoami` failed. Run `paradev auth login`, or set `SUPERSET_API_KEY`, then run `homelab converge`. **Needs a person.**
 - `PARADEV_NOT_RUNNING`: a warning of `paradev:service`: the CLI answered and the host is not running, and starting it failed. Start it with `paradev start --daemon --auto-update`.
 - `PARADEV_HOST_OFFLINE`: a warning of `paradev:host`: the host is listed and offline. Start Paradev on that machine. On Linux, lingering keeps it after logout (`loginctl enable-linger`); converge does not enable lingering. **Needs a person.**
-- `PARADEV_REFUSED`: a warning of `paradev:app`, `paradev:host` or `paradev:service`: Paradev answered with an error dev-fleet does not know. The remedy names the code. A key printed by `hosts add` is not kept.
+- `PARADEV_REFUSED`: a warning of `paradev:app`, `paradev:host` or `paradev:service`: Paradev answered with an error homelab does not know. The remedy names the code. A key printed by `hosts add` is not kept.
 
 ## Monitoring (Beszel)
 
@@ -634,6 +646,7 @@ write `1` to that agent scope’s `cgroup.kill`.
 - `FLEET_REVISION_UNMERGED`: the revision is not on the default branch of the source repository.
 - `FLEET_REVISION_UNVERIFIED`: the source repository could not be asked whether its default branch holds the revision.
 - `FLEET_ROLLBACK_UNAVAILABLE`: fleet rollback unavailable.
+- `FLEET_SCHEDULE_OVERLAP`: a scheduled converge found another sync already running and left it alone. The next interval runs again. It is not a failed converge.
 - `FLEET_SCHEDULE_PREVIEW`: fleet schedule preview.
 - `FLEET_SOURCE_MISMATCH`: the manager's own copy of the source repository is a clone of another repository, and the declared one could not be cloned to replace it.
 - `FLEET_SOURCE_UNAVAILABLE`: fleet source unavailable.
@@ -758,3 +771,30 @@ See the GNOME desktop sharing and manager keychain procedures in
 ### Directed T3 grants
 
 To authorize every enrolled environment's agents to work with full access on every other enrolled environment, set `t3.meshAccess` to `"full-access"` in fleet.json. Preview with `homelab converge --dry-run`. Each `t3:mesh-link` names the source, destination and measured grant. An unreachable environment or changed identity is reported by `t3:mesh-member`. Restore its T3 service and enrolled tailnet connection, then run converge. Sync adopts healthy grants in place and replaces incorrect grants or grants expiring within seven days. Scheduled sync retries outstanding pairs. Use `homelab check` to measure the links from their sources.
+
+## Resource protection coverage and collection
+
+- **Meaning:** The manager reports platform coverage separately from disk collection. A finished collector run may still contain failed or refused operations.
+- **Confirm:** Run `homelab check --json` and inspect `manager:resource-coverage`, `manager:legacy-agents` and the disk GC checks. Check the collector's operation failure count and disk target, and its service or LaunchAgent result.
+- **Fix:** Run `homelab converge` to restore user log rotation and retire replaced legacy jobs. Restore free space or credentials before retrying a failed collector operation. The macOS manager's unsupported admission and writer guards require keeping capacity available and placing agent workloads on Ubuntu workers; [the worker contract](worker-contract.md#manager-resource-coverage) states the boundary.
+- **Escalate:** If replaced legacy jobs remain after convergence, or collection repeatedly fails, file an issue with check IDs and failure counts. Never include credentials or raw authentication output.
+
+- `DISK_GC_OPERATIONS_FAILED`: one or more collector operations failed, were refused by the reserve, or could not safely inventory open temporary packs. A successful scheduler exit does not establish successful collection.
+- `MANAGER_LEGACY_AGENTS_REMAIN`: an exact historical LaunchAgent label remains installed or loaded. Convergence removes it only after its replacement is loaded, preserving service availability.
+- `MANAGER_RESOURCE_GUARD_UNSUPPORTED`: macOS has no supported fleet CPU/memory/I/O admission, pressure guard or low-disk writer guard. Scheduled collection and background job priority do not provide those guarantees.
+
+## Continuous unattended SSH verification
+
+- **Meaning:** Native SSH health is measured from the declared manager. A running daemon, reachable port or recently approved browser check is not durable access. Temporary policy grants are excluded before evaluating the effective policy, including the return route to the manager.
+- **Confirm:** Run `homelab check --workers --json` on the manager. Check the separate client identity, effective alias, service preference, policy and forwarding checks. Raw netmaps, credentials, delegation URLs and subprocess output are never included in the report.
+- **Fix:** `homelab converge` reconciles owned local services and native SSH preferences, then verifies connectivity again. The existing converge schedule retries transient failures; `homelab notify` checks these same failures and sends alerts through configured targets. A consumer infrastructure owner reconciles scoped noninteractive policy, then repeats verification. No browser approval is a permanent remedy.
+- **Escalate:** With no reachable SSH route, use the consumer-owned console or an independently verified alternate route. A disconnected route cannot repair itself over SSH. Never disable host-key checking, broaden cloud grants implicitly, expose public SSH, reset an existing identity or copy auth responses into an issue.
+
+- `SSH_CLIENT_IDENTITY_UNVERIFIED`: the probe did not originate from the declared authenticated manager, its identity expired, or its daemon/status could not be verified. Restore the manager's existing enrollment and service; a worker checking itself is insufficient. **Needs a person.**
+- `SSH_CONFIGURATION_MISMATCH`: effective SSH hostname, user, native port or proxy route differs from the declaration. Reconcile the consumer-owned alias; no personal SSH configuration is rewritten. **Needs a person.**
+- `SSH_SERVICE_UNVERIFIED`: the destination's native SSH preference is disabled or its read-only inspection failed. Run converge to reconcile the owned preference/daemon. If the route is lost, use the consumer-owned console.
+- `SSH_POLICY_UNVERIFIED`: no supported effective netmap policy could be read. Restore read-only inspection privileges through the existing local privilege owner. A successful login cannot substitute for policy evidence. **Needs a person.**
+- `SSH_POLICY_DENIED`: no permanent accepting rule matches the declared source/account, or a preceding matching rule rejects it. The consumer infrastructure owner must reconcile scoped access. **Needs a person.**
+- `SSH_POLICY_ACCOUNT_MISMATCH`: the effective policy maps the requested SSH account to a different local account. Reconcile the scoped account mapping with its infrastructure owner. **Needs a person.**
+- `SSH_POLICY_FORWARDING_DENIED`: a durable grant exists but does not allow the editor's local forwarding channel. The consumer infrastructure owner reconciles its forwarding permission. **Needs a person.**
+- `SSH_FORWARDING_UNVERIFIED`: the bounded direct-tcpip probe did not receive a response from the declared T3 loopback endpoint. Converge the owned endpoint and SSH configuration, resolve any separately reported trust, network, credential or policy failure, then repeat verification. A shell session alone does not pass forwarding.

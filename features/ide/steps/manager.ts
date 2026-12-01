@@ -58,19 +58,52 @@ Then('no archive is pinned', (world) => {
   expect(of(world).artifact).toBeNull();
 });
 
+function reportDesktop(world: IdeWorld, version: string, owner: string) {
+  world.commands.answer(
+    (argv) => argv[0] === '/usr/bin/osascript',
+    succeeded(version ? owner + ' ' + withPin(version) : 'absent-or-ambiguous')
+  );
+  world.commands.answer((argv) => argv[0] === '/usr/bin/codesign', succeeded());
+}
+
 Given(
   'the running desktop on the manager reports {string}',
   (world, version: string) => {
-    world.commands.answer(
-      (argv) => argv[0] === '/usr/bin/osascript',
-      succeeded(version ? 'managed ' + withPin(version) : 'absent-or-ambiguous')
-    );
-    world.commands.answer(
-      (argv) => argv[0] === '/usr/bin/codesign',
-      succeeded()
-    );
+    reportDesktop(world, version, 'managed');
   }
 );
+
+Given(
+  'the running desktop on the manager reports {string} from another installation',
+  (world, version: string) => {
+    reportDesktop(world, version, 'other');
+  }
+);
+
+Given('this converge is running inside the desktop', (world) => {
+  world.commands.answer(
+    (argv) => argv[0] === 'ps',
+    succeeded(
+      [
+        '1 0 /sbin/launchd',
+        '40 1 /Applications/T3 Code (Nightly).app/Contents/MacOS/t3code',
+        `${process.pid} 40 homelab converge`,
+      ].join('\n')
+    )
+  );
+});
+
+Given('this converge is running outside the desktop', (world) => {
+  world.commands.answer(
+    (argv) => argv[0] === 'ps',
+    succeeded(
+      [
+        '1 0 /sbin/launchd',
+        `${process.pid} 1 /bin/zsh -c homelab converge`,
+      ].join('\n')
+    )
+  );
+});
 
 Given('the managed desktop is absent until its play succeeds', (world) => {
   let staged = false;
@@ -94,6 +127,75 @@ Given('the activation play opens the verified desktop', (world) => {
       succeeded('managed ' + withPin('<pinned>'))
     );
     return succeeded();
+  });
+});
+
+Given('the activation play hands the restart off', (world) => {
+  world.commands.answer('ansible/macos/t3-activate.yml', (argv) => {
+    const variables = JSON.parse(readFileSync(argv.at(-1)!.slice(1), 'utf8'));
+    expect(variables.converge_pid).toBe(String(process.pid));
+    expect(variables.desktop_version).toBe(withPin('<pinned>'));
+    const play = parse(
+      readFileSync(join(ROOT, 'ansible/macos/t3-activate.yml'), 'utf8')
+    )[0];
+    expect(play.tasks[0].poll).toBe(0);
+    expect(play.tasks[0].async).toContain('converge_pid');
+    const sequence: string[] = [];
+    const oldApp = {
+      bundleURL: { path: '/old', version: '0.1.9' },
+      get forceTerminate() {
+        sequence.push('terminate');
+        return true;
+      },
+      isTerminated: true,
+    };
+    let live = oldApp;
+    const open = {
+      get launch() {
+        sequence.push('open');
+        live = {
+          bundleURL: {
+            path: variables.desktop_path,
+            version: variables.desktop_version,
+          },
+          forceTerminate: true,
+          isTerminated: false,
+        };
+        return undefined;
+      },
+      terminationStatus: 0,
+    };
+    runInNewContext(play.vars.t3_activation_script + '\nrun(args)', {
+      args: [
+        variables.bundle_id,
+        variables.desktop_path,
+        variables.desktop_version,
+        variables.converge_pid,
+      ],
+      ObjC: {
+        import() {},
+        bindFunction() {},
+        unwrap: (value: unknown) => value,
+      },
+      $: Object.assign((value: unknown) => value, {
+        kill: () => (sequence.length ? -1 : 0),
+        NSRunningApplication: {
+          runningApplicationsWithBundleIdentifier: () => ({
+            count: 1,
+            objectAtIndex: () => live,
+          }),
+        },
+        NSBundle: {
+          bundleWithURL: ({ version }: { version: string }) => ({
+            objectForInfoDictionaryKey: () => version,
+          }),
+        },
+        NSTask: { alloc: { init: open } },
+      }),
+      delay: () => sequence.push('converge exited'),
+    });
+    expect(sequence).toEqual(['converge exited', 'terminate', 'open']);
+    return succeeded('T3 activation job j123.456');
   });
 });
 
@@ -138,6 +240,12 @@ Given(
 );
 
 When('the manager applies the same macOS desktop again', stagePublishedDesktop);
+
+Then('the playbook {string} was not run', (world, playbook: string) => {
+  expect(
+    world.commands.calls.some((call) => call.command.includes(playbook))
+  ).toBe(false);
+});
 
 Then(
   'macOS verified the installed app again without running the installer',

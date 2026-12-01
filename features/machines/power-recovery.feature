@@ -12,3 +12,13 @@ Feature: A physical worker is configured to power on after a power loss
     And the setting written is one powerLossRecovery names, at a value it names
     And the write is skipped when no recognized setting offers such a value
     And the write asks fwupd not to reboot
+
+  @ansible @slow
+  Scenario Outline: Physical firmware selection uses the configured values without changing the machine
+    When the physical worker selects firmware setting "RestoreACPowerLoss" from "Power Off" to "Power On" in <mode> mode
+    Then firmware selection succeeds without changing the machine
+
+    Examples:
+      | mode  |
+      | check |
+      | apply |

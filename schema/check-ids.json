@@ -972,6 +972,14 @@
       }
     },
     {
+      "id": "manager:legacy-agents",
+      "meaning": "No legacy manager LaunchAgent with a supported replacement remains installed or loaded.",
+      "severity": "advisory",
+      "repair": {
+        "manual": "The manager converges itself in converge; what needs an administrator is granted once with ansible-playbook -e user=$(id -un) -K ansible/macos/manager-privilege.yml."
+      }
+    },
+    {
       "id": "manager:playbook",
       "meaning": "The manager playbook passed its check-mode run and was applied, or is unchanged since and its postconditions hold.",
       "severity": "required",
@@ -999,6 +1007,14 @@
       "id": "manager:release",
       "meaning": "The manager runs at least the macOS release the macOS policy requires.",
       "severity": "required",
+      "repair": {
+        "manual": "The manager converges itself in converge; what needs an administrator is granted once with ansible-playbook -e user=$(id -un) -K ansible/macos/manager-privilege.yml."
+      }
+    },
+    {
+      "id": "manager:resource-coverage",
+      "meaning": "The manager reports which resource admission and pressure guards its platform supports.",
+      "severity": "advisory",
       "repair": {
         "manual": "The manager converges itself in converge; what needs an administrator is granted once with ansible-playbook -e user=$(id -un) -K ansible/macos/manager-privilege.yml."
       }
@@ -1464,6 +1480,22 @@
       "requirement": true
     },
     {
+      "id": "ssh:client",
+      "meaning": "SSH connectivity was measured from the declared authenticated manager.",
+      "severity": "required",
+      "repair": {
+        "manual": "SSH trust (host keys, keys in the agent, the alias) is set up by a person once per machine; homelab never accepts a host key for you."
+      }
+    },
+    {
+      "id": "ssh:configuration",
+      "meaning": "The effective SSH alias reaches the declared native SSH destination, user and port without a proxy.",
+      "severity": "required",
+      "repair": {
+        "manual": "SSH trust (host keys, keys in the agent, the alias) is set up by a person once per machine; homelab never accepts a host key for you."
+      }
+    },
+    {
       "id": "ssh:disconnected",
       "meaning": "The SSH session was not lost while an operation ran.",
       "severity": "required",
@@ -1474,6 +1506,14 @@
     {
       "id": "ssh:dns",
       "meaning": "The SSH host name resolved.",
+      "severity": "required",
+      "repair": {
+        "manual": "SSH trust (host keys, keys in the agent, the alias) is set up by a person once per machine; homelab never accepts a host key for you."
+      }
+    },
+    {
+      "id": "ssh:forwarding",
+      "meaning": "A fresh strict SSH direct-tcpip channel reached the declared editor endpoint.",
       "severity": "required",
       "repair": {
         "manual": "SSH trust (host keys, keys in the agent, the alias) is set up by a person once per machine; homelab never accepts a host key for you."
@@ -1513,6 +1553,22 @@
       }
     },
     {
+      "id": "ssh:policy",
+      "meaning": "The effective destination SSH policy durably accepts the declared source and account with local forwarding.",
+      "severity": "required",
+      "repair": {
+        "manual": "The consumer infrastructure owner reconciles scoped noninteractive tailnet SSH authorization; homelab verifies it and never broadens access."
+      }
+    },
+    {
+      "id": "ssh:policy-return",
+      "meaning": "The effective manager SSH policy durably accepts the declared worker and account with local forwarding.",
+      "severity": "required",
+      "repair": {
+        "manual": "The consumer infrastructure owner reconciles scoped noninteractive tailnet SSH authorization; homelab verifies it and never broadens access."
+      }
+    },
+    {
       "id": "ssh:probe",
       "meaning": "A remote probe over SSH succeeded.",
       "severity": "required",
@@ -1534,6 +1590,14 @@
       "severity": "required",
       "repair": {
         "manual": "SSH trust (host keys, keys in the agent, the alias) is set up by a person once per machine; homelab never accepts a host key for you."
+      }
+    },
+    {
+      "id": "ssh:service",
+      "meaning": "The destination native SSH preference is enabled.",
+      "severity": "required",
+      "repair": {
+        "manual": "Run converge: it reconciles the declared native SSH preference and daemon. An unreachable machine needs its consumer-owned console or a verified alternate route."
       }
     },
     {
@@ -1827,14 +1891,6 @@
     {
       "id": "t3:providers",
       "meaning": "T3's provider instances are the declared ones.",
-      "severity": "required",
-      "repair": {
-        "manual": "Approve first T3 pairing in interactive converge or with t3.pairOnEnrollment; a replaced worker is paired by replace or the next converge, and converge applies the rest."
-      }
-    },
-    {
-      "id": "t3:quota-coverage",
-      "meaning": "The manager reads quota windows for each managed Antigravity account from its proxy.",
       "severity": "required",
       "repair": {
         "manual": "Approve first T3 pairing in interactive converge or with t3.pairOnEnrollment; a replaced worker is paired by replace or the next converge, and converge applies the rest."
@@ -2455,7 +2511,7 @@
     },
     {
       "id": "worker:pressure-events",
-      "meaning": "The pressure guard reports recent agent stops.",
+      "meaning": "The pressure guard reports recent CPU, I/O and memory stops of agents.",
       "severity": "required",
       "repair": {
         "manual": "Re-converge the worker with converge: it applies the whole worker policy at the approved revision."

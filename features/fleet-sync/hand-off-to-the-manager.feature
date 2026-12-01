@@ -79,6 +79,7 @@ Feature: converge started on a worker is handed to the manager
         | --json                 | --json                                      | --json                                                                  |
         | --maintenance-reboot   | --maintenance-reboot                        | --maintenance-reboot                                                    |
         | --measure-mise         | --measure-mise                              | nothing: it is refused on a worker, whose hand-off asks the manager by itself |
+        | --no-restart-busy      | --no-restart-busy                            | --no-restart-busy                                                       |
         | --node                 | --node w1 --node w2                         | --node w1 --node w2                                                     |
         | --non-interactive      | --non-interactive                           | --non-interactive                                                       |
         | --only                 | --only accounts                             | --only accounts                                                         |

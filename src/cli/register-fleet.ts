@@ -238,6 +238,10 @@ function registerSync({ program, defaults, complete }: Registration) {
       'Restart a worker T3 for a new release or policy even while agent turns run, which ends them (the default)'
     )
     .option(
+      '--no-restart-busy',
+      'Defer a worker T3 restart until idle, subject to the existing recovery deadline'
+    )
+    .option(
       '--allow-unmerged',
       'Converge to a revision that is not on the default branch of the source repository; without it such a revision is refused before anything changes'
     )
@@ -284,7 +288,7 @@ function registerSync({ program, defaults, complete }: Registration) {
     )
     .option(
       '--only <scope>',
-      'accounts: only the account-derived configuration, on every node at once, without a full sync'
+      'accounts: account configuration on every node; legacy-monitoring: retire only the replaced manager monitoring job (supports --dry-run)'
     )
     .action(async (_options, command: Command) => {
       const options = command.optsWithGlobals<
@@ -669,6 +673,10 @@ function registerAccounts({ program, defaults, complete }: Registration) {
     'accounts [args...]',
     'List the provider accounts signed in on the CLI proxy and their state; add, sign in again or remove one'
   )
+    .option(
+      '--auth-plan',
+      'List the provider accounts that require a sign-in on the manager'
+    )
     .option('--diff', 'Also compare what this machine offers with the roster')
     .option('--add', 'Sign a new account in: --add PROVIDER')
     .option('--relogin', 'Sign one account in again: --relogin PROVIDER INDEX')

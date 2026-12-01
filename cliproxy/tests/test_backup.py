@@ -173,3 +173,38 @@ class BackupCommand(unittest.TestCase):
             self.assertTrue(self.invoke()[0])
         self.assertFalse((self.root / "state/status/gc-failed").exists())
         self.assertTrue((self.root / "state/status/gc-success.json").exists())
+
+    def test_gc_failure_retains_only_sanitized_stage_and_code(self):
+        self.arguments = ["gc"]
+        def fail(restic, **kwargs):
+            kwargs["stage"]("prune")
+            raise subprocess.CalledProcessError(1, ["restic", "synthetic-cloud-secret"], stderr="synthetic-cloud-secret")
+        with mock.patch.object(retention, "prune", side_effect=fail):
+            ok, output = self.invoke()
+        self.assertFalse(ok)
+        detail = json.loads((self.root / "state/status/gc-failed.json").read_text())
+        self.assertEqual(detail, dict(operation="gc", stage="prune", code="PROCESS_FAILED"))
+        self.assertNotIn("synthetic-cloud-secret", output)
+
+    def test_gc_preview_does_not_renew_write_markers_or_collect_local_data(self):
+        self.arguments = ["gc", "--dry-run"]
+        before = {str(path.relative_to(self.root)): path.read_bytes() for path in self.root.rglob("*") if path.is_file()}
+        with mock.patch.object(retention, "prune") as prune, mock.patch.object(retention, "revisions", return_value=2) as revisions:
+            ok, output = self.invoke()
+        self.assertTrue(ok)
+        self.vault.renew.assert_not_called()
+        self.assertTrue(prune.call_args.kwargs["dry_run"])
+        revisions.assert_called_once_with(self.root, dry_run=True)
+        after = {str(path.relative_to(self.root)): path.read_bytes() for path in self.root.rglob("*") if path.is_file()}
+        self.assertEqual(before, after)
+        self.assertTrue(json.loads(output)["preview"])
+
+    def test_local_gc_never_accesses_cloud_or_claims_cloud_success(self):
+        self.arguments = ["gc", "--local-only"]
+        (self.root / "state/status/gc-failed").write_text("existing cloud failure")
+        self.vault.renew.side_effect = AssertionError("cloud access")
+        with mock.patch.object(retention, "revisions", return_value=1):
+            self.assertTrue(self.invoke()[0])
+        self.assertEqual(self.events, [])
+        self.assertFalse((self.root / "state/status/gc-success.json").exists())
+        self.assertEqual((self.root / "state/status/gc-failed").read_text(), "existing cloud failure")

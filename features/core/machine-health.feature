@@ -204,9 +204,10 @@ Feature: The health of a machine itself
         | /bin/launchctl print gui/501/dev.homelab.disk-gc | state = not running |
         | cat /etc/newsyslog.d/homelab-dev.conf | # Managed by homelab: manager job logs␊/Users/dev/.local/share/personal/fleet/manager/logs/personal-fleet-sync.out.log dev:staff 600 3 1024 * NZ␊/Users/dev/.local/share/personal/fleet/manager/logs/personal-fleet-sync.err.log dev:staff 600 3 1024 * NZ␊/Users/dev/.local/share/personal/fleet/manager/logs/dev.homelab.notify.out.log dev:staff 600 3 1024 * NZ␊/Users/dev/.local/share/personal/fleet/manager/logs/dev.homelab.notify.err.log dev:staff 600 3 1024 * NZ |
 
-    Scenario: A manager with nothing to do passes every check
+    Scenario: A healthy manager still reports unsupported resource guards
       When the health of the manager is checked
-      Then every check passes
+      Then every check except "manager:resource-coverage" passes
+      And the check "manager:resource-coverage" warns
       And the summary of the check "manager:disk" mentions "Docker holds 11.2 GiB"
 
     Scenario Outline: A manager with <situation> <verdict> "<check>"
@@ -287,6 +288,8 @@ Feature: The health of a machine itself
         | did                                    | report | verdict | summary |
         | ran just now                           | {"version":1,"finished":NOW,"disposable":false,"reclaimedMiB":340,"categoriesMiB":{"worktrees":300,"fleet_checkouts":40,"mise":0},"worktreesMiB":41984,"storesMiB":15360,"toolsMiB":29696,"hardlinkedPercent":62,"sameFilesystem":true} | passes | reclaimed 340 MiB (worktrees 300, fleet checkouts 40); worktrees hold 41.0 GiB, package stores 15.0 GiB, tool installs 29.0 GiB; 62% |
         | found a store on another filesystem    | {"version":1,"finished":NOW,"disposable":true,"reclaimedMiB":0,"categoriesMiB":{},"worktreesMiB":1024,"storesMiB":1024,"toolsMiB":1024,"hardlinkedPercent":0,"sameFilesystem":false} | warns | PACKAGE_STORE_OTHER_FILESYSTEM |
+        | has overdue inventory in a running job | {"version":1,"finished":NOW-90,"reclaimedMiB":21,"inventory":{"status":"pending","started":NOW-90}} | warns | DISK_GC_INVENTORY_STALE |
+        | deferred optional inventory            | {"version":1,"finished":NOW,"reclaimedMiB":21,"inventory":{"status":"deferred","started":NOW,"finished":NOW,"reason":"io-pressure"}} | passes | footprint inventory was deferred |
         | last ran four hours ago                | {"version":1,"finished":NOW-14400,"disposable":false,"reclaimedMiB":0,"categoriesMiB":{},"worktreesMiB":0,"storesMiB":0,"toolsMiB":0,"hardlinkedPercent":0,"sameFilesystem":null} | warns | MANAGER_DISK_GC_STALE last run 4 hours ago |
 
     Scenario: A rotation that misses a log of a scheduled job is not in place
@@ -330,3 +333,40 @@ Feature: The health of a machine itself
         | never had to restart    | {"proxy":{"unhealthy":0,"restarts":[],"capped":null}}     | passes  | No container                  |
         | restarted just now      | {"proxy":{"unhealthy":0,"restarts":[NOW],"capped":null}}  | warns   | CONTAINER_RESTARTED_UNHEALTHY proxy |
         | stopped restarting      | {"proxy":{"unhealthy":5,"restarts":[NOW],"capped":NOW}}   | fails   | CONTAINER_RESTART_STORM proxy |
+
+  Scenario: Manager diagnostics state unsupported resource guard coverage
+    When the health of the manager is checked
+    Then the check "manager:resource-coverage" warns
+    And the summary of the check "manager:resource-coverage" mentions "MANAGER_RESOURCE_GUARD_UNSUPPORTED"
+    And the summary of the check "manager:resource-coverage" mentions "diskWriterGuard"
+
+  Scenario: User-owned rotation is accepted without an administrator drop-in
+    Given these commands print:
+      | command | prints |
+      | cat /etc/newsyslog.d/homelab-dev.conf | missing |
+      | cat /Users/dev/.local/share/personal/fleet/manager/logs/newsyslog.conf | # Managed by homelab: manager job logs␊/Users/dev/.local/share/personal/fleet/manager/logs/personal-fleet-sync.out.log 600 3 1024 * NZ␊/Users/dev/.local/share/personal/fleet/manager/logs/personal-fleet-sync.err.log 600 3 1024 * NZ␊/Users/dev/.local/share/personal/fleet/manager/logs/dev.homelab.notify.out.log 600 3 1024 * NZ␊/Users/dev/.local/share/personal/fleet/manager/logs/dev.homelab.notify.err.log 600 3 1024 * NZ |
+      | /bin/launchctl print gui/501/dev.homelab.job-logs | state = waiting␊/usr/sbin/newsyslog␊/Users/dev/.local/share/personal/fleet/manager/logs/newsyslog.conf |
+    When the health of the manager is checked
+    Then the check "manager:job-logs" passes
+
+  Scenario Outline: A legacy job that is still loaded is reported
+    Given the command "/bin/launchctl print gui/501/<legacy>" prints "state = waiting"
+    When the health of the manager is checked
+    Then the check "manager:legacy-agents" warns
+    And the summary of the check "manager:legacy-agents" mentions "<legacy>"
+
+    Examples:
+      | legacy |
+      | dev.devfleet.cliproxy-backup |
+      | dev.devfleet.disk-gc |
+      | dev.devfleet.fleet-watch |
+      | dev.devfleet.vault-renew |
+      | dev.devfleet.container-watchdog |
+      | dev.devfleet.beszel-agent |
+
+  Scenario: Failed collector operations remain visible after a completed run
+    Given the command "/bin/launchctl print gui/501/dev.homelab.disk-gc" prints "state = waiting"
+    And the manager's disk GC reported '{"version":1,"finished":NOW,"operationFailures":2,"disposable":true,"reclaimedMiB":0,"categoriesMiB":{},"worktreesMiB":1,"storesMiB":1,"toolsMiB":1,"hardlinkedPercent":0,"sameFilesystem":true}', where NOW is the time now
+    When the health of the manager is checked
+    Then the check "manager:disk-gc" warns
+    And the summary of the check "manager:disk-gc" mentions "DISK_GC_OPERATIONS_FAILED 2"

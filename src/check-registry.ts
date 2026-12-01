@@ -314,6 +314,10 @@ export const CHECK_MEANINGS: Record<string, string> = {
   'manager:identity': 'This machine is the declared fleet manager.',
   'manager:disk-gc':
     "The manager's disk GC runs on a schedule; its last report names what it reclaimed and what the worktrees, package stores and tool installs hold.",
+  'manager:resource-coverage':
+    'The manager reports which resource admission and pressure guards its platform supports.',
+  'manager:legacy-agents':
+    'No legacy manager LaunchAgent with a supported replacement remains installed or loaded.',
   'manager:job-logs':
     "newsyslog keeps the logs of the manager's scheduled jobs under the size the macOS policy names.",
   'manager:playbook':
@@ -380,6 +384,17 @@ export const CHECK_MEANINGS: Record<string, string> = {
   'source:bootstrap':
     'The approved bootstrap source is available on the manager.',
   'ssh:agent': 'The SSH agent exposes at least one identity.',
+  'ssh:configuration':
+    'The effective SSH alias reaches the declared native SSH destination, user and port without a proxy.',
+  'ssh:client':
+    'SSH connectivity was measured from the declared authenticated manager.',
+  'ssh:service': 'The destination native SSH preference is enabled.',
+  'ssh:policy':
+    'The effective destination SSH policy durably accepts the declared source and account with local forwarding.',
+  'ssh:policy-return':
+    'The effective manager SSH policy durably accepts the declared worker and account with local forwarding.',
+  'ssh:forwarding':
+    'A fresh strict SSH direct-tcpip channel reached the declared editor endpoint.',
   'ssh:auth': 'SSH key or agent authentication succeeded.',
   'ssh:disconnected': 'The SSH session was not lost while an operation ran.',
   'ssh:dns': 'The SSH host name resolved.',
@@ -438,8 +453,6 @@ export const CHECK_MEANINGS: Record<string, string> = {
     'The proxy account roster can be read without changing providers.',
   't3:reconciliation':
     'T3 reconciliation can read and validate its local inputs.',
-  't3:quota-coverage':
-    'The manager reads quota windows for each managed Antigravity account from its proxy.',
   't3:providers': "T3's provider instances are the declared ones.",
   't3:running-version':
     'The running T3 server is the installed release and no restart of it is pending; a pending restart waits for running agent turns, until its deadline.',
@@ -559,7 +572,8 @@ export const CHECK_MEANINGS: Record<string, string> = {
     'T3 local API answers with its environment identity within 10 seconds.',
   'worker:convergence':
     'The worker last applied the approved revision and its last apply succeeded.',
-  'worker:pressure-events': 'The pressure guard reports recent agent stops.',
+  'worker:pressure-events':
+    'The pressure guard reports recent CPU, I/O and memory stops of agents.',
   'worker:t3-deadline-restarts':
     'No pending restart of T3 reached its deadline in the last 24 hours: none ended running agent turns.',
   'worker:t3-renderers':
@@ -589,6 +603,8 @@ export const ADVISORY_CHECKS = [
   'github:rate-limit',
   'manager:docker',
   'manager:job-logs',
+  'manager:resource-coverage',
+  'manager:legacy-agents',
   'manager:updates',
   'orca:app',
   'orca:host',

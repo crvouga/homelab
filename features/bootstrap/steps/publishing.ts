@@ -5,6 +5,7 @@ import {
   npmIsRecent,
   plan,
   seedTag,
+  seedVersion,
   type Deps,
   type Exec,
   type Result,
@@ -49,6 +50,8 @@ const setup = part(() => {
     npm: '',
     user: null as string | null,
     published: false,
+    registryVersion: '',
+    delaySeed: false,
     /** Whether npm recorded the commit the seed was published from. */
     recorded: true,
     trusted: false,
@@ -76,6 +79,12 @@ const setup = part(() => {
         return state.user ? ok(state.user) : no('ENEEDAUTH');
       if (line.endsWith('gitHead'))
         return state.published ? ok(state.recorded ? state.main : '') : no();
+      if (line === `npm view ${state.target.name} version`)
+        return state.published
+          ? ok('0.1.0')
+          : state.registryVersion
+            ? ok(state.registryVersion)
+            : no('E404');
       if (line.startsWith('npm view'))
         return state.published
           ? ok(state.target.name)
@@ -133,7 +142,7 @@ const setup = part(() => {
     ask: () => Promise.resolve(state.confirms),
     seed: () => {
       state.ran.push(SEED);
-      state.published = true;
+      state.published = !state.delaySeed;
       return true;
     },
   };
@@ -160,6 +169,17 @@ Given(
 
 Given('{string} is signed in to npm', (world, user: string) => {
   setup(world).state.user = user;
+});
+
+Given(
+  'the registry lists only the placeholder {string}',
+  (world, version: string) => {
+    setup(world).state.registryVersion = version;
+  }
+);
+
+Given('npm accepts the seed before the registry lists it', (world) => {
+  setup(world).state.delaySeed = true;
 });
 
 Given('the seed version is published', (world) => {
@@ -258,6 +278,19 @@ When('what is already done is measured', async (world) => {
   await world.attempt(() => measure(exec, state.target));
 });
 
+When(
+  'the package this one replaced is at {string}',
+  (world, predecessor: string) => {
+    setup(world).state.logs = [
+      seedVersion(predecessor || null, releaseGit(world)),
+    ];
+  }
+);
+
+Then('the seed version is {string}', (world, version: string) => {
+  expect(setup(world).state.logs).toEqual([version]);
+});
+
 When('the setup is planned', (world) => {
   const { state, exec } = setup(world);
   state.steps = plan(measure(exec, state.target)).map((step) => step.id);
@@ -287,7 +320,7 @@ const release = part(() => ({
 /** git as the release sees it: its tags, whether HEAD is in the last
  * release, and the commit messages since.
  */
-const git =
+export const releaseGit =
   (world: BootstrapWorld): Git =>
   (args) => {
     const state = release(world);
@@ -354,7 +387,7 @@ Given(/^the commits since the last tag are (.+)$/, (world, commits: string) => {
 });
 
 When('the last release is looked up', (world) => {
-  release(world).latest = latestTag(git(world));
+  release(world).latest = latestTag(releaseGit(world));
 });
 
 Then('the last release is {string}', (world, tag: string) => {
@@ -372,7 +405,7 @@ Given(/^npm holds the versions (.+)$/, (world, versions: string) => {
 When('the release is decided', (world) => {
   const state = release(world);
   state.decision = decide(
-    git(world),
+    releaseGit(world),
     newestPublished(state.npm),
     (tag) => !state.unfinished.includes(tag)
   );

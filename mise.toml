@@ -3,7 +3,7 @@
 # min_version is also the mise bootstrap/bootstrap.sh installs on a machine
 # that has none or an older one (a newer one is kept); the mise_*_sha256
 # digests under [vars] move with it (bun bootstrap/pins.ts mise).
-min_version = "2026.11.12"
+min_version = "2026.11.15"
 
 [settings]
 lockfile = true
@@ -17,7 +17,7 @@ delta = "conda:git-delta"
 gh = "2.106.0"
 shellcheck = "0.11.0"
 actionlint = "1.7.12"
-opentofu = "1.13.10"
+opentofu = "1.13.11"
 bun = "1.4.5"
 node = "26.13.1"
 atlas = { version = "1.4.0", os = ["linux", "macos"], lazy = true }
@@ -39,11 +39,11 @@ ripgrep = "16.0.0"
 tmux = { version = "3.8", os = ["linux", "macos"] }
 fd = "10.5.2"
 fzf = "0.75.0"
-bat = "0.26.1"
+bat = "0.27.0"
 delta = "0.22.0"
 git-lfs = "3.8.1"
 docker-cli = "29.10.1"
-"npm:vercel" = "67.0.0"
+"npm:vercel" = "68.0.0"
 "npm:wrangler" = "4.169.0"
 railway = "v5.76.2"
 "aqua:anomalyco/opencode" = "1.19.6"
@@ -51,14 +51,14 @@ vault = "2.2.2"
 claude = "2.1.332"
 codex = "0.172.0"
 gemini = { version = "0.71.1", allow_builds = ["@lydell/node-pty"] }
-copilot = "1.0.114"
+copilot = "1.0.117"
 # Agent CLIs without a registry backend: exact vendor artifacts, checksums in mise.lock.
 "http:grok" = { version = "1.0.92", bin = "grok", platforms = { linux-x64 = { url = "https://x.ai/cli/grok-{{version}}-linux-x86_64" }, linux-arm64 = { url = "https://x.ai/cli/grok-{{version}}-linux-aarch64" }, macos-x64 = { url = "https://x.ai/cli/grok-{{version}}-macos-x86_64" }, macos-arm64 = { url = "https://x.ai/cli/grok-{{version}}-macos-aarch64" } }, os = ["linux", "macos"] }
-"http:antigravity" = { version = "1.5.18", bin = "antigravity", platforms = { linux-x64 = { url = "https://storage.googleapis.com/antigravity-public/antigravity-cli/1.5.18-6386224290725888/linux-x64/cli_linux_x64.tar.gz" }, linux-arm64 = { url = "https://storage.googleapis.com/antigravity-public/antigravity-cli/1.5.18-6386224290725888/linux-arm/cli_linux_arm64.tar.gz" }, macos-x64 = { url = "https://storage.googleapis.com/antigravity-public/antigravity-cli/1.5.18-6386224290725888/darwin-x64/cli_mac_x64.tar.gz" }, macos-arm64 = { url = "https://storage.googleapis.com/antigravity-public/antigravity-cli/1.5.18-6386224290725888/darwin-arm/cli_mac_arm64.tar.gz" } }, os = ["linux", "macos"] }
+"http:antigravity" = { version = "1.5.20", bin = "antigravity", platforms = { linux-x64 = { url = "https://storage.googleapis.com/antigravity-public/antigravity-cli/1.5.20-6722198040346624/linux-x64/cli_linux_x64.tar.gz" }, linux-arm64 = { url = "https://storage.googleapis.com/antigravity-public/antigravity-cli/1.5.20-6722198040346624/linux-arm/cli_linux_arm64.tar.gz" }, macos-x64 = { url = "https://storage.googleapis.com/antigravity-public/antigravity-cli/1.5.20-6722198040346624/darwin-x64/cli_mac_x64.tar.gz" }, macos-arm64 = { url = "https://storage.googleapis.com/antigravity-public/antigravity-cli/1.5.20-6722198040346624/darwin-arm/cli_mac_arm64.tar.gz" } }, os = ["linux", "macos"] }
 "http:cursor-agent" = { version = "2026.11.22-e9042b2", bin = "cursor-agent", bin_path = "dist-package", os = ["linux", "macos"], platforms = { linux-x64 = { url = "https://downloads.cursor.com/lab/{{version}}/linux/x64/agent-cli-package.tar.gz" }, linux-arm64 = { url = "https://downloads.cursor.com/lab/{{version}}/linux/arm64/agent-cli-package.tar.gz" }, macos-x64 = { url = "https://downloads.cursor.com/lab/{{version}}/darwin/x64/agent-cli-package.tar.gz" }, macos-arm64 = { url = "https://downloads.cursor.com/lab/{{version}}/darwin/arm64/agent-cli-package.tar.gz" } } }
 
-"aws" = { version = "2.42.4", os = ["linux", "macos"] }
-"rust" = "1.100.0"
+"aws" = { version = "2.42.7", os = ["linux", "macos"] }
+"rust" = "1.100.1"
 "cmake" = "4.5.1"
 "ninja" = "1.13.2"
 "just" = "1.59.0"
@@ -101,22 +101,22 @@ BUN_INSTALL_CACHE_DIR = "{{env.HOME}}/.bun/install/cache"
 # mise itself, installed by bootstrap/bootstrap.sh before mise can read this
 # file: the version is min_version above, these are its release archives
 # (SHASUMS256.txt of that release).
-mise_linux_x64_sha256 = "4b029e19afc575875a4962dfe5d5e31cc93ab0317242768d0234adec219d3e14"
-mise_linux_arm64_sha256 = "9a125763f8445ea28d2da0e943fe5ad7d81b397d78f173cc07c1cc18ee2bee47"
-mise_macos_x64_sha256 = "19c0e3dff9eddaab7a3519e9556be35580ade53b2bffb550f307343cb6b678ef"
-mise_macos_arm64_sha256 = "f7bd19aa4e6b7a58d7296f98e2c6af68b2e2643dfd608b0bc46c2b5fdbc8749b"
+mise_linux_x64_sha256 = "5f70c8b281b4b1d1a4e69c4e80ae9f41c3fe80c5adaf7078ea11411a43e2dd5d"
+mise_linux_arm64_sha256 = "f69e0c172e312dc9c2a193d1e654f9853a2fa71d23b9ec0bbea066211c7de12a"
+mise_macos_x64_sha256 = "35f818040fd88c2ce7f2a6d4e04ae05c0b1d5e104ce94e884024c04f3b1a82df"
+mise_macos_arm64_sha256 = "67b3b4ed4cbef2b67f077ca2f418886bc0ede86c88dcd606d8a7c3c908046b1a"
 # Official native server distribution (Ubuntu workers, and the manager's
 # pinned CLI); bootstrap/native-t3.ts owns installation. From the release's SHA256SUMS.
-t3_version = "0.1.12-nightly.20261123.5124"
-t3_linux_x64_sha256 = "851c285a8e59a713b00e94fed15c359b9624f58567adfdfbf002d498234580cd"
-t3_linux_arm64_sha256 = "a423986905f457d463fd76cbee85c4948fec9c31e9553df17cb648e3cef13771"
-t3_darwin_arm64_sha256 = "cf2f43cf972d6a07abb3200c8f181d8046659cc8a4842984c87fbf79d67d5071"
+t3_version = "0.1.14-nightly.20261130.5465"
+t3_linux_x64_sha256 = "8281b43a67bd44f1127a0d177a6502ac526360f69ea3722659f560de5b9d7ce6"
+t3_linux_arm64_sha256 = "9d3b42782e6bcaaeb06053432cd8850a47ddd32c54c9c2dc339595de56d6b57a"
+t3_darwin_arm64_sha256 = "f72f2ec3de231c3d5605b9606eab3410ae1354be6957433fab04187c548921e0"
 # Official T3 Code desktop .deb (same release). Workers run this GUI app as their
 # only T3 process; it embeds the server. Upstream SHA256SUMS omits .deb files,
 # so these digests were computed from the release assets.
-t3_desktop_darwin_arm64_sha256 = "67ea227870abc7a8a70335a305c4bd506b34bc467c0612da760e202598031bc0"
-t3_desktop_amd64_sha256 = "167a47c94cde7881324970a336da3b2c95138f6492b563e1b928f34751827c7a"
-t3_desktop_arm64_sha256 = "66986a6501b0da8fd9e64e05de5e01e0c050ac208d1db86fac63a5343140812b"
+t3_desktop_darwin_arm64_sha256 = "aa1e19c49f3a830698ba7c26a58c22c31fcbb898dacb9b2a33093eed30383760"
+t3_desktop_amd64_sha256 = "f8640eb1133ad40e612eba778ec3ec9228a155c5b457d5debe60d6b2bc272f5f"
+t3_desktop_arm64_sha256 = "6e83fac489832f6fe1d6285c6986e47121304fcaaf6dd569a2bf88b850813ce0"
 # Official AWS v2 Windows MSI, same version as tools.aws; checked before execution.
 aws_windows_msi_sha256 = "65b82923074b154e3ec5375716b886e3c5bd5483714cc94ba1e67a04dfbb6715"
 # Docker Desktop supplies the macOS engine, Compose and Buildx as one vendor bundle.

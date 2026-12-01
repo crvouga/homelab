@@ -34,7 +34,7 @@ def endpoint_health(endpoint, key, request=cloud_state.request):
 
 def cloud_health(restic):
     snapshot = cloud_state.latest(restic)
-    cloud_state.fresh(snapshot["time"], 45 * 60)
+    cloud_state.fresh(snapshot["time"], 3 * 60 * 60)
     path = snapshot["paths"][0].rstrip("/") + "/state/status/gc-success.json"
     gc = json.loads(restic("dump", snapshot["id"], path))
     cloud_state.fresh(gc["time"], 9 * 86400)
@@ -60,7 +60,7 @@ def main():
     try:
         cloud_health(cloud_state.client(data))
         print(
-            "PASS: cloud checkpoint under 45 minutes old; successful GC under nine days old."
+            "PASS: cloud checkpoint under 3 hours old; successful GC under nine days old."
         )
     except Exception:
         errors.append("Cloud checkpoint or GC freshness/readability failed.")

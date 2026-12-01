@@ -118,6 +118,37 @@ otherwise.
 its tool's preferred defaults (it then starts on its first model by name) or
 nothing of T3's catalogue.
 
+## When T3 asks for sign-in on several machines
+
+Start on the manager, in the project that pins homelab. To list the sign-ins
+that need attention across providers, run:
+
+```sh
+npx @crvouga/homelab accounts --auth-plan --json
+```
+
+If the command reports an error or the roster is unavailable, resolve that
+before interpreting an empty list. For each result, check the current account
+label with `homelab accounts` before renewing it. Use the provider's documented
+sign-in method for the client, account plan and intended use. Where the
+provider permits proxy access, renew the account once on the manager using
+the command below. Complete consent and any MFA yourself. Homelab then
+propagates the instance configuration to the workers. Where the provider
+requires its own client, complete its sign-in there. A successful proxy login
+alone does not establish permission to use a subscription through a proxy.
+
+If T3 displays “Sign in with Google to see Antigravity limits” or asks
+for a turn to renew limits, update the consumer project's homelab pin to
+the release containing the T3 quota fix and run `homelab converge` on the
+manager. Check the T3 version on the manager and each worker. An offline
+worker needs to converge when it reconnects.
+
+Google supports ACP for external Antigravity clients. The T3 release pinned
+by homelab removes the native and proxy quota readers that called Google's
+internal APIs. Antigravity subscription windows are unavailable in T3 until
+Google exposes them over a supported interface. Use the official Antigravity
+client for limits. [Upstream change](https://github.com/pingdotgg/t3code/pull/43026)
+
 ## Adding, signing in again, removing
 
 ```sh

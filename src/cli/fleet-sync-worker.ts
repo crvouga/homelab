@@ -1,5 +1,9 @@
 import { sshArgs } from '../ssh';
-import { playbookAddress } from '../worker-reboot';
+import {
+  MANAGED_WORKSPACE,
+  playbookAddress,
+  workerHome,
+} from '../worker-reboot';
 import type { FleetDefinition } from '../definition';
 import {
   TailnetControlError,
@@ -28,8 +32,13 @@ import {
  */
 export interface WorkerDeployment {
   definition: FleetDefinition;
+  verifyConnectivity?: (node: FleetNode) => Promise<Check[]>;
   /** Applies a playbook of the package from the manager. */
   playbook: PackagePlaybook;
+  /** The account's home on the worker, asked over its SSH alias; null when
+   * it is not answered. Needed only for a roster entry whose workspace does
+   * not name the account home. */
+  accountHome?: (node: FleetNode) => Promise<string | null>;
   /** One converge of the worker; `tailnetKey` is handed to its bootstrap. */
   converge: (
     node: FleetNode,
@@ -65,6 +74,11 @@ export async function deployWorker(
   before.push(...(await keyExpiry(node, deployment)));
   let target = node;
   let result = await deployment.converge(target, revision, key);
+  // The worker's own home, for the playbooks the manager applies, when the
+  // roster workspace does not carry it.
+  let managed: Promise<FleetNode> | undefined;
+  const playbookNode = (): Promise<FleetNode> =>
+    (managed ??= managedWorkspace(target, deployment));
   const account = await rootOnly(node, result, deployment);
   if (account) {
     before.push(account.check);
@@ -76,7 +90,7 @@ export async function deployWorker(
   const maintenance: Check[] = [];
   if (deployment.maintenanceReboot && tailscaleUpgradePending(result.checks)) {
     const upgrade = await upgradeTailscale(
-      target,
+      await playbookNode(),
       revision,
       deployment.playbook
     );
@@ -87,7 +101,7 @@ export async function deployWorker(
   const reason = rebootReason(node.id, result.checks, deployment);
   if (reason) {
     const reboot = await rebootWorker(
-      target,
+      await playbookNode(),
       {
         revision,
         reason,
@@ -107,10 +121,24 @@ export async function deployWorker(
       (c) => c.id.startsWith('bootstrap:') && c.status === 'fail'
     )
   ) {
-    result.checks.push(await nativeSsh(target, deployment));
+    result.checks.push(await nativeSsh(await playbookNode(), deployment));
+    result.checks.push(...(await connectivity(target, deployment)));
   }
   result.checks.unshift(...before, ...maintenance);
   return result;
+}
+
+/** The roster entry a playbook is applied to: its own workspace when that is
+ * under the account home, else the managed workspace under the home the
+ * worker reports for the same SSH alias the converge reached it by.
+ */
+async function managedWorkspace(
+  node: FleetNode,
+  deployment: WorkerDeployment
+): Promise<FleetNode> {
+  if (workerHome(node) || !deployment.accountHome) return node;
+  const home = await deployment.accountHome(node);
+  return home ? { ...node, workspace: `${home}${MANAGED_WORKSPACE}` } : node;
 }
 
 /** Why this worker is rebooted now, if it is. A worker that converged
@@ -304,4 +332,13 @@ async function nativeSsh(
       : 'TAILSCALE_SSH_VERIFICATION_FAILED',
     remedy,
   };
+}
+
+function connectivity(
+  node: FleetNode,
+  deployment: WorkerDeployment
+): Promise<Check[]> {
+  return deployment.verifyConnectivity
+    ? deployment.verifyConnectivity(node)
+    : Promise.resolve([]);
 }

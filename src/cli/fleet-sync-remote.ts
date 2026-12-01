@@ -1,3 +1,5 @@
+import { sshArgs } from '../ssh';
+import { sshConnectivity } from '../ssh-health';
 import { managerCustomizations } from '../state/t3-customizations';
 import { managerClientSettings } from '../state/t3-client-settings';
 import { clientFailure } from '../t3/client-settings';
@@ -259,7 +261,9 @@ function requested(
   options: FleetSyncOptions
 ): Pick<BootstrapPayload, 'restartBusy' | 'allowMiseDowngrade'> {
   return {
-    ...(options.restartBusy ? { restartBusy: true } : {}),
+    ...(options.restartBusy === undefined
+      ? {}
+      : { restartBusy: options.restartBusy }),
     ...(allowsMiseDowngrade(options, options.revision)
       ? { allowMiseDowngrade: true }
       : {}),
@@ -416,7 +420,9 @@ function deployWithMonitoring(
       };
     return deployWorker(node, revision, {
       definition: canonical,
+      verifyConnectivity: (target) => sshConnectivity(target, run),
       playbook: packagePlaybook(run),
+      accountHome: (target) => accountHome(target, run),
       converge,
       control: () =>
         (control ??= fleetTailnetControl(canonical.tailnet, secret)),
@@ -428,6 +434,19 @@ function deployWithMonitoring(
       acceptsTailnetKey: readsTailnetKey(payload.script),
     });
   };
+}
+
+/** The account's home on a worker, as its SSH alias reports it. */
+async function accountHome(
+  node: FleetNode,
+  run: Runner
+): Promise<string | null> {
+  const result = await run([...sshArgs(node), 'printf "%s" "$HOME"'], {
+    timeoutMs: 20_000,
+  });
+  return result.ok && /^\/[A-Za-z0-9._/-]{1,4000}$/.test(result.stdout)
+    ? result.stdout
+    : null;
 }
 
 /** One converge of a worker: privilege, Vault, the bootstrap, then what is

@@ -13,6 +13,7 @@ is missing from it.
 
 | Playbook                                   | Converges                                                                          |
 | ------------------------------------------ | ---------------------------------------------------------------------------------- |
+| `ansible/ubuntu/tests/fixture.yml`         | Disposable VM setup only: marker-gated package timers and package-lock readiness   |
 | `ansible/ubuntu/baseline.yml`              | A worker's packages, Docker, services, power, user, SSH, disk                      |
 | `ansible/ubuntu/native-ssh.yml`            | Enroll and verify native SSH in both directions                                    |
 | `ansible/ubuntu/t3-mesh.yml`               | Replace or create one declared full-access T3 grant                                |
@@ -93,4 +94,6 @@ and published themes. Workers install changed files and remove retired files
 with `ansible/t3/customizations.yml`. The manager uses the same playbook when
 recovering these files from fleet state.
 
-The manager switches a running desktop to its verified release with `ansible/macos/t3-activate.yml`.
+The manager switches a running desktop to its verified release with `ansible/macos/t3-activate.yml` only when that desktop's release differs from the pin. The same release stays running, including a copy that is not the managed path. A converge started inside the desktop schedules activation in a detached Ansible job (`T3_DESKTOP_ACTIVATION_SCHEDULED`). The job waits for converge to exit, then restarts T3 even during active turns and verifies the running release.
+
+`ansible/macos/legacy-monitoring.yml` applies only the guarded legacy monitoring retirement through `converge --only legacy-monitoring`; `--dry-run` uses Ansible check mode. It verifies the replacement process before and after retiring the exact predecessor, without restarting it.

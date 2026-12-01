@@ -85,7 +85,7 @@
     stdin: '{{ firmware_settings.stdout | trim }}'
   environment:
     POWER_LOSS_SETTINGS: '{{ powerLossRecovery.settings | to_json }}'
-    POWER_LOSS_VALUES: '{{ powerLossRecovery.values | to_json }}'
+    POWER_LOSS_VALUES: "{{ powerLossRecovery['values'] | to_json }}"
   register: power_loss_selection
   changed_when: false
   check_mode: false
