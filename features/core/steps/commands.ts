@@ -56,6 +56,10 @@ Given('every (other )command prints {string}', (world, output: string) => {
   world.commands.otherwise = succeeded(control(output));
 });
 
+Given('the command {string} prints:', (world, line: string, output: string) => {
+  world.commands.answer(startsWith(line), succeeded(control(output)));
+});
+
 Given('every command prints:', (world, output: string) => {
   world.commands.otherwise = succeeded(control(output));
 });

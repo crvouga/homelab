@@ -122,6 +122,7 @@ remote nodes' required lists. Run `workers --schema` for editor/agent validation
 | `worker:capacity:inodes`     | Free inodes on the home filesystem, against `inodeWarnFreePercent`/`inodeFailFreePercent` in `ansible/ubuntu/policy.json`. The disk guard and disk collector act on the same floors.                                                                                                                                                               |
 | `worker:clock`               | `timedatectl` says the clock is synchronised and a time service is enabled; with a reference time, the offset is held to `clock` in the policy.                                                                                                                                                                                                    |
 | `worker:reboot-pending`      | `/var/run/reboot-required` exists: warns with its age, fails after `rebootPendingFailDays`. Reboot when no agent turn is running.                                                                                                                                                                                                                  |
+| `worker:updates-pending`     | `apt-get -s dist-upgrade` against Ubuntu's own archives (`updates` in `policy.json`): passes when nothing is pending or `unattended-upgrades` ran within `pendingFailDays`, fails with `UPDATES_NOT_INSTALLING` otherwise.                                                                                                                         |
 | `tailscale:key-expiry`       | The node key expiry Tailscale reports: warns 14 days ahead, fails 3 days ahead. See [Tailscale key expiry](#tailscale-key-expiry).                                                                                                                                                                                                                 |
 | `manager:release`            | `sw_vers` against `minimumMajorVersion` in `ansible/macos/policy.json`.                                                                                                                                                                                                                                                                            |
 | `manager:updates`            | `softwareupdate --list --no-scan` (nothing is downloaded): warns on pending updates, and names one that waits for a restart. Names never shown.                                                                                                                                                                                                    |
@@ -147,6 +148,12 @@ expiry.
 ### Maintenance reboots
 
 Kernel and library updates apply only after a reboot (`worker:reboot-pending`).
+A worker reboots itself for them: `personal-fleet-idle-reboot.timer`
+(`ansible/ubuntu/idle-reboot.py`) reboots it when a reboot is pending, it has
+been up for `updates.idleReboot.minUptimeMinutes`, no package transaction runs
+and T3 has run no agent turn for `idleMinutes`. A worker that is never idle
+keeps its reboot pending, and `worker:reboot-pending` fails after
+`rebootPendingFailDays`.
 `homelab converge --maintenance-reboot` reboots each worker that has one
 pending: one at a time, the canary first, only while it runs no agent turn
 (`--force` ends them), through `ansible/ubuntu/reboot.yml`. Each worker is
