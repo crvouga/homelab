@@ -24,3 +24,12 @@ The guard is `ansible/ubuntu/wip-guard.py`, run by the user timer
 `personal-worker-wip-guard.timer` that `ansible/ubuntu/tasks/recovery.yml`
 installs. It pushes with the worker's own Git credentials, so a worktree
 whose remote the worker cannot write to is reported and skipped.
+
+A run costs about nothing when nothing changed: the guard keeps a fingerprint
+of each worktree it saved (`HEAD`, the changed paths with their size and
+mtime) under `~/.local/state/personal/wip-guard` and skips a worktree whose
+fingerprint is unchanged, for a day at most. The snapshot is built from a copy
+of the worktree's own index, so only files that changed are read. A run has a
+time budget (`resourceSafety.wipGuard` in the Ubuntu policy) and resumes after
+the last worktree it finished; its unit is bounded in memory and processes. The
+last line of a run is a JSON `run` event with its duration and peak memory.

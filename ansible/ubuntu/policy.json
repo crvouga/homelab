@@ -23,7 +23,7 @@
         "docker-compose-v2": "2.40.3+ds1-0ubuntu1~24.04.1",
         "docker-buildx": "0.30.1-0ubuntu1~24.04.1",
         "build-essential": "12.10ubuntu1",
-        "ca-certificates": "20260816ubuntu0.24.04.2",
+        "ca-certificates": "20261130ubuntu0.24.04.1",
         "curl": "8.5.0-2ubuntu10.16",
         "git": "1:2.43.0-1ubuntu7.4",
         "python3": "3.12.3-0ubuntu2.1",
@@ -66,7 +66,7 @@
       }
     }
   ],
-  "snapshot": "20261129T000000Z",
+  "snapshot": "20261201T000000Z",
   "packages": {
     "sudo": "1.9.17p2-1ubuntu3.2",
     "openssh-server": "1:10.2p1-2ubuntu3.8",
@@ -75,7 +75,7 @@
     "docker-compose-v2": "2.40.3+ds1-0ubuntu1",
     "docker-buildx": "0.30.1-0ubuntu1",
     "build-essential": "12.12ubuntu2.26.04.2",
-    "ca-certificates": "20260816ubuntu0.26.04.2",
+    "ca-certificates": "20261130ubuntu0.26.04.1",
     "curl": "8.18.0-1ubuntu2.8",
     "git": "1:2.53.0-1ubuntu1.1",
     "python3": "3.14.3-0ubuntu2",
@@ -275,8 +275,16 @@
     "diskGcMemoryMaxMiB": 2048,
     "diskGcGitTempHours": 1,
     "diskGcFetchMaxMiB": 256,
+    "wipGuard": {
+      "memoryHighMiB": 256,
+      "memoryMaxMiB": 1024,
+      "tasks": 64,
+      "budgetSeconds": 240,
+      "randomizedDelaySeconds": 120
+    },
     "agentTool": {
       "memoryMiB": 4096,
+      "minimumMemoryMiB": 256,
       "reserveMiB": 2048,
       "swapMiB": 512,
       "providerReserveMiB": 1024
