@@ -36,13 +36,6 @@
         directories: []
         files:
           - { dest: config.toml, src: grok.config.toml.j2 }
-      antigravity:
-        directories: [.gemini, .gemini/antigravity-cli]
-        files:
-          - {
-              dest: .gemini/antigravity-cli/settings.json,
-              src: antigravity.settings.json.j2,
-            }
       gemini:
         directories: [.gemini]
         files:

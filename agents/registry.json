@@ -16,9 +16,6 @@
     },
     "grok": {
       "model": "grok-4.7"
-    },
-    "antigravity": {
-      "model": "gemini-3.8-flash"
     }
   },
   "proxy": {
@@ -27,8 +24,7 @@
       "claude": "claude-sonnet-4-6",
       "opencode": "gpt-6.1-sol",
       "gemini": "gemini-3-flash",
-      "grok": "grok-4.7",
-      "antigravity": "gemini-3.8-flash"
+      "grok": "grok-4.7"
     },
     "accounts": {
       "claude": {
@@ -38,10 +34,6 @@
       "codex": {
         "provider": "codex",
         "models": ["gpt-6.1-sol", "gpt-6-luna"]
-      },
-      "antigravity": {
-        "provider": "antigravity",
-        "models": ["gemini-3.8-flash"]
       }
     },
     "routes": {
@@ -68,11 +60,6 @@
       "muse": {
         "model": "devin/muse-wonder-1-0",
         "native": null,
-        "harness": "opencode"
-      },
-      "antigravity": {
-        "model": "gemini-3.8-flash",
-        "native": "antigravity",
         "harness": "opencode"
       }
     }
@@ -161,20 +148,6 @@
         "toolCalls": "unverified on fleet nodes",
         "usageTracking": "independent native/runtime state",
         "unattendedProfile": false
-      }
-    },
-    "antigravity": {
-      "binary": "antigravity",
-      "config": "Profile --gemini-dir (antigravity-cli/settings.json, modelProvider gemini)",
-      "authentication": "Shared CLI proxy: GEMINI_API_KEY (Vault) with GOOGLE_GEMINI_BASE_URL; no Google sign-in",
-      "proxy": "generateContent",
-      "source": "https://antigravity.google/docs/install/",
-      "directEndpoint": "Native vendor/account configuration; no portable endpoint override is applied",
-      "capabilities": {
-        "streaming": "unverified on fleet nodes",
-        "toolCalls": "unverified on fleet nodes",
-        "usageTracking": "independent native/runtime state",
-        "unattendedProfile": true
       }
     },
     "copilot": {

@@ -209,7 +209,6 @@ def apply_prefixes(prefixes):
 LOGIN_FLAGS = {
     "codex": "-codex-device-login",
     "claude": "-claude-login",
-    "antigravity": "-antigravity-login",
     "kimi": "-kimi-login",
     "xai": "-xai-login",
     "meta": "-meta-login",

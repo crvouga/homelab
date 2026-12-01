@@ -11,7 +11,7 @@ import pathlib
 import re
 
 # Provider credential types that T3 offers once per account.
-ROUTED = ('claude', 'codex', 'antigravity')
+ROUTED = ('claude', 'codex')
 
 
 def prefix(kind, email):
