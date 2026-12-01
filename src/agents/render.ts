@@ -25,13 +25,6 @@ export function render(s: Selection): Record<string, string> {
       'settings.json': JSON.stringify({ model: s.model }, null, 2) + '\n',
     };
   if (s.tool === 'grok') return { 'config.toml': grokConfig(s) };
-  if (s.tool === 'antigravity')
-    return {
-      // The fleet profile home for direct and one-shot runs (see launchArgs);
-      // never the human's ~/.gemini. T3 keeps its own private GEMINI_HOME.
-      '.gemini/antigravity-cli/settings.json':
-        JSON.stringify({ modelProvider: 'gemini' }, null, 2) + '\n',
-    };
   if (s.tool === 'gemini')
     return {
       '.gemini/settings.json':

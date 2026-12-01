@@ -10,7 +10,6 @@ import { object, read, write } from './files';
 export const PROVIDER_NAMES: Record<string, string> = {
   claudeAgent: 'Claude',
   codex: 'Codex',
-  antigravity: 'AntiGravity',
   grok: 'Grok',
   opencode: 'OpenCode',
   cursor: 'Cursor',

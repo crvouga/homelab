@@ -59,21 +59,6 @@ export const NATIVE_AGENTS = [
     args: ['-p', PROMPT],
   },
   {
-    name: 'antigravity',
-    binary: 'antigravity',
-    pin: 'http:antigravity',
-    wrapper: 'antigravity-proxy.ts',
-    launcher: 'bin/agy',
-    args: [
-      '-p',
-      PROMPT,
-      '--model',
-      'Gemini 3.8 Flash (High)',
-      '--print-timeout',
-      '90s',
-    ],
-  },
-  {
     name: 'muse',
     binary: 'opencode',
     pin: 'aqua:anomalyco/opencode',
@@ -284,18 +269,6 @@ export const ACCOUNT_LAUNCH: Record<
     launcher: 'codex-proxy.ts',
     args: ['exec', '--skip-git-repo-check', PROMPT],
   },
-  antigravity: {
-    wrapper: 'antigravity-proxy.ts',
-    launcher: 'bin/agy',
-    args: [
-      '-p',
-      PROMPT,
-      '--model',
-      'Gemini 3.8 Flash (High)',
-      '--print-timeout',
-      '90s',
-    ],
-  },
 };
 
 /** How long a session that did not pass is taken as found, before it is
@@ -345,24 +318,8 @@ function outcomeOf(summary: string): SessionOutcome {
  * - A session that ran into its deadline or found its account cooling down
  *   the last time gets a short one.
  */
-function accountLaunch(instance: Instance, live: Account[]) {
-  const spec = ACCOUNT_LAUNCH[instance.tool];
-  const neon =
-    instance.tool === 'antigravity' &&
-    live.some(
-      (account) =>
-        account.tool === instance.tool &&
-        account.email === instance.account &&
-        account.models.includes('gemini-4-neon')
-    );
-  return neon && spec
-    ? {
-        ...spec,
-        args: spec.args.map((arg) =>
-          arg === 'Gemini 3.8 Flash (High)' ? 'Gemini 4 Neon (High)' : arg
-        ),
-      }
-    : spec;
+function accountLaunch(instance: Instance) {
+  return ACCOUNT_LAUNCH[instance.tool];
 }
 
 async function accountSession(
@@ -370,7 +327,7 @@ async function accountSession(
   accounts: AccountContext,
   context: SessionContext
 ): Promise<SessionOutcome> {
-  const spec = accountLaunch(instance, accounts.live);
+  const spec = accountLaunch(instance);
   if (!spec) return { result: 'failed' };
   const name = `account-${context.node}-${instance.tool}-${accountSlug(instance.account)}`;
   const key = cacheKey(
@@ -695,8 +652,6 @@ function sessionFailure(output: string): string {
 }
 
 function sessionRemedy(agent: Agent, summary: string): string {
-  if (agent.name === 'antigravity')
-    return 'Antigravity sends its own catalog model ids; the proxy serves them through declared aliases that converge applies on the manager (see proxy:config-pending). Pick Gemini 3.8 Flash in T3: the default Pro model is not served by the shared accounts.';
   if (summary === 'AGENT_MODEL_UNSERVED')
     return `The shared proxy does not serve ${modelOf(agent)}: it answered the launcher that no such model exists, so the fault is not this node's. Read provider:${agent.name}:inference: PROVIDER_MODEL_UNAVAILABLE confirms the proxy's model list lacks it, which means the shared account has no access to it (account or billing) or the model was withdrawn. Restore the account's access, or declare a model the proxy serves in agents/registry.json. A Vault session failure would say AGENT_VAULT_UNAVAILABLE instead.`;
   return `Run the ${agent.name} launcher on this node to inspect it: WS_AGENT_NODE=<node> bun agents/${agent.wrapper}. Check this node's Vault session and the shared proxy.`;

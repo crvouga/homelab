@@ -187,7 +187,6 @@ Feature: What a machine becomes is declared, once
         | copilot |
         | opencode |
         | grok |
-        | antigravity |
         | cursor |
 
     Scenario: Renovate moves the tunnel image of the monitoring hub by tag and digest

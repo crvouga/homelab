@@ -376,7 +376,7 @@
                 },
                 "selection": {
                   "type": "object",
-                  "description": "Per provider (claude, codex, antigravity): which account an unpinned request goes to first. Accounts cooling down are always skipped.",
+                  "description": "Per provider (claude, codex): which account an unpinned request goes to first. Accounts cooling down are always skipped.",
                   "additionalProperties": {
                     "type": "object",
                     "additionalProperties": false,

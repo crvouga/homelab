@@ -87,7 +87,7 @@ export function applyAgentProfiles(
     { node, revision, tool: 'codex', profile: 'proxy' },
     run,
     {
-      additionalTools: ['claude', 'gemini', 'opencode', 'grok', 'antigravity'],
+      additionalTools: ['claude', 'gemini', 'opencode', 'grok'],
       bootstrappedDeployment: true,
     }
   );

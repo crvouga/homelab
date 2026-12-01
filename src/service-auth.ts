@@ -53,8 +53,6 @@ export const PROXY_ROUTED: Record<string, string> = {
   opencode:
     'opencode signs in through the CLI proxy; agent:muse:session and the per-account agent:opencode sessions prove it from this node.',
   grok: 'grok reads the proxy key from its environment and has no grok login; agent:grok:session proves it from this node.',
-  antigravity:
-    'antigravity signs in through the CLI proxy; agent:antigravity:session proves it from this node.',
 };
 
 /** The services a computer signs in to, each checked as `auth:<id>`. */

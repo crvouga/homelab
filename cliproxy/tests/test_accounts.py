@@ -73,13 +73,13 @@ class AccountState(unittest.TestCase):
     def test_a_model_in_cooldown_is_listed_and_leaves_the_account_usable(self):
         # The pinned proxy lists an unexpired retry restriction per credential
         # (`cooldowns`), by scope: one model, or the whole credential.
-        self.credential('antigravity-a.json', type='antigravity', email='a@example.com')
-        entries = [{'name': 'antigravity-a.json', 'unavailable': False, 'cooldowns': [
+        self.credential('codex-a.json', type='codex', email='a@example.com')
+        entries = [{'name': 'codex-a.json', 'unavailable': False, 'cooldowns': [
             {'scope': 'model', 'model_key': 'gemini-3.8-flash-high', 'reason': 'quota',
              'retry_at': '2027-01-15T09:00:00Z', 'remaining_seconds': 3600, 'http_status': 429},
             {'scope': 'model', 'model_key': 'gemini-3.8-pro', 'reason': 'quota', 'retry_at': '2027-01-15T07:00:00Z'},
         ]}]
-        self.assertEqual(self.states(entries), [('antigravity', 1, 'usable', None)])
+        self.assertEqual(self.states(entries), [('codex', 1, 'usable', None)])
         self.assertEqual(self.cooldowns(entries), [[
             {'model': 'gemini-3.8-flash-high', 'reason': 'quota', 'until': '2027-01-15T09:00:00Z'},
         ]])

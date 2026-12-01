@@ -37,7 +37,6 @@ jobs:
             copilot,
             opencode,
             grok,
-            antigravity,
             cursor,
           ]
     runs-on: ubuntu-latest

@@ -49,7 +49,7 @@ homelab is opinionated. These are part of it, not options:
   happens to it.
 - The fleet state is kept in an **S3-compatible bucket** you own.
 - Machines reach each other over **Tailscale**.
-- Coding agents (Claude Code, Codex, Grok, OpenCode, Antigravity) run through
+- Coding agents (Claude Code, Codex, Grok, OpenCode) run through
   **CLIProxyAPI** on the manager, and **T3 Code** lists one provider per
   account signed in on the proxy.
 - Machine policy is **Ansible** (`ansible/`), tool versions are **mise** pins
@@ -297,7 +297,7 @@ propagates them without a full sync.
 
 A worker holds no provider sign-in of its own. T3 starts each agent through a
 launcher that signs in on the proxy, and so does everything else on a worker:
-there `claude`, `codex`, `opencode`, `grok` and `antigravity` are the fleet's
+there `claude`, `codex`, `opencode` and `grok` are the fleet's
 launchers (`agents/bin`), ahead of the pinned CLIs on the `PATH` of every
 shell. A person in a terminal on a worker, or an app that starts an agent over
 SSH, therefore uses the proxy's accounts, picked by the fleet's selection

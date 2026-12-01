@@ -18,7 +18,7 @@ export function validConfiguration(
     record(value) &&
     typeof value['revision'] === 'string' &&
     /^[a-f0-9]{40}$/.test(value['revision']) &&
-    ['codex', 'claude', 'opencode', 'gemini', 'grok', 'antigravity'].includes(
+    ['codex', 'claude', 'opencode', 'gemini', 'grok'].includes(
       String(value['tool'])
     ) &&
     ['direct', 'proxy'].includes(String(value['profile'])) &&

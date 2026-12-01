@@ -78,7 +78,7 @@ async function validateOutput(
     candidates?: unknown[];
   };
   const output =
-    tool === 'gemini' || tool === 'antigravity'
+    tool === 'gemini'
       ? payload.candidates
       : tool === 'claude'
         ? payload.content
@@ -100,8 +100,7 @@ export function inferenceRequest(
   path: string;
   body: object;
 } {
-  // Antigravity's CLI speaks the same Gemini generateContent protocol.
-  if (selection.tool === 'gemini' || selection.tool === 'antigravity')
+  if (selection.tool === 'gemini')
     return {
       path: `/v1beta/models/${encodeURIComponent(selection.model)}:generateContent`,
       body: {

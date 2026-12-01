@@ -58,7 +58,7 @@ Feature: Every per-account instance runs a real session, and account changes re-
       | OpenCode printed the provider's demand | failed | level=ERROR message=\"stream error\" error.error=\"AI_APICallError: Verify your account to continue.\" | verification-required |
       | only the provider's reason is left | failed | status: PERMISSION_DENIED, reason: VALIDATION_REQUIRED | verification-required |
       | its credentials were refused | failed  | unexpected status 401 Unauthorized             | rejected     |
-      | it hung and said nothing | ran into its deadline | > build · gemini-3.8-flash           | timed-out    |
+      | it hung and said nothing | ran into its deadline | > build · gpt-6.1-sol           | timed-out    |
       | anything else            | failed    | model_not_found                                | failed       |
 
   Scenario Outline: A session that is "<result>" <verdict> as <code>
@@ -108,14 +108,14 @@ Feature: Every per-account instance runs a real session, and account changes re-
     none: an answer that names no time, a time already past or one that is
     not a time leaves the summary without one.
     Given the proxy lists these models:
-      | antigravity-a@example.com/gemini-3.8-flash |
+      | codex-a@example.com/gpt-6.1-sol |
     And the time is "2027-01-15T09:00:00Z"
     And the session of the account "a@example.com" runs into its deadline
     And the proxy answers a request for that account's model with the status 429 saying "<answer>"
     And that answer carries the header "Retry-After: <retry after>"
     When this node's account sessions are verified
-    Then the summary of the check "agent:antigravity:account-1:session" is "AGENT_ACCOUNT_COOLING_DOWN: antigravity account 1 <limited>; checked again on the next status."
-    And the check "agent:antigravity:account-1:session" has no remedy
+    Then the summary of the check "agent:codex:account-1:session" is "AGENT_ACCOUNT_COOLING_DOWN: codex account 1 <limited>; checked again on the next status."
+    And the check "agent:codex:account-1:session" has no remedy
     And no check repeats what the proxy answered
 
     Examples:
@@ -130,12 +130,12 @@ Feature: Every per-account instance runs a real session, and account changes re-
 
   Scenario Outline: A cooling-down session whose answer has no Retry-After reads the proxy's error: <case>
     Given the proxy lists these models:
-      | antigravity-a@example.com/gemini-3.8-flash |
+      | codex-a@example.com/gpt-6.1-sol |
     And the time is "2027-01-15T09:00:00Z"
     And the session of the account "a@example.com" runs into its deadline
     And the proxy answers a request for that account's model with the status 429 saying "<answer>"
     When this node's account sessions are verified
-    Then the summary of the check "agent:antigravity:account-1:session" is "AGENT_ACCOUNT_COOLING_DOWN: antigravity account 1 <limited>; checked again on the next status."
+    Then the summary of the check "agent:codex:account-1:session" is "AGENT_ACCOUNT_COOLING_DOWN: codex account 1 <limited>; checked again on the next status."
 
     Examples:
       | case                      | answer                                                     | limited                                      |
@@ -181,12 +181,12 @@ Feature: Every per-account instance runs a real session, and account changes re-
     then asked for that account's model directly: a model it holds back
     answers 429 at once, without a request to the provider.
     Given the proxy lists these models:
-      | antigravity-a@example.com/gemini-3.8-flash |
+      | codex-a@example.com/gpt-6.1-sol |
     And the session of the account "a@example.com" runs into its deadline
     And the proxy answers a request for that account's model with the status <status> saying "<answer>"
     When this node's account sessions are verified
-    Then the check "agent:antigravity:account-1:session" <verdict> saying "<code>"
-    And the proxy was asked for the model "antigravity-a@example.com/gemini-3.8-flash"
+    Then the check "agent:codex:account-1:session" <verdict> saying "<code>"
+    And the proxy was asked for the model "codex-a@example.com/gpt-6.1-sol"
     And no check names "example.com"
     And no check repeats what the proxy answered
 
@@ -204,17 +204,17 @@ Feature: Every per-account instance runs a real session, and account changes re-
 
   Scenario: A session that ran into its deadline stays a timeout when the proxy does not answer
     Given the proxy lists these models:
-      | antigravity-a@example.com/gemini-3.8-flash |
+      | codex-a@example.com/gpt-6.1-sol |
     And the session of the account "a@example.com" runs into its deadline
     When this node's account sessions are verified
-    Then the check "agent:antigravity:account-1:session" fails saying "AGENT_ACCOUNT_SESSION_TIMED_OUT"
+    Then the check "agent:codex:account-1:session" fails saying "AGENT_ACCOUNT_SESSION_TIMED_OUT"
 
   Scenario: A session that ended on its own is read from what it printed, and the proxy is not asked again
     Given the proxy lists these models:
-      | antigravity-a@example.com/gemini-3.8-flash |
+      | codex-a@example.com/gpt-6.1-sol |
     And the session of the account "a@example.com" fails printing "Verify your account to continue."
     When this node's account sessions are verified
-    Then the check "agent:antigravity:account-1:session" fails saying "AGENT_ACCOUNT_VERIFICATION_REQUIRED"
+    Then the check "agent:codex:account-1:session" fails saying "AGENT_ACCOUNT_VERIFICATION_REQUIRED"
     And the proxy was asked 1 time
     And no check names "Verify your account"
 
@@ -223,11 +223,11 @@ Feature: Every per-account instance runs a real session, and account changes re-
     launched. OpenCode would retry such an account quietly until the
     session's deadline, on every node of every sync.
     Given the proxy lists these models:
-      | antigravity-a@example.com/gemini-3.8-flash |
+      | codex-a@example.com/gpt-6.1-sol |
     And the session of the account "a@example.com" runs into its deadline
     And the proxy answers a request for that account's model with the status <status> saying "<answer>"
     When this node's account sessions are verified
-    Then the check "agent:antigravity:account-1:session" <verdict> saying "<code>"
+    Then the check "agent:codex:account-1:session" <verdict> saying "<code>"
     And 0 sessions were launched
     And the proxy was asked 1 time
 
@@ -239,11 +239,11 @@ Feature: Every per-account instance runs a real session, and account changes re-
 
   Scenario: An account the proxy names nothing for gets its session, with the full deadline
     Given the proxy lists these models:
-      | antigravity-a@example.com/gemini-3.8-flash |
+      | codex-a@example.com/gpt-6.1-sol |
     And the session of the account "a@example.com" runs into its deadline
     And the proxy answers a request for that account's model with the status 200 saying "PRIVATE_SENTINEL"
     When this node's account sessions are verified
-    Then the check "agent:antigravity:account-1:session" fails saying "AGENT_ACCOUNT_SESSION_TIMED_OUT"
+    Then the check "agent:codex:account-1:session" fails saying "AGENT_ACCOUNT_SESSION_TIMED_OUT"
     And 1 session was launched
     And the last session was given 150 seconds to end
     And the proxy was asked 2 times
@@ -253,11 +253,11 @@ Feature: Every per-account instance runs a real session, and account changes re-
     quietly until the deadline. A small request the proxy answers says
     nothing of the session's quota, so the session's own words decide.
     Given the proxy lists these models:
-      | antigravity-a@example.com/gemini-3.8-flash |
+      | codex-a@example.com/gpt-6.1-sol |
     And the session of the account "a@example.com" prints "level=ERROR AI_APICallError: Resource has been exhausted (e.g. check quota).\n" and then hangs
     And the proxy answers a request for that account's model with the status 200 saying "PRIVATE_SENTINEL"
     When this node's account sessions are verified
-    Then the check "agent:antigravity:account-1:session" warns saying "AGENT_ACCOUNT_COOLING_DOWN"
+    Then the check "agent:codex:account-1:session" warns saying "AGENT_ACCOUNT_COOLING_DOWN"
     And the last session was ended as soon as it said so
     And the proxy was asked 1 time
 
@@ -282,11 +282,11 @@ Feature: Every per-account instance runs a real session, and account changes re-
       | it printed a demand to verify | Verify your account to continue.\n                 | ended        |
       | its credentials were refused | unexpected status 401 Unauthorized\n               | ended        |
       | the line is not complete yet | This account is cooling down until 2027-01          | left running |
-      | it printed nothing telling   | > build · gemini-3.8-flash\n                       | left running |
+      | it printed nothing telling   | > build · gpt-6.1-sol\n                       | left running |
 
   Scenario: A session that found its account cooling down is run again after ten minutes, with a short deadline
     Given the proxy lists these models:
-      | antigravity-a@example.com/gemini-3.8-flash |
+      | codex-a@example.com/gpt-6.1-sol |
     And this node remembers what its account sessions found
     And the session of the account "a@example.com" fails printing "429 Too Many Requests"
     And this node's account sessions were verified 11 minutes ago
@@ -297,12 +297,12 @@ Feature: Every per-account instance runs a real session, and account changes re-
   Scenario: A session that did not pass is not run again within ten minutes, and its check says when that was found
     Back-to-back syncs do not pay for the same dead session twice.
     Given the proxy lists these models:
-      | antigravity-a@example.com/gemini-3.8-flash |
+      | codex-a@example.com/gpt-6.1-sol |
     And this node remembers what its account sessions found
     And the session of the account "a@example.com" runs into its deadline
     And this node's account sessions were verified 4 minutes ago
     When this node's account sessions are verified
-    Then the summary of the check "agent:antigravity:account-1:session" is "AGENT_ACCOUNT_SESSION_TIMED_OUT: antigravity account 1 did not end a session before the deadline; the proxy named no cooldown and no refusal for it. (found 4m ago; a session that does not pass is run again after 10m or on any change)"
+    Then the summary of the check "agent:codex:account-1:session" is "AGENT_ACCOUNT_SESSION_TIMED_OUT: codex account 1 did not end a session before the deadline; the proxy named no cooldown and no refusal for it. (found 4m ago; a session that does not pass is run again after 10m or on any change)"
     And 0 sessions were launched
     And the proxy was asked 0 times
 
@@ -319,19 +319,19 @@ Feature: Every per-account instance runs a real session, and account changes re-
 
   Scenario: A session that ran into its deadline is run again after ten minutes, with a short deadline
     Given the proxy lists these models:
-      | antigravity-a@example.com/gemini-3.8-flash |
+      | codex-a@example.com/gpt-6.1-sol |
     And this node remembers what its account sessions found
     And the session of the account "a@example.com" runs into its deadline
     And this node's account sessions were verified 11 minutes ago
     When this node's account sessions are verified
-    Then the check "agent:antigravity:account-1:session" fails saying "AGENT_ACCOUNT_SESSION_TIMED_OUT"
-    And the summary of the check "agent:antigravity:account-1:session" is "AGENT_ACCOUNT_SESSION_TIMED_OUT: antigravity account 1 did not end a session before the deadline; the proxy named no cooldown and no refusal for it."
+    Then the check "agent:codex:account-1:session" fails saying "AGENT_ACCOUNT_SESSION_TIMED_OUT"
+    And the summary of the check "agent:codex:account-1:session" is "AGENT_ACCOUNT_SESSION_TIMED_OUT: codex account 1 did not end a session before the deadline; the proxy named no cooldown and no refusal for it."
     And 1 session was launched
     And the last session was given 30 seconds to end
 
   Scenario: A session that failed for another reason is run again after ten minutes, with the full deadline
     Given the proxy lists these models:
-      | antigravity-a@example.com/gemini-3.8-flash |
+      | codex-a@example.com/gpt-6.1-sol |
     And this node remembers what its account sessions found
     And the session of the account "a@example.com" fails printing "model_not_found"
     And this node's account sessions were verified 11 minutes ago
@@ -341,23 +341,23 @@ Feature: Every per-account instance runs a real session, and account changes re-
 
   Scenario: An account that answers again passes on the next run, and nothing of its failure is kept
     Given the proxy lists these models:
-      | antigravity-a@example.com/gemini-3.8-flash |
+      | codex-a@example.com/gpt-6.1-sol |
     And this node remembers what its account sessions found
     And the session of the account "a@example.com" runs into its deadline
     And this node's account sessions were verified 11 minutes ago
     And the account "a@example.com" answers its session again
     When this node's account sessions are verified
-    Then the check "agent:antigravity:account-1:session" passes
+    Then the check "agent:codex:account-1:session" passes
 
   Scenario: A change to the roster runs a remembered session at once
     Given the proxy lists these models:
-      | antigravity-a@example.com/gemini-3.8-flash |
+      | codex-a@example.com/gpt-6.1-sol |
     And this node remembers what its account sessions found
     And the session of the account "a@example.com" runs into its deadline
     And this node's account sessions were verified 4 minutes ago
     And the proxy lists these models:
-      | antigravity-a@example.com/gemini-3.8-flash |
-      | antigravity-b@example.com/gemini-3.8-flash |
+      | codex-a@example.com/gpt-6.1-sol |
+      | codex-b@example.com/gpt-6.1-sol |
     When this node's account sessions are verified
     Then 2 sessions were launched
     And the last session was given 150 seconds to end
