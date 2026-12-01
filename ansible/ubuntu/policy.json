@@ -275,6 +275,13 @@
     "diskGcMemoryMaxMiB": 2048,
     "diskGcGitTempHours": 1,
     "diskGcFetchMaxMiB": 256,
+    "wipGuard": {
+      "memoryHighMiB": 256,
+      "memoryMaxMiB": 1024,
+      "tasks": 64,
+      "budgetSeconds": 240,
+      "randomizedDelaySeconds": 120
+    },
     "agentTool": {
       "memoryMiB": 4096,
       "minimumMemoryMiB": 256,
