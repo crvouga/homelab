@@ -160,7 +160,7 @@ const UPSTREAM: Record<string, string> = {
   PROVIDER_UPSTREAM_UNAVAILABLE:
     'The provider returned a server error through the gateway. Retry later; no fleet change is needed.',
   PROVIDER_MODEL_UNAVAILABLE:
-    'The provider refused the declared model (often billing or account access). Fix the provider account, or change the model in agents/registry.json.',
+    "The proxy's model list does not include the declared model, so it refused or cannot route it: the shared provider account has no access to it (account or billing) or the provider withdrew it. Restore the account's access, or declare a model the proxy serves ('GET /v1/models') in agents/registry.json.",
   PROVIDER_TIMEOUT:
     'The provider did not answer within the bounded verification deadline. Retry later.',
 };
