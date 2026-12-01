@@ -4,6 +4,8 @@
 # The play installs the pinned Tailscale itself. Pinned by index digest. Test
 # tooling only; never a fleet node image.
 FROM ubuntu:26.04@sha256:d66b366dac61b575bee2aef07e9c26e8070096fbe84a3d4d3eb0da069b5d76db
-RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends systemd systemd-sysv ansible-core python3 python3-apt ca-certificates curl iproute2 nftables openssh-server sudo util-linux && rm -rf /var/lib/apt/lists/*
+RUN printf 'Acquire::Retries "5";\n' >/etc/apt/apt.conf.d/80-retries \
+  && for attempt in 1 2 3; do apt-get update && break; test "$attempt" -lt 3 && sleep 10; done \
+  && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends systemd systemd-sysv ansible-core python3 python3-apt ca-certificates curl iproute2 nftables openssh-server sudo util-linux && rm -rf /var/lib/apt/lists/*
 STOPSIGNAL SIGRTMIN+3
 CMD ["/sbin/init"]
