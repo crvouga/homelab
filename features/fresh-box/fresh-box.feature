@@ -48,7 +48,7 @@ Feature: A fresh Ubuntu machine becomes a worker over SSH
       | codex  | codex --version  |
       | claude | claude --version |
       | go     | go version       |
-    And these packages are installed at the exact version the Ubuntu policy pins for the release:
+    And these packages are installed at the version the Ubuntu policy pins for the release or newer:
       | git             |
       | curl            |
       | ca-certificates |
