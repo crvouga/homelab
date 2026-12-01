@@ -334,9 +334,14 @@ export async function watchdogRecords(
     `${home}/${T3_WATCHDOG_LOG}`,
   ]);
   if (!logged.ok) return /No such file/.test(logged.stderr) ? [] : undefined;
+  return parseWatchdog(logged.stdout, now);
+}
+
+/** The records of the last 24 hours in a watchdog log's lines. */
+export function parseWatchdog(log: string, now: number): WatchdogRecord[] {
   const since = now / 1000 - 86_400;
   const records: WatchdogRecord[] = [];
-  for (const line of logged.stdout.split('\n')) {
+  for (const line of log.split('\n')) {
     try {
       const value = JSON.parse(line) as WatchdogRecord;
       if (typeof value.t === 'number' && value.t >= since && value.event)
@@ -346,6 +351,12 @@ export async function watchdogRecords(
     }
   }
   return records;
+}
+
+/** How often the watchdog restarted T3 for being unresponsive in the last 24
+ * hours, from the lines of its log. */
+export function restartsIn24Hours(log: string, now: number): number {
+  return unresponsiveRestarts(parseWatchdog(log, now)).length;
 }
 
 const unresponsiveRestarts = (records: WatchdogRecord[]): WatchdogRecord[] =>

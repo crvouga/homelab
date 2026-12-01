@@ -140,6 +140,32 @@ Feature: check checks the manager and its workers without changing them
         | idleCostPerDay | 36    |
         | currency       | "USD" |
 
+    Scenario: A worker whose T3 the watchdog keeps restarting is degraded, not reachable
+      A restarted T3 answers, so the worker passes every other probe. The
+      answer says how often the watchdog restarted it in 24 hours, and calls
+      the worker degraded when that is more than worker:t3-stability allows.
+      Given the T3 of "worker-one" runs 0 agent turns, its last agent activity was at "2026-11-01T00:00:00.000Z", and it is up 7200 seconds
+      And the watchdog of "worker-one" restarted its T3 4 times in the last 24 hours because it did not answer
+      And the T3 of "worker-two" runs 0 agent turns, its last agent activity was at "2026-11-01T00:00:00.000Z", and it is up 7200 seconds
+      And the watchdog of "worker-two" restarted its T3 3 times in the last 24 hours because it did not answer
+      When the operator runs "homelab check --require none"
+      Then in the answer, the worker "worker-one" has:
+        | reachable     | true       |
+        | health        | "degraded" |
+        | t3Restarts24h | 4          |
+      And in the answer, the worker "worker-two" has:
+        | health        | "reachable" |
+        | t3Restarts24h | 3           |
+      And it prints text containing "worker-one: degraded: T3 restarted 4 times in 24h"
+      And it prints text containing "worker-two: reachable"
+
+    Scenario: A worker without a watchdog log has no restart count
+      Given the T3 of "worker-one" runs 1 agent turn, its last agent activity was at "2026-11-01T00:00:00.000Z", and it is up 7200 seconds
+      When the operator runs "homelab check --require none"
+      Then in the answer, the worker "worker-one" has:
+        | health        | "reachable" |
+        | t3Restarts24h | null        |
+
   Rule: A device tagged as a worker that no declared worker accounts for is a leftover
     A rebuilt or abandoned rented machine can stay on the tailnet, carrying
     the fleet's worker tag. check asks the control plane fleet.json
