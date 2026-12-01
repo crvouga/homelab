@@ -11,7 +11,11 @@ import {
 import { workerHostChecks } from '../../../src/worker-host-checks';
 import { verifyUbuntuBoot } from '../../../src/platform/ubuntu-verify';
 import { sessionsCheck } from '../../../src/worker-capacity';
-import { threshold, thresholds } from '../../../src/worker-sizing';
+import {
+  agentCpuLimits,
+  threshold,
+  thresholds,
+} from '../../../src/worker-sizing';
 import { diskCheck, parseProbe } from '../../../src/machine-health';
 import {
   workerSelection,
@@ -166,6 +170,22 @@ Then(
         table.hashes().map((row) => [row['line'], Number(row['MiB'])])
       )
     );
+  }
+);
+
+Then(
+  'a worker with {int} CPUs limits agents to these CPU quotas and queue slots:',
+  (_world, cpus: number, table: DataTable) => {
+    const limits = agentCpuLimits(cpus);
+    expect(
+      Object.fromEntries(
+        table.hashes().map((row) => [row['limit'], row['value']])
+      )
+    ).toEqual({
+      slicePercent: String(limits.slicePercent),
+      scopePercent: String(limits.scopePercent),
+      heavySlots: String(limits.heavySlots),
+    });
   }
 );
 

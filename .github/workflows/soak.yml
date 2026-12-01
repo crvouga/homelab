@@ -1,0 +1,63 @@
+name: Load soak
+# T3 must keep answering while agents build and the recovery jobs run. The
+# real Ubuntu machine of vm.yml runs agent scopes of heavy jobs over many
+# worktrees while wip-guard, the disk GC and the recovery timer run, and probes
+# the T3 local API every second (ansible/ubuntu/tests/soak_fixture.py). It fails
+# on a probe above two seconds, a restart by the watchdog or a stop that needed
+# SIGKILL, for the headless and the desktop worker. It runs every night, by
+# hand, and for a change to the Ubuntu playbooks and scripts. It is not part of
+# the release gate: a pull request merges on the one required check of ci.yml.
+on:
+  schedule:
+    - cron: '47 3 * * *'
+  workflow_dispatch: {}
+  pull_request:
+    paths:
+      - 'ansible/ubuntu/**'
+      - '.github/workflows/soak.yml'
+permissions:
+  contents: read
+concurrency:
+  group: soak-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  soak:
+    name: Load soak (${{ matrix.kind }})
+    strategy:
+      fail-fast: false
+      matrix:
+        kind: [headless, desktop]
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version-file: package.json
+      - run: bun install --frozen-lockfile
+      # GitHub's Linux runners have KVM; it is only not open to the runner's user.
+      - name: Open KVM to the runner
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Run the soak
+        env:
+          FLEET_TEST_DESKTOP: ${{ matrix.kind == 'desktop' && '1' || '0' }}
+          FLEET_SOAK_SECONDS: ${{ github.event_name == 'pull_request' && '600' || '1200' }}
+        run: bun ansible/ubuntu/tests/run-vm.ts baseline
+      # The probe series and the pressure of the soak, for whoever reads a
+      # failure and for a slow trend, kept whether it passed or not.
+      - name: Keep the probe series and the pressure
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: soak-${{ matrix.kind }}
+          path: |
+            ~/homelab-vm-evidence/fleet-vm-*/vm/soak-*.ndjson
+            ~/homelab-vm-evidence/fleet-vm-*/vm/soak-*.log
+            ~/homelab-vm-evidence/fleet-vm-*/vm/*.json
+            ~/homelab-vm-evidence/fleet-vm-*/vm/last-failure.log
+          include-hidden-files: true
+          if-no-files-found: warn
+          retention-days: 30

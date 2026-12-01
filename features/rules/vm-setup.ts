@@ -55,6 +55,9 @@ Given('the VM has these frozen inputs:', (world, table: DataTable) => {
       verification: row['verification']!,
       image: row['image']!,
       mode,
+      ...(row['soakSeconds']
+        ? { soakSeconds: Number(row['soakSeconds']) }
+        : {}),
     },
   });
 });

@@ -119,3 +119,60 @@ print(json.dumps(dict(shell_exit=first.returncode, runaway_exit=hog.returncode, 
             result = subprocess.run(['/usr/bin/systemd-run', '--user', '--scope', '--quiet', '--collect', '--unit=' + unit, '--slice=app-t3code-agents.slice', '--', '/usr/bin/python3', '-c', script, str(hook)], text=True, capture_output=True, timeout=60)
             self.assertEqual(result.returncode, 0, result.stderr)
             self.assertTrue(json.loads(result.stdout)['provider_survived'])
+
+
+class Limits(unittest.TestCase):
+    """CPU and tool defaults scale with the worker; nothing else is assumed."""
+
+    policy = {'agentCpu': {'toolPercentOfCores': 25}}
+
+    def test_a_tool_takes_a_quarter_of_the_cores(self):
+        self.assertEqual(TOOL.cpu_limits(self.policy, 32, 1), (800, 8))
+
+    def test_jobs_are_shared_by_the_agents_that_run(self):
+        self.assertEqual(TOOL.cpu_limits(self.policy, 32, 4), (800, 2))
+        self.assertEqual(TOOL.cpu_limits(self.policy, 32, 100), (800, 1))
+
+    def test_a_small_worker_keeps_one_cpu_and_one_job(self):
+        self.assertEqual(TOOL.cpu_limits(self.policy, 2, 3), (100, 1))
+
+    def test_defaults_never_replace_what_the_agent_set(self):
+        env = TOOL.default_environment({'TURBO_CONCURRENCY': '9', 'GRADLE_OPTS': '-Dorg.gradle.workers.max=7'}, 2)
+        self.assertEqual(env['TURBO_CONCURRENCY'], '9')
+        self.assertEqual(env['GRADLE_OPTS'], '-Dorg.gradle.workers.max=7')
+
+    def test_defaults_follow_the_job_count(self):
+        env = TOOL.default_environment({'GRADLE_OPTS': '-Xmx1g'}, 3)
+        self.assertEqual(env['TURBO_CONCURRENCY'], '3')
+        self.assertEqual(env['GRADLE_OPTS'], '-Xmx1g -Dorg.gradle.workers.max=3')
+
+    def test_heavy_tools_are_queued_through_exported_functions(self):
+        functions = TOOL.heavy_functions(['gradle', 'bun test'])
+        self.assertIn('homelab-heavy gradle "$@"', functions['BASH_FUNC_gradle%%'])
+        self.assertIn('if [ "$1" = test ]; then homelab-heavy bun "$@"; else command bun "$@"; fi', functions['BASH_FUNC_bun%%'])
+
+    def test_the_tool_is_named_without_its_arguments(self):
+        self.assertEqual(TOOL.tool_name(['-lc', '/usr/bin/tsc --noEmit -p secret-project']), 'tsc')
+        self.assertEqual(TOOL.tool_name(['script.sh']), 'the tool')
+
+
+class ReadableReason(unittest.TestCase):
+    def test_a_kernel_kill_names_the_cap_and_what_to_do(self):
+        message = TOOL.oom_message(137, {'oom_kill': 1}, 4096, 'turbo')
+        self.assertTrue(message.startswith('AGENT_TOOL_OOM_KILLED: turbo used more than its memory cap of 4096 MiB'))
+        self.assertIn('TURBO_CONCURRENCY', message)
+
+    def test_a_kill_without_events_is_reported_without_claiming_a_cause(self):
+        message = TOOL.oom_message(-9, {}, 4096, 'tsc')
+        self.assertTrue(message.startswith('AGENT_TOOL_KILLED: tsc ended with SIGKILL'))
+
+    def test_other_exits_say_nothing(self):
+        self.assertIsNone(TOOL.oom_message(1, {'oom_kill': 1}, 4096, 'tsc'))
+        self.assertIsNone(TOOL.oom_message(0, {}, 4096, 'tsc'))
+
+    def test_events_are_read_from_the_scope(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / 'memory.events'
+            path.write_text('low 0\nhigh 12\nmax 3\noom 1\noom_kill 1\n')
+            self.assertEqual(TOOL.read_events(path)['oom_kill'], 1)
+            self.assertEqual(TOOL.read_events(Path(directory) / 'missing'), {})

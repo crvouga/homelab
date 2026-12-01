@@ -13,6 +13,7 @@ import time
 import tomllib
 import urllib.request
 
+import soak_fixture
 from vm_fixture import memory_fixture_ready, validate_fixture_paths
 
 ROOT = Path('/artifacts')
@@ -21,6 +22,10 @@ BOOTSTRAP = MODE == 'bootstrap'
 # The desktop session needs a desktop installed in the guest: several GiB and
 # a graphical login on QEMU's virtual display. Opt in with FLEET_TEST_DESKTOP=1.
 DESKTOP = os.environ.get('FLEET_TEST_DESKTOP') == '1'
+# The load soak test (soak_fixture.py) runs for this many seconds when it is
+# set, and then replaces the rest of the baseline run: the scheduled soak job
+# sets it to twenty minutes. Unset, the baseline run does not soak.
+SOAK_SECONDS = int(os.environ.get('FLEET_SOAK_SECONDS') or 0)
 HOME = '/home/fleettest'
 SERVER = 't3code-headless.service'
 APP = 't3code-desktop.service'
@@ -388,6 +393,13 @@ done
         run(ssh + ['sudo sshd -T | grep -qx "passwordauthentication no" && sudo sshd -T | grep -qx "permitrootlogin no" && sudo nft list table inet personal_fleet | grep -q "policy drop" && sudo nft list table inet personal_fleet | grep -q public-ssh'])
         assert holds_tailnet_only(ssh), 'the firewall the play loaded holds no tailnet-only rule for the declared port'
         t3 = test_headless(ssh)
+        if SOAK_SECONDS:
+            if t3 and DESKTOP:
+                test_desktop(ssh, t3)
+                test_soak(ssh, APP)
+            else:
+                test_soak(ssh, SERVER)
+            return
         test_agent_pressure(ssh)
         test_agent(ssh)
         reboot(ssh)
@@ -481,6 +493,52 @@ def reboot(ssh):
             break
         time.sleep(2)
     assert result.returncode == 0 and result.stdout != boot, 'reboot reconnect failed'
+
+
+def test_soak(ssh, unit):
+    """T3 keeps answering while several agent scopes run heavy jobs, with many
+    worktrees, and the recovery jobs run on their own schedule: the T3 local API
+    is probed every second and the series is the evidence. Fails on any probe
+    above two seconds or unanswered, any restart by the watchdog and any stop
+    that needed SIGKILL."""
+    kind = 'desktop' if unit == APP else 'headless'
+    seconds = SOAK_SECONDS
+    for name, text in (('soak-probe.py', soak_fixture.PROBE), ('soak-load.py', soak_fixture.LOAD),
+                       ('soak-worktrees.sh', soak_fixture.WORKTREE_SCRIPT)):
+        run(ssh + [f'cat > {name}'], input=text)
+    run(ssh + ['bash soak-worktrees.sh'])
+    cpus = int(run(ssh + ['nproc']).stdout)
+    run(ssh + ['sudo systemctl start personal-fleet-disk-gc.service || true'])
+    started = int(run(ssh + ['date +%s']).stdout)
+    # The probe starts first so that the load is measured from its first second.
+    run(ssh + [f'nohup python3 soak-probe.py {seconds} > /dev/null 2>&1 &'])
+    # Agent scopes the way T3 starts them: t3code-*.scope in the agents slice,
+    # where the policy of the worker applies. Two CPU jobs per core, one
+    # memory job and two writers.
+    jobs = ['cpu'] * (2 * cpus) + ['memory', 'io', 'io']
+    for number, job in enumerate(jobs):
+        run(ssh + [f'XDG_RUNTIME_DIR=/run/user/1000 nohup systemd-run --user --scope --quiet --slice=app-t3code-agents.slice '
+                   f'--unit=t3code-soak-{number} python3 soak-load.py {job} > /dev/null 2>&1 &'])
+    # The recovery jobs run as they do on a worker: the watchdog timer every
+    # minute by itself, and the guard and the disk GC started here each minute.
+    end = time.monotonic() + seconds
+    while time.monotonic() < end:
+        user(ssh, 'systemctl --user start --no-block personal-worker-wip-guard.service')
+        subprocess.run(ssh + ['sudo systemctl start --no-block personal-fleet-disk-gc.service'], capture_output=True, timeout=30)
+        time.sleep(min(60, max(0, end - time.monotonic())))
+    time.sleep(15)
+    user(ssh, "systemctl --user stop 't3code-soak-*.scope' || true")
+    probes = soak_fixture.read_ndjson(run(ssh + ['cat soak-probes.ndjson']).stdout)
+    pressure = run(ssh + ['cat soak-pressure.ndjson']).stdout
+    (ROOT / f'soak-probes-{kind}.ndjson').write_text(''.join(json.dumps(row) + '\n' for row in probes))
+    (ROOT / f'soak-pressure-{kind}.ndjson').write_text(pressure)
+    watchdog = subprocess.run(ssh + ['cat ~/.local/state/personal/t3-watchdog.ndjson'], capture_output=True, text=True, timeout=30).stdout
+    journal = user(ssh, f"journalctl --user --unit={unit} --since=@{started} --no-pager --output=cat").stdout
+    (ROOT / f'soak-journal-{kind}.log').write_text(journal)
+    problems = soak_fixture.analyze(probes, soak_fixture.count_restarts(watchdog, started), soak_fixture.count_kills(journal))
+    assert not problems, f'the {kind} worker did not keep T3 answering under load: ' + '; '.join(problems)
+    slowest = max(row['seconds'] for row in probes)
+    print(f'{kind} worker soak: {len(probes)} probes in {seconds} s under {len(jobs)} agent scopes and {soak_fixture.WORKTREES} worktrees, slowest {slowest:.2f} s, no restart, no SIGKILL', flush=True)
 
 
 def test_headless(ssh):

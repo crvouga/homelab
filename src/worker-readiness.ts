@@ -1,4 +1,5 @@
 import { desktopChecks } from './screen-sharing';
+import { agentOomCheck } from './platform/agent-oom-check';
 import {
   pressureEvents,
   rendererCheck,
@@ -42,6 +43,7 @@ export async function workerReadiness(
     sharing ? desktopChecks(sharing.port, run) : [],
     gitChecks(fleet.git, run),
     pressureEvents(run),
+    agentOomCheck(run, userInfo().homedir),
     features.session === 'desktop' ? rendererCheck(run) : [],
     t3Protection(exposure.t3Port, run),
     workerCapacity(root, nodeId, run),

@@ -4,6 +4,7 @@ from types import SimpleNamespace
 import tempfile
 import unittest
 
+import soak_fixture as soak
 from vm_fixture import FixtureSetupError, memory_fixture_ready, validate_fixture_paths
 
 
@@ -96,6 +97,46 @@ class MemoryReadiness(unittest.TestCase):
         _, run = self.probe(audit='unfinished packages')
         with self.assertRaisesRegex(FixtureSetupError, 'package manager is not idle and clean'):
             memory_fixture_ready(['ssh', 'fixture'], run, 'fixture.service', 'local API probe')
+
+
+class Soak(unittest.TestCase):
+    answered = [dict(seconds=0.004, ok=True)] * 100
+
+    def test_a_soak_that_answers_fast_and_restarts_nothing_passes(self):
+        self.assertEqual(soak.analyze(self.answered, 0, 0), [])
+
+    def test_a_slow_answer_fails_the_soak(self):
+        problems = soak.analyze(self.answered + [dict(seconds=3.4, ok=True)], 0, 0)
+        self.assertEqual(problems, ['1 probes took more than 2.0 s (slowest 3.4 s)'])
+
+    def test_an_unanswered_probe_fails_the_soak(self):
+        problems = soak.analyze(self.answered + [dict(seconds=10.0, ok=False)], 0, 0)
+        self.assertEqual(problems, ['1 of 101 probes of the T3 local API failed'])
+
+    def test_a_watchdog_restart_or_a_stop_that_needs_sigkill_fails_the_soak(self):
+        self.assertEqual(soak.analyze(self.answered, 1, 2),
+                         ['the watchdog restarted T3 1 times', 'T3 needed SIGKILL to stop 2 times'])
+
+    def test_no_probe_at_all_is_a_failure(self):
+        self.assertEqual(soak.analyze([], 0, 0), ['no probe of the T3 local API was recorded'])
+
+    def test_only_restarts_for_unresponsiveness_after_the_start_count(self):
+        log = '\n'.join([
+            '{"t":50,"event":"restarted","cause":"unresponsive"}',
+            '{"t":150,"event":"restarted","cause":"planned"}',
+            '{"t":160,"event":"restarted","cause":"unresponsive"}',
+            '{"t":170,"event":"probe","ok":true,"ms":4}',
+            'not json'])
+        self.assertEqual(soak.count_restarts(log, 100), 1)
+
+    def test_a_stop_killed_by_systemd_is_counted_from_the_journal(self):
+        journal = "t3code-headless.service: Main process exited, code=killed, status=9/KILL\nt3code-headless.service: Failed with result 'timeout'.\nStarted T3"
+        self.assertEqual(soak.count_kills(journal), 2)
+
+    def test_the_worktree_script_makes_many_worktrees_with_large_untracked_trees(self):
+        self.assertGreaterEqual(soak.WORKTREES, 70)
+        self.assertIn('seq 1 72', soak.WORKTREE_SCRIPT)
+        self.assertIn('big/n-$i.txt', soak.WORKTREE_SCRIPT)
 
 
 if __name__ == '__main__':

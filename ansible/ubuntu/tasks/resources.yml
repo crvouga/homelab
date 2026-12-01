@@ -168,9 +168,14 @@
       # Managed by personal converge. Applies to every t3code-*.scope T3 starts for an agent.
       # OOMPolicy=continue permits surviving processes to continue; it cannot protect the provider itself.
       # IOAccounting=yes: the pressure guard needs each agent's io.stat to tell a writer from a reader it blocks.
+      # MemoryHigh sits below MemoryMax: a heavy build is slowed by reclaim
+      # before the kernel kills one of its processes. CPUQuota keeps one
+      # session from taking every core (agentCpu, sized from the core count).
       [Scope]
+      MemoryHigh={{ resourceSafety.agentMemoryHigh }}
       MemoryMax={{ resourceSafety.agentMemoryMax }}
       MemorySwapMax={{ resourceSafety.agentSwapMax }}
+      CPUQuota={{ [worker_size.cpus | int * resourceSafety.agentCpu.scopePercentOfCores, resourceSafety.agentCpu.minScopeCpus * 100] | max }}%
       OOMPolicy=continue
       IOAccounting=yes
   register: agent_policy
@@ -208,14 +213,25 @@
     owner: root
     group: root
     mode: '0644'
-  loop: [agent-tool.py, agent-tool.bash]
+  loop: [agent-tool.py, agent-tool.bash, heavy.py]
+- name: Install the heavy tool queue where agents find it on PATH
+  ansible.builtin.copy:
+    dest: /usr/local/bin/homelab-heavy
+    owner: root
+    group: root
+    mode: '0755'
+    content: |
+      #!/bin/sh
+      # Managed by personal converge. Queues one heavy tool behind a worker-wide
+      # number of slots, instead of letting every agent start one at once.
+      exec /usr/bin/python3 -I -B /usr/local/lib/personal-fleet-agent-tool/heavy.py "$@"
 - name: Declare shell tool admission budgets
   ansible.builtin.copy:
     dest: /usr/local/lib/personal-fleet-agent-tool/agent-tool-policy.json
     owner: root
     group: root
     mode: '0644'
-    content: '{{ resourceSafety.agentTool | to_nice_json }}'
+    content: "{{ resourceSafety.agentTool | combine({'agentCpu': resourceSafety.agentCpu, 'heavy': resourceSafety.heavyTools}) | to_nice_json }}"
 - name: Charge automatically named systemd-run jobs to the shared agent budget
   ansible.builtin.copy:
     dest: '/etc/systemd/user/run-.{{ item | lower }}.d/60-personal-fleet.conf'
@@ -226,8 +242,10 @@
       # Managed by personal converge. Detached builds share the agent budget.
       [{{ item }}]
       Slice=app-t3code-agents.slice
+      MemoryHigh={{ resourceSafety.agentMemoryHigh }}
       MemoryMax={{ resourceSafety.agentMemoryMax }}
       MemorySwapMax={{ resourceSafety.agentSwapMax }}
+      CPUQuota={{ [worker_size.cpus | int * resourceSafety.agentCpu.scopePercentOfCores, resourceSafety.agentCpu.minScopeCpus * 100] | max }}%
       IOAccounting=yes
   loop: [Service, Scope]
   register: transient_limits
@@ -244,6 +262,9 @@
       MemoryMax={{ worker_size.memoryMiB | int * item.max | int // 100 }}M
       MemorySwapMax={{ resourceSafety.agentSlice.swapMiB }}M
       TasksMax={{ resourceSafety.agentSlice.tasks }}
+      # All agents together leave the reserved cores to T3 and the system
+      # (the thread slices are bounded by it; an empty quota is no quota).
+      CPUQuota={{ item.cpuQuota }}
       CPUWeight={{ resourceSafety.agentSlice.weight }}
       IOWeight={{ resourceSafety.agentSlice.weight }}
       # Reclaim at MemoryHigh must not terminate whole sessions. Host-level
@@ -253,9 +274,11 @@
     - unit: app-t3code-agents
       high: '{{ resourceSafety.agentSlice.highPercent }}'
       max: '{{ resourceSafety.agentSlice.maxPercent }}'
+      cpuQuota: '{{ [(worker_size.cpus | int - resourceSafety.agentCpu.reservedCpus) * 100, 100] | max }}%'
     - unit: app-t3code-agents-
       high: '{{ resourceSafety.agentSlice.threadHighPercent }}'
       max: '{{ resourceSafety.agentSlice.threadMaxPercent }}'
+      cpuQuota: ''
   register: agent_slices
 - name: Find property overrides for agent slices
   become: true

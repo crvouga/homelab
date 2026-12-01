@@ -60,6 +60,89 @@ def grant(policy, budget, reserve, headroom, reservations):
     return granted if granted >= minimum else 0
 
 
+def cpu_limits(policy, cpus, agents):
+    """The CPU quota of one tool scope, in percent of one CPU, and the number of
+    parallel jobs a tool should start by default: the quota in cores shared by
+    the agents that are running. Never below one CPU or one job."""
+    quota = max(100, cpus * policy.get('agentCpu', {}).get('toolPercentOfCores', 25))
+    return quota, max(1, (quota // 100) // max(1, agents))
+
+
+def default_environment(env, jobs):
+    """The tool settings an agent did not choose itself, from the job count.
+    A value that is already set is the agent's and is never replaced. (A JVM
+    sizes its heap from the memory cap of the scope, so none is set here.)"""
+    out = dict(env)
+    out.setdefault('TURBO_CONCURRENCY', str(jobs))
+    out.setdefault('UV_THREADPOOL_SIZE', str(max(4, jobs)))
+    if 'org.gradle.workers.max' not in out.get('GRADLE_OPTS', ''):
+        out['GRADLE_OPTS'] = (out.get('GRADLE_OPTS', '') + ' -Dorg.gradle.workers.max=%d' % jobs).strip()
+    return out
+
+
+def heavy_functions(names):
+    """Shell functions, exported through the environment, that send a known
+    heavy tool through the worker-wide queue (heavy.py). Only the first word of
+    a name is a function; a second word (`bun test`) limits it to that
+    subcommand and the rest of the tool is run as it was."""
+    functions = {}
+    for name in names:
+        words = name.split()
+        tool = words[0]
+        queued = 'homelab-heavy %s "$@"' % tool
+        if len(words) == 1:
+            body = queued
+        else:
+            body = 'if [ "$1" = %s ]; then %s; else command %s "$@"; fi' % (words[1], queued, tool)
+        functions['BASH_FUNC_%s%%%%' % tool] = '() {  %s\n}' % body
+    return functions
+
+
+def oom_message(returncode, events, cap_mib, tool):
+    """What the agent is told when a tool ended with SIGKILL: the cause when the
+    scope's memory events say so, and what to do about it. None otherwise."""
+    if returncode not in (137, -9):
+        return None
+    if events.get('oom_kill', 0) > 0:
+        return ('AGENT_TOOL_OOM_KILLED: %s used more than its memory cap of %d MiB and the kernel killed it. '
+                'Start fewer parallel jobs (TURBO_CONCURRENCY, gradle --max-workers, bun test --concurrency) '
+                'and run it again; the cap is shared out by what other agents on the worker use.'
+                % (tool, cap_mib))
+    return ('AGENT_TOOL_KILLED: %s ended with SIGKILL. If memory was the cause, its cap was %d MiB '
+            '(memory.high slows it before that); start fewer parallel jobs and run it again.'
+            % (tool, cap_mib))
+
+
+def tool_name(argv):
+    """The program a shell command line starts, for a message and a record:
+    the first word of the `-c` string, as a name and never with its arguments."""
+    for at, argument in enumerate(argv[:-1]):
+        if argument.startswith('-') and not argument.startswith('--') and 'c' in argument:
+            words = argv[at + 1].split()
+            return os.path.basename(words[0]) if words else 'the tool'
+    return 'the tool'
+
+
+def record_oom(kind, tool, cap_mib):
+    """Leave a line the user and `worker:agent-oom` can read: when, what, how
+    big. The command's arguments are never recorded."""
+    state = Path(os.environ.get('XDG_STATE_HOME') or Path.home() / '.local/state') / 'personal'
+    try:
+        state.mkdir(parents=True, exist_ok=True)
+        with (state / 'agent-oom.ndjson').open('a') as log:
+            log.write(json.dumps(dict(t=int(time.time()), kind=kind, tool=tool, capMiB=cap_mib)) + '\n')
+    except OSError:
+        pass
+
+
+def read_events(path):
+    try:
+        return {key: int(value) for key, value in
+                (line.split() for line in path.read_text().splitlines() if line)}
+    except (OSError, ValueError):
+        return {}
+
+
 def main():
     policy = json.loads(Path(__file__).with_name('agent-tool-policy.json').read_text())
     runtime = Path(os.environ['XDG_RUNTIME_DIR'])
@@ -89,10 +172,17 @@ def main():
         unit = 'homelab-tool-' + uuid.uuid4().hex + '.scope'
         env = dict(os.environ)
         env.pop('BASH_ENV', None)
+        agents = sum(1 for _ in root.glob('t3code-*.scope'))
+        quota, jobs = cpu_limits(policy, len(os.sched_getaffinity(0)), agents)
+        env = default_environment(env, jobs)
+        env.update(heavy_functions(policy.get('heavy', {}).get('names', [])))
+        high = budget * policy.get('highPercent', 80) // 100 // (1024 * 1024) * (1024 * 1024)
         child = subprocess.Popen([
             '/usr/bin/systemd-run', '--user', '--scope', '--quiet', '--collect',
             '--slice=app-t3code-agents.slice', '--unit=' + unit,
+            '--property=MemoryHigh=' + str(high),
             '--property=MemoryMax=' + str(budget),
+            '--property=CPUQuota=%d%%' % quota,
             '--property=MemorySwapMax=' + str(policy['swapMiB']) + 'M',
             '--property=OOMPolicy=stop', '--property=IOAccounting=yes',
             '--property=TimeoutStopSec=10s',
@@ -118,7 +208,22 @@ def main():
                 sys.stderr.write('AGENT_TOOL_REFUSED: tool scope startup was not observed.\n')
                 return 75
             time.sleep(0.02)
-    return child.wait()
+    # Keep the scope's memory events while it runs: it is gone once it ends,
+    # and they say whether the kernel killed the tool for its memory. wait()
+    # returns the moment the tool ends, so a short command is not delayed.
+    events = {}
+    while True:
+        try:
+            code = child.wait(timeout=0.25)
+            break
+        except subprocess.TimeoutExpired:
+            events = read_events(root / unit / 'memory.events') or events
+    tool = tool_name(sys.argv[1:])
+    message = oom_message(code, events, budget // (1024 * 1024), tool)
+    if message:
+        sys.stderr.write(message + '\n')
+        record_oom(message.split(':', 1)[0], tool, budget // (1024 * 1024))
+    return code
 
 
 if __name__ == '__main__':
