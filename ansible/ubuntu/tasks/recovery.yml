@@ -19,6 +19,7 @@
     mode: '0755'
   loop:
     - t3-health.sh
+    - t3-hang-snapshot.sh
     - t3-listener.py
     - t3-idle.py
     - t3-renderers.py
@@ -36,8 +37,11 @@
       Type=oneshot
       Environment=T3_RENDERER_HIGH_MIB={{ resourceSafety.rendererHighMiB }} T3_RENDERER_MAX_MIB={{ resourceSafety.rendererMaxMiB }}
       Environment=T3_RESTART_MAX_DEFERRAL_HOURS={{ t3RestartMaxDeferralHours }}
+      Environment=T3_RESTART_BACKOFF_BASE_SECONDS={{ t3Service.restartBackoffBaseSeconds }} T3_RESTART_BACKOFF_MAX_SECONDS={{ t3Service.restartBackoffMaxSeconds }}
+      Environment=T3_WATCHDOG_LOG_LINES={{ t3Service.watchdogLogLines }} T3_HANG_SNAPSHOTS_KEPT={{ t3Service.hangSnapshotsKept }}
       ExecStart=/bin/sh /usr/local/lib/personal-fleet/t3-health.sh
-      TimeoutStartSec=90
+      # Longer than a restart: the stop timeout of the T3 unit plus its start.
+      TimeoutStartSec={{ t3Service.watchdogTimeoutSeconds }}
 - name: Declare persistent service recovery checks
   ansible.builtin.copy:
     dest: '{{ development_home }}/.config/systemd/user/personal-worker-recovery.timer'

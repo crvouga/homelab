@@ -393,3 +393,66 @@ Then(
     expect(policy[key]).toBe(value);
   }
 );
+
+// ── How long a T3 restart takes ──────────────────────────────────────────
+
+/** The user unit the play declares for T3, as written. */
+const t3Unit = (file: string): string => {
+  const plays = parse(readFileSync(join(ubuntu, file), 'utf8')) as {
+    tasks: Task[];
+  }[];
+  const unit = plays
+    .flatMap((play) => play.tasks)
+    .find((task) =>
+      /t3code-(desktop|headless)\.service$/.test(
+        task['ansible.builtin.copy']?.dest ?? ''
+      )
+    )?.['ansible.builtin.copy']?.content;
+  if (!unit) throw new Error(`${file} declares no T3 unit.`);
+  return unit;
+};
+
+const t3Service = (): Record<string, number> =>
+  (
+    JSON.parse(readFileSync(join(ubuntu, 'policy.json'), 'utf8')) as {
+      t3Service: Record<string, number>;
+    }
+  ).t3Service;
+
+Then(
+  'the units of the desktop app and of the headless server set {string} to the policy\'s "t3Service.{word}"',
+  (_world, setting: string, key: string) => {
+    for (const file of ['t3-desktop.yml', 't3-headless.yml'])
+      expect(t3Unit(file).split('\n')).toContain(
+        `${setting}={{ t3Service.${key} }}`
+      );
+  }
+);
+
+Then(
+  'the units of the desktop app and of the headless server kill what does not stop',
+  () => {
+    for (const file of ['t3-desktop.yml', 't3-headless.yml'])
+      expect(t3Unit(file).split('\n')).toContain('SendSIGKILL=yes');
+  }
+);
+
+Then(
+  'the policy allows a stop of {int} seconds and gives the recovery unit {int} seconds',
+  (_world, stop: number, recovery: number) => {
+    expect(t3Service()['stopTimeoutSeconds']).toBe(stop);
+    expect(t3Service()['watchdogTimeoutSeconds']).toBe(recovery);
+    // The watchdog restarts T3 itself: its unit must outlast the stop and a
+    // start, or systemd ends it in the middle of the restart.
+    expect(recovery).toBeGreaterThan(stop * 2);
+  }
+);
+
+Then(
+  'the recovery unit allows the time of the policy\'s "t3Service.{word}"',
+  (_world, key: string) => {
+    expect(recoveryUnit().split('\n')).toContain(
+      `TimeoutStartSec={{ t3Service.${key} }}`
+    );
+  }
+);

@@ -83,6 +83,13 @@
           Environment=NODE_OPTIONS=--max-old-space-size={{ sizing.agentBuildMiB }}
           ExecStart="{{ t3_server_path }}" serve --mode web --host 127.0.0.1 --port 3773 --base-dir %h/.t3 --no-browser
           KillMode=mixed
+          # A server that hangs does not stop on SIGTERM: do not wait the 90 s
+          # default before it is killed. Agent scopes (t3code-*.scope) are
+          # transient scopes of app-t3code-agents.slice, outside this unit's
+          # cgroup, so stopping the unit does not touch them.
+          TimeoutStopSec={{ t3Service.stopTimeoutSeconds }}
+          TimeoutAbortSec={{ t3Service.stopTimeoutSeconds }}
+          SendSIGKILL=yes
           Restart=always
           RestartSec=5
           CPUWeight=1000
