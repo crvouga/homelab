@@ -1,9 +1,11 @@
 ---
-# Ubuntu installs security updates by itself, and they keep flowing: a pin is
-# a minimum, never a hold. What runs unattended is declared here so it is
-# known: security updates only, never a reboot, never a removal. The fleet's
-# own file sorts after the package's 50unattended-upgrades and replaces its
-# origins.
+# A worker is cattle: Ubuntu keeps it up to date by itself, and a pin is a
+# minimum, never a hold. What runs unattended is declared here so it is known:
+# every update of Ubuntu's own archive (security and regular updates, and the
+# ESM security archives), never a reboot from here (tasks/updates.yml reboots
+# an idle worker), never a removal. Third-party archives (Docker, Tailscale)
+# are not listed: those stay at the pins in policy.json. The fleet's own file
+# sorts after the package's 50unattended-upgrades and replaces its origins.
 - name: Declare which updates Ubuntu installs unattended
   ansible.builtin.copy:
     dest: /etc/apt/apt.conf.d/52personal-fleet-unattended-upgrades
@@ -17,8 +19,24 @@
       #clear Unattended-Upgrade::Allowed-Origins;
       #clear Unattended-Upgrade::Origins-Pattern;
       Unattended-Upgrade::Allowed-Origins {
-        "${distro_id}:${distro_codename}-security";
+      {% for origin in updates.origins %}
+        "${distro_id}:${distro_codename}-{{ origin }}";
+      {% endfor %}
+      {% if updates.esm %}
+        "${distro_id}ESMApps:${distro_codename}-apps-security";
+        "${distro_id}ESM:${distro_codename}-infra-security";
+      {% endif %}
       };
+      Unattended-Upgrade::MinimalSteps "true";
       Unattended-Upgrade::Automatic-Reboot "false";
       Unattended-Upgrade::Remove-Unused-Dependencies "false";
       Unattended-Upgrade::Remove-New-Unused-Dependencies "false";
+- name: Run the timers that refresh and install updates
+  ansible.builtin.systemd_service:
+    name: '{{ item }}'
+    masked: false
+    enabled: true
+    state: started
+  loop:
+    - apt-daily.timer
+    - apt-daily-upgrade.timer

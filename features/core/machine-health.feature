@@ -155,6 +155,53 @@ Feature: The health of a machine itself
       When the pending reboot of the worker is checked on "2026-11-20T00:00:00Z"
       Then the check "worker:reboot-pending" warns
 
+  Rule: A worker keeps itself up to date with the updates Ubuntu offers
+
+    The updates of Ubuntu's own archives install by themselves, and a pending
+    one is normal for a day. Docker's and Tailscale's stay at their pins, so
+    they are never counted.
+
+    Background:
+      Given the command "apt-get -s" prints:
+        """
+        Inst libssl3t64 [3.0.13-0ubuntu3.4] (3.0.13-0ubuntu3.5 Ubuntu:24.04/noble-updates, Ubuntu:24.04/noble-security [amd64])
+        Inst linux-image-generic [6.8.0-1] (6.8.0-2 Ubuntu:24.04/noble-updates [amd64])
+        Inst docker-ce [5:27.0.0] (5:27.1.0 Docker CE:noble/stable [amd64])
+        Inst tailscale [1.80.0] (1.80.2 Tailscale:stable [amd64])
+        Conf libssl3t64 (3.0.13-0ubuntu3.5 Ubuntu:24.04/noble-updates [amd64])
+        """
+
+    Scenario: Updates that unattended-upgrades is about to install pass
+      Given the command "stat" prints "1795046400"
+      When the pending updates of the worker are checked on "2026-11-20T00:00:00Z"
+      Then the check "worker:updates-pending" passes
+      And the summary of the check "worker:updates-pending" mentions "2 updates will install at the next unattended run"
+
+    Scenario: Updates that stay pending while unattended-upgrades does not run fail
+      Given the command "stat" prints "1794787200"
+      When the pending updates of the worker are checked on "2026-11-20T00:00:00Z"
+      Then the check "worker:updates-pending" fails
+      And the summary of the check "worker:updates-pending" mentions "UPDATES_NOT_INSTALLING: 2 updates are pending and unattended-upgrades last ran 4 days ago"
+      And the remedy of the check "worker:updates-pending" mentions "unattended-upgrades policy"
+
+    Scenario: Updates pending on a worker that never ran unattended-upgrades fail
+      Given the command "stat" fails
+      When the pending updates of the worker are checked on "2026-11-20T00:00:00Z"
+      Then the check "worker:updates-pending" fails
+      And the summary of the check "worker:updates-pending" mentions "has never run"
+
+    Scenario: A worker with every update installed passes
+      Given the command "apt-get -s" prints "Reading package lists..."
+      When the pending updates of the worker are checked on "2026-11-20T00:00:00Z"
+      Then the check "worker:updates-pending" passes
+      And the summary of the check "worker:updates-pending" mentions "Every update Ubuntu offers is installed"
+
+    Scenario: A package manager that does not answer is reported, not guessed at
+      Given the command "apt-get -s" fails
+      When the pending updates of the worker are checked on "2026-11-20T00:00:00Z"
+      Then the check "worker:updates-pending" warns
+      And the summary of the check "worker:updates-pending" mentions "UPDATES_UNMEASURED"
+
   Rule: A Tailscale node key is renewed before it expires
 
     Background:

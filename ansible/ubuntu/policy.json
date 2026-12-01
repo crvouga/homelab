@@ -333,6 +333,16 @@
     "failOffsetSeconds": 30
   },
   "rebootPendingFailDays": 14,
+  "updates": {
+    "origins": ["security", "updates"],
+    "esm": true,
+    "pendingFailDays": 3,
+    "idleReboot": {
+      "idleMinutes": 30,
+      "minUptimeMinutes": 60,
+      "intervalMinutes": 15
+    }
+  },
   "exposure": {
     "tailnetInterface": "tailscale0",
     "tailscalePort": 41641,

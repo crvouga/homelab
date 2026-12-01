@@ -319,7 +319,7 @@ under the same user-owned lock, for example
 ## Package pins and security updates
 
 A pin in `ansible/ubuntu/policy.json` is a **minimum**, never a hold. Ubuntu
-keeps installing security updates by itself, and a worker is not turned red by
+keeps installing updates by itself, and a worker is not turned red by
 one:
 
 - The Ubuntu baseline installs a pinned package from the snapshot only when it
@@ -327,8 +327,13 @@ one:
   (`ansible/ubuntu/tasks/install.yml`; every pinned package, `systemd-oomd`
   included, goes through it).
 - What Ubuntu installs unattended is declared in
-  `/etc/apt/apt.conf.d/52personal-fleet-unattended-upgrades`: security updates
-  only, no automatic reboot, no removals.
+  `/etc/apt/apt.conf.d/52personal-fleet-unattended-upgrades`: every update of
+  Ubuntu's own archives (security, regular updates and ESM), no removals, and
+  none of Docker's or Tailscale's, which stay at their pins. A worker needs no
+  person to keep it current: it reboots itself for kernel and library updates
+  while it runs no agent turn (`personal-fleet-idle-reboot.timer`), and
+  `worker:updates-pending` fails when updates are pending and
+  `unattended-upgrades` has not run.
 - `worker:package:NAME` passes at the pin, **warns** with
   `PACKAGE_NEWER_THAN_PIN` above it, and fails with `PACKAGE_BELOW_PIN` below
   it or when the package is missing. A warning does not block convergence or
