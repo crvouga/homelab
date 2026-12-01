@@ -1,5 +1,6 @@
 import { expect } from 'bun:test';
 import {
+  chmodSync,
   mkdirSync,
   readFileSync,
   statSync,
@@ -23,6 +24,7 @@ import {
   withTrustedPaths,
 } from '../../../bootstrap/global-config';
 import { awsWindowsArtifact } from '../../../bootstrap/native-aws';
+import { run } from '../../../bootstrap/setup';
 import { steps, type DataTable } from '../../support/gherkin';
 import { lines, part, type BootstrapWorld } from './world';
 
@@ -445,3 +447,51 @@ Then(
     );
   }
 );
+
+// ── Installs that fetch from the network ────────────────────────────────
+
+const installer = part((world) => {
+  const root = world.directory('toolchain-installer-');
+  return {
+    program: join(root, 'install'),
+    runs: join(root, 'runs'),
+    finished: false,
+  };
+});
+
+Given(
+  'an installer that fails {int} times and then succeeds',
+  (world, failures: number) => {
+    const { program, runs } = installer(world);
+    writeFileSync(runs, '');
+    // Every run adds a line; it fails while there are no more than `failures`.
+    write(
+      program,
+      `#!/bin/sh\necho run >> '${runs}'\n[ "$(wc -l < '${runs}')" -gt ${failures} ] || exit 7\n`
+    );
+    chmodSync(program, 0o755);
+  }
+);
+
+When(
+  'the toolchain runs it, allowing {int} further tries',
+  async (world, tries: number) => {
+    const state = installer(world);
+    // No pause: what is checked is how often it is run, not how long it waits.
+    await world.attempt(() => {
+      run([state.program], Array<number>(tries).fill(0));
+      state.finished = true;
+    });
+  }
+);
+
+Then('the toolchain finishes', (world) => {
+  expect(world.refusal).toBeUndefined();
+  expect(installer(world).finished).toBe(true);
+});
+
+Then('the installer was run {int} times', (world, count: number) => {
+  expect(
+    readFileSync(installer(world).runs, 'utf8').split('\n').filter(Boolean)
+  ).toHaveLength(count);
+});
