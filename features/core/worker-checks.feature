@@ -258,6 +258,28 @@ Feature: What is measured on a worker
       Then the check "worker:t3-deadline-restarts" warns
       And the summary of the check "worker:t3-deadline-restarts" mentions "could not be read"
 
+  Rule: A work-in-progress guard run that takes minutes or gigabytes is reported
+    The guard ends each run with one JSON line holding its duration and peak
+    memory. More than 300 seconds or 512 MiB in one run of the last 24 hours
+    warns: such a run competes with T3 and the agents on a busy worker.
+
+    Scenario: Runs that stayed small pass
+      Given the guard logged runs of 4 seconds and 96 MiB, and of 5 seconds and 110 MiB
+      When the runs of the work-in-progress guard are checked
+      Then the check "worker:wip-guard" passes
+
+    Scenario: A run that held gigabytes warns
+      Given the guard logged runs of 4 seconds and 96 MiB, and of 260 seconds and 11600 MiB
+      When the runs of the work-in-progress guard are checked
+      Then the check "worker:wip-guard" warns
+      And the summary of the check "worker:wip-guard" mentions "WIP_GUARD_HEAVY: of 2 runs"
+
+    Scenario: A journal that cannot be read is not taken to hold no run
+      Given the command "journalctl" fails with the error "No journal files were opened due to insufficient permissions."
+      When the runs of the work-in-progress guard are checked
+      Then the check "worker:wip-guard" warns
+      And the summary of the check "worker:wip-guard" mentions "could not be read"
+
   Rule: The homelab launcher is looked for, and nothing a command printed is reported
 
     Scenario: A launcher that is there passes, after one command that only reads

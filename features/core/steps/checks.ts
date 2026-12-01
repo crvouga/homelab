@@ -16,6 +16,7 @@ import {
   runningVersionCheck,
   t3RestartMarker,
 } from '../../../src/platform/t3-service';
+import { wipGuardCheck } from '../../../src/platform/wip-guard-check';
 import { launcherCheck } from '../../../src/workstation-checks';
 import type { Check } from '../../../src/types';
 import { core, need, type CoreWorld } from './world';
@@ -108,6 +109,27 @@ When("the worker's service recovery is checked", async (world) => {
 
 When('the release of the running T3 is checked', async (world) => {
   reported(world, [await runningVersionCheck(world.commands.run, 1000)]);
+});
+
+Given(
+  'the guard logged runs of {int} seconds and {int} MiB, and of {int} seconds and {int} MiB',
+  (world, s1: number, m1: number, s2: number, m2: number) => {
+    const line = (seconds: number, peak: number) =>
+      JSON.stringify({ event: 'run', seconds, peak_mib: peak });
+    world.commands.answer(
+      (command) =>
+        command
+          .join(' ')
+          .startsWith(
+            'journalctl --user --quiet --unit=personal-worker-wip-guard.service'
+          ),
+      succeeded(`${line(s1, m1)}\n${line(s2, m2)}\n`)
+    );
+  }
+);
+
+When('the runs of the work-in-progress guard are checked', async (world) => {
+  reported(world, [await wipGuardCheck(world.commands.run)]);
 });
 
 When('the restarts of T3 at a deadline are checked', async (world) => {

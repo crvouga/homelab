@@ -2736,6 +2736,14 @@
       }
     },
     {
+      "id": "worker:wip-guard",
+      "meaning": "Runs of the work-in-progress guard in the last 24 hours stayed within the time and memory the policy allows.",
+      "severity": "required",
+      "repair": {
+        "manual": "Re-converge the worker with converge: it applies the whole worker policy at the approved revision."
+      }
+    },
+    {
       "id": "workstation:configuration",
       "meaning": "The homelab launcher is installed and linked.",
       "severity": "required",

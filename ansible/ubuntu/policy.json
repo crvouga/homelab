@@ -280,6 +280,8 @@
       "memoryMaxMiB": 1024,
       "tasks": 64,
       "budgetSeconds": 240,
+      "slowRunSeconds": 300,
+      "peakWarnMiB": 512,
       "randomizedDelaySeconds": 120
     },
     "agentTool": {

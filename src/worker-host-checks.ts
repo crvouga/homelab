@@ -1,6 +1,7 @@
 import { powerRecoveryCheck } from './power-recovery';
 import { auditUbuntu } from './platform/ubuntu-audit';
 import { verifyUbuntuBoot } from './platform/ubuntu-verify';
+import { wipGuardCheck } from './platform/wip-guard-check';
 import { verifyResourceSafety } from './platform/resource-verify';
 import policy from '../ansible/ubuntu/policy.json';
 import { userInfo } from 'node:os';
@@ -201,6 +202,7 @@ async function recoveryChecks(
     )
   );
   checks.push(await t3HealthCheck(run));
+  checks.push(await wipGuardCheck(run));
   checks.push(
     await runningVersionCheck(run, userInfo().uid, Date.now(), features.session)
   );
