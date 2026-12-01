@@ -1,6 +1,4 @@
 import { dirname, join } from 'node:path';
-import { proxyKey } from '../agents/secrets';
-import { record } from '../config';
 import { FleetUsageError } from '../errors';
 import { PACKAGE_ROOT } from '../package-info';
 import { runAnsible } from '../platform/ansible';
@@ -22,26 +20,25 @@ function slot(id: string) {
   );
 }
 
+/** T3 no longer offers Antigravity (its Google account is not routed through
+ * the proxy), so this only forgets the credential slot of every Antigravity
+ * instance a reconcile removes; it never installs one.
+ */
 export async function reconcileProviderKeys(
   settings: string,
-  instances: Record<string, unknown>,
+  _instances: Record<string, unknown>,
   changes: Change[]
 ) {
-  const active = Object.entries(instances)
-    .filter(([, v]) => record(v) && v['driver'] === 'antigravity')
-    .map(([id]) => slot(id));
   const retired = changes
     .filter(
       (c) => c.action === 'delete' && c.id.startsWith('personal_antigravity_')
     )
     .map((c) => slot(c.id));
-  if (!active.length && !retired.length) return;
+  if (!retired.length) return;
   const result = await runAnsible(runCommand, 'provider-keys.yml', {
     cwd: join(PACKAGE_ROOT, 'ansible/t3'),
     input: JSON.stringify({
       t3_keys_dir: join(dirname(settings), 'secrets'),
-      t3_client_key: active.length ? await proxyKey() : '',
-      t3_active_keys: active,
       t3_retired_keys: retired,
     }),
   });

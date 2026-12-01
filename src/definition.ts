@@ -200,7 +200,7 @@ export const disposableStorage = (
 export interface AccountPolicy {
   /** Fewer usable accounts of a provider than this is a warning; none fails. */
   minimumUsable?: number;
-  /** Per provider (`claude`, `codex`, `antigravity`): which account an
+  /** Per provider (`claude`, `codex`): which account an
    * unpinned request goes to first. Accounts cooling down are skipped.
    */
   selection?: Record<string, AccountSelection>;

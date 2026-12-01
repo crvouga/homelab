@@ -13,60 +13,33 @@ Feature: The manager converges itself before any worker
     Scenario: A plan reports pending providers without writing
       Given T3 on the manager is configured with:
         """
-        {"providerInstances":{"antigravity":{}}}
+        {"providerInstances":{"unrelated":{}}}
         """
       When the providers of "manager-mac" are planned
       Then the check's status is "warn"
       And the check's summary is "T3_PROVIDERS_PENDING"
       And T3 has exactly these provider instances:
-        | antigravity |
+        | unrelated |
 
     Scenario: Applying adds the declared providers and keeps the others
       Given T3 on the manager is configured with:
         """
-        {"providerInstances":{"antigravity":{}}}
+        {"providerInstances":{"unrelated":{}}}
         """
       When the providers of "manager-mac" are applied
       Then the check's status is "pass"
       And T3 has exactly these provider instances:
-        | antigravity                  |
         | personal_codex_a_example_com |
         | personal_gateway_models      |
         | personal_grok_proxy          |
+        | unrelated                    |
       And the provider instance "personal_codex_a_example_com" is displayed as "Codex a@example.com"
       And the provider instances name "manager-mac"
-
-    Scenario: An existing provider must open an authenticated T3 session on every sync
-      Given the proxy has these accounts signed in:
-        | tool        | email         | prefix                    | models |
-        | antigravity | a@example.com | antigravity-a@example.com | gemini |
-        | antigravity | b@example.com | antigravity-b@example.com | gemini |
-      And T3 on the manager is configured with:
-        """
-        {"providerInstances":{"antigravity":{}}}
-        """
-      And the providers of "manager-mac" have been applied
-      And T3 cannot authenticate instance "personal_antigravity_b_example_com"
-      When the providers of "manager-mac" are applied
-      Then the check's status is "fail"
-      And the check's summary is "T3_ANTIGRAVITY_SESSION_UNVERIFIED: account positions 2 of 2."
-
-    Scenario Outline: A worker refreshes its provider when the sync PATH omits the T3 CLI
-      Given the worker's T3 CLI is <installation>
-      When the worker verifies its Antigravity provider session
-      Then the check's status is "<status>"
-      And the check's summary is "<summary>"
-      And the managed T3 CLI revoked <count> sessions
-
-      Examples:
-        | installation                         | status | summary                                                                   | count |
-        | available only in its user install   | pass   | T3 reconciled its managed providers and authenticated all 1 Antigravity account sessions. | 1 |
-        | missing from the user install too    | fail   | T3_CLI_MISSING                                                            | 0 |
 
     Scenario: Once applied, a plan has nothing left to do
       Given T3 on the manager is configured with:
         """
-        {"providerInstances":{"antigravity":{}}}
+        {"providerInstances":{"unrelated":{}}}
         """
       And the providers of "manager-mac" have been applied
       When the providers of "manager-mac" are planned
@@ -90,7 +63,7 @@ Feature: The manager converges itself before any worker
       worker whose credential playbook failed looked like every other failure.
       Given T3 on the manager is configured with:
         """
-        {"providerInstances":{"antigravity":{}}}
+        {"providerInstances":{"unrelated":{}}}
         """
       And the provider credential playbook cannot run
       When the providers of "manager-mac" are applied
@@ -103,7 +76,7 @@ Feature: The manager converges itself before any worker
       dry-run, not the exception.
       Given T3 on the manager is configured with:
         """
-        {"providerInstances":{"antigravity":{}}}
+        {"providerInstances":{"unrelated":{}}}
         """
       And provider reconciliation fails with "proxy-client-key=secret-value"
       When the providers of "manager-mac" are applied
@@ -127,7 +100,6 @@ Feature: The manager converges itself before any worker
         | gemini      |
         | opencode    |
         | grok        |
-        | antigravity |
       And every profile was applied with "--yes"
       And every profile was applied with "--profile" set to "proxy"
       And every profile was applied with "--node" set to "manager-mac"
@@ -143,7 +115,7 @@ Feature: The manager converges itself before any worker
       Given no agent profile can be applied, and the command does not say which failed
       When the agent profiles of "manager-mac" are applied
       Then the first check's summary is "MANAGER_AGENT_PROFILES_FAILED"
-      And the first check's remedy contains "--tool codex,claude,gemini,opencode,grok,antigravity --profile proxy"
+      And the first check's remedy contains "--tool codex,claude,gemini,opencode,grok --profile proxy"
 
   Rule: The manager never sleeps on AC power
     The check reads the settings from the policy file the playbook applies, so

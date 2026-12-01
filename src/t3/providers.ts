@@ -1,6 +1,5 @@
 import type { reconcileProviderKeys } from './provider-keys';
 import { AgentConfigurationError } from '../agents/errors';
-import { checkedProviders, type refreshAntigravity } from './antigravity';
 import { T3DiagnosticError } from './diagnostics';
 import { FleetUsageError } from '../errors';
 import type { Check } from '../types';
@@ -24,7 +23,6 @@ export async function machineProviders(
   options: {
     t3Home?: string;
     roster?: Roster;
-    refresh?: typeof refreshAntigravity;
     keys?: typeof reconcileProviderKeys;
   } = {}
 ): Promise<Check> {
@@ -61,9 +59,7 @@ export async function machineProviders(
         summary: 'T3_PROVIDER_CONFLICT',
         remedy,
       };
-    if (apply)
-      return checkedProviders(instances, options.t3Home, options.refresh);
-    return result.changed
+    return result.changed && !apply
       ? {
           id: 't3:providers',
           status: 'warn',

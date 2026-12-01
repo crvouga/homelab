@@ -83,7 +83,6 @@ Feature: A computer's sign-ins are proved by the tools themselves
         | auth:gemini      |
         | auth:opencode    |
         | auth:grok        |
-        | auth:antigravity |
       And no command was run with the argument "login"
       And nothing reported contains "private-secret"
 

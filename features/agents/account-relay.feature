@@ -34,10 +34,10 @@ Feature: The account relay
 
     Scenario: A Gemini request is pinned in its path, where it names its model
       Given the proxy at "https://proxy.example" streams the event "data: ok"
-      When an agent pinned to "antigravity-a@b.c" posts {"contents":[]} to "/v1beta/models/gemini-3.8-flash:streamGenerateContent?alt=sse" with these headers:
+      When an agent pinned to "codex-a@b.c" posts {"contents":[]} to "/v1beta/models/gemini-3.8-flash:streamGenerateContent?alt=sse" with these headers:
         | authorization | Bearer k |
       Then the proxy received exactly this request:
-        | url           | https://proxy.example/v1beta/models/antigravity-a%40b.c%2Fgemini-3.8-flash:streamGenerateContent?alt=sse |
+        | url           | https://proxy.example/v1beta/models/codex-a%40b.c%2Fgemini-3.8-flash:streamGenerateContent?alt=sse |
         | body          | {"contents":[]}                                                                                         |
         | authorization | Bearer k                                                                                                |
 

@@ -37,16 +37,6 @@ const TOOLS: Record<
       homePath: '${agents}/${node}/codex/account-${account}',
     },
   },
-  antigravity: {
-    driver: 'antigravity',
-    label: 'AntiGravity',
-    config: {
-      binaryPath: '${workspace}/agents/bin/agy',
-      authMethod: 'gemini-api-key',
-      // T3 materializes its secret-store slot when it sees its redaction marker.
-      apiKey: '••••••',
-    },
-  },
 };
 
 /** The T3 instance of one account, and the T3 driver that runs its tool. */

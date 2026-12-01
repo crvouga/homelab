@@ -30,8 +30,6 @@ Feature: The agents play writes each CLI's configuration from templates, byte fo
         | claude      | proxy   | settings.json                         |
         | grok        | direct  | config.toml                           |
         | grok        | proxy   | config.toml                           |
-        | antigravity | direct  | .gemini/antigravity-cli/settings.json |
-        | antigravity | proxy   | .gemini/antigravity-cli/settings.json |
         | gemini      | direct  | .gemini/settings.json                 |
         | gemini      | proxy   | .gemini/settings.json                 |
         | opencode    | direct  | opencode.json                         |
@@ -110,7 +108,7 @@ Feature: The agents play writes each CLI's configuration from templates, byte fo
       And the play reported no change
 
     Scenario: A dry run of the play writes nothing
-      Given the "proxy" profile of "antigravity" for the machine "node" at the revision "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", in an empty agent directory
+      Given the "proxy" profile of "gemini" for the machine "node" at the revision "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", in an empty agent directory
       When the agents play is run in check mode for the profile
       Then the play succeeded
       And the agent directory is still empty

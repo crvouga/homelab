@@ -31,7 +31,7 @@ export function managedUpdateRemedy(tool: string, args: string[]) {
 }
 
 export async function runManagedProxy(
-  tool: 'codex' | 'opencode' | 'claude' | 'grok' | 'antigravity'
+  tool: 'codex' | 'opencode' | 'claude' | 'grok'
 ): Promise<void> {
   const args = process.argv.slice(2);
   const update = managedUpdateRemedy(tool, args);

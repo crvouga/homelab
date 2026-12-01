@@ -137,17 +137,11 @@ propagates the instance configuration to the workers. Where the provider
 requires its own client, complete its sign-in there. A successful proxy login
 alone does not establish permission to use a subscription through a proxy.
 
-If T3 displays “Sign in with Google to see Antigravity limits” or asks
-for a turn to renew limits, update the consumer project's homelab pin to
-the release containing the T3 quota fix and run `homelab converge` on the
-manager. Check the T3 version on the manager and each worker. An offline
-worker needs to converge when it reconnects.
-
-Google supports ACP for external Antigravity clients. The T3 release pinned
-by homelab removes the native and proxy quota readers that called Google's
-internal APIs. Antigravity subscription windows are unavailable in T3 until
-Google exposes them over a supported interface. Use the official Antigravity
-client for limits. [Upstream change](https://github.com/pingdotgg/t3code/pull/43026)
+**Antigravity is not routed through the proxy.** A Google subscription used
+through a third-party gateway risks the account, so no Antigravity credential
+is given a model prefix, offered in T3 or verified. A credential that is still
+on the proxy is removed with `homelab accounts --remove antigravity N`; use
+Google's own client for Antigravity.
 
 ## Adding, signing in again, removing
 
@@ -210,7 +204,7 @@ provider.
 
 ## Proxy outages
 
-Every relayed launch (Claude, Codex, Gemini and Antigravity, pinned or not)
+Every relayed launch (Claude, Codex and Gemini, pinned or not)
 retries a proxy that does not answer for about a minute. If it stays down,
 the agent gets one distinct, retryable error: "The CLI proxy has been
 unreachable since …".

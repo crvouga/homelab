@@ -5,7 +5,7 @@ Audited against the checked-in tool pins and client source, installed T3 source
 This is a compatibility inventory, not a claim that all desktop apps or fleet
 nodes were inspected or authenticated. The execution host exposes Codex, Claude
 and T3 on PATH; the mise catalog additionally includes Gemini, Copilot and OpenCode.
-Cursor and Antigravity are desktop prerequisites, not mise-managed binaries.
+Cursor is a desktop prerequisite, not a mise-managed binary. Antigravity is not used.
 
 | Source/owner                                                                                   | Installed destination                                                   | Scope                                                                                            |
 | ---------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------ |
@@ -56,8 +56,6 @@ Usage tracking in CLIProxyAPI/T3 is independent from the inference route.
 - [Cursor](https://prod.cursor.com/help/models-and-usage/api-keys): supported API-key
   setup uses Settings > Models; some features continue through Cursor. No supported
   unattended portable credential/settings adapter was established; no SQLite edits.
-- [Antigravity](https://antigravity.google/docs/settings): native Google identity and
-  settings are distinct from Gemini CLI. No verified arbitrary proxy-routing adapter.
 - [Copilot](https://docs.github.com/en/copilot/how-tos/copilot-cli): native independent
   GitHub authentication. No proxy integration is claimed.
 
@@ -72,12 +70,11 @@ Missing access fails without retaining Vault responses. No secret is seeded here
 ## Fleet provider routes
 
 The registry’s `proxy.routes` declares the shared accounts (Claude, Codex,
-Gemini, Grok, Muse, Antigravity). Grok Build and the Antigravity CLI are pinned
-native clients with proxy profiles (Grok: `GROK_HOME/config.toml` custom model
-with `env_key`; Antigravity: Gemini API-key mode with `GOOGLE_GEMINI_BASE_URL`).
+Gemini, Grok, Muse). Grok Build is a pinned
+native client with a proxy profile (`GROK_HOME/config.toml` custom model
+with `env_key`).
 Muse runs through the OpenCode harness: native Muse Code only talks to Meta's
-own catalog endpoint. Cursor is not managed (it cannot use the proxy). T3's
-Antigravity instance uses the managed launcher, which reads the proxy key from Vault at launch. Fleet sync refreshes each account's models through T3 to open an authenticated ACP session. See the fleet guide's "Agents on every node".
+own catalog endpoint. Cursor is not managed (it cannot use the proxy). See the fleet guide's "Agents on every node".
 Version-specific source evidence:
 [Gemini 0.66.0 gateway interface](https://github.com/google-gemini/gemini-cli/blob/v0.66.0/packages/core/src/core/contentGenerator.ts),
 [CLIProxyAPI 8.0.55 catalog](https://github.com/router-for-me/CLIProxyAPI/blob/v8.0.55/internal/registry/models/models.json).

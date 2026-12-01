@@ -291,7 +291,6 @@ const PROFILE_TOOLS = [
   'gemini',
   'opencode',
   'grok',
-  'antigravity',
 ] as const;
 
 /** Applies the proxy agent profiles the managed T3 instances launch from

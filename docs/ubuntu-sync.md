@@ -428,19 +428,18 @@ requires fencing the old host before restoring state
 ### Agents on every node
 
 Every node (manager and workers) offers the same agents in T3, at the same
-versions (pinned in `mise.toml`/`mise.lock`, including the vendor CLIs
-`http:grok` and `http:antigravity`), signed in to the same multiplexed proxy
+versions (pinned in `mise.toml`/`mise.lock`, including the vendor CLI
+`http:grok`), signed in to the same multiplexed proxy
 accounts. T3 launches most through a tracked launcher in
 `agents/` that injects the shared proxy key from Vault at
 launch; nothing is copied between nodes.
 
-| T3 provider                   | T3 driver     | Route                                                             |
-| ----------------------------- | ------------- | ----------------------------------------------------------------- |
-| `Claude <account email>`      | `claudeAgent` | One per Claude account on the proxy (`claude-proxy`)              |
-| `Codex <account email>`       | `codex`       | One per Codex account on the proxy (`codex-proxy.ts`)             |
-| `AntiGravity <account email>` | `antigravity` | One per Antigravity account on the proxy (`antigravity-proxy.ts`) |
-| `Grok CLI Proxy`              | `grok`        | Pooled: Grok Build custom model, `env_key` (`grok-proxy.ts`)      |
-| `OpenCode CLI Proxy`          | `opencode`    | Pooled accounts and Muse via OpenCode (`opencode-proxy.ts`)       |
+| T3 provider              | T3 driver     | Route                                                        |
+| ------------------------ | ------------- | ------------------------------------------------------------ |
+| `Claude <account email>` | `claudeAgent` | One per Claude account on the proxy (`claude-proxy`)         |
+| `Codex <account email>`  | `codex`       | One per Codex account on the proxy (`codex-proxy.ts`)        |
+| `Grok CLI Proxy`         | `grok`        | Pooled: Grok Build custom model, `env_key` (`grok-proxy.ts`) |
+| `OpenCode CLI Proxy`     | `opencode`    | Pooled accounts and Muse via OpenCode (`opencode-proxy.ts`)  |
 
 **Ansible applies, TypeScript measures.** On a worker the T3 lifecycle is
 declared in playbooks: `t3-policy.yml` stages the provider policy and restarts
@@ -458,8 +457,8 @@ update is installed even when it recreates the gateway. The manager finishes bef
 start, so they are verified against the updated proxy. `--dry-run` previews.
 
 **Accounts are never listed in this repository.** The proxy's credential files
-are the only source of truth: every sync gives each Claude, Codex and
-Antigravity credential the model prefix `<type>-<email>`
+are the only source of truth: every sync gives each Claude and Codex
+credential the model prefix `<type>-<email>`
 (`cliproxy/scripts/accounts.py`, applied through the proxy's own
 API), so the proxy's model list names every signed-in account. Each node reads
 that list with its own proxy key and offers one provider per account, so all
@@ -470,9 +469,8 @@ next `sync`; an unreachable proxy fails the check and changes nothing.
 A provider is pinned to its account: T3 sets `WS_AGENT_ACCOUNT` and the
 launcher routes every request to `<type>-<email>/<model>`. Claude and Codex
 send whichever model is picked, so their launcher runs a loopback relay
-(`account-relay.ts`, alive only while that agent runs) that adds the prefix;
-Antigravity names its model in the Gemini request path, where the same relay
-adds it. Requests without a prefix (Grok, the pooled OpenCode provider, health
+(`account-relay.ts`, alive only while that agent runs) that adds the prefix.
+Requests without a prefix (Grok, the pooled OpenCode provider, health
 checks) still use the whole pool, fill-first. Cursor is not part of the
 proxy (its backend cannot be proxied). Every node still installs the same
 `cursor-agent` CLI (`http:cursor-agent` in `mise.toml`); its login stays on

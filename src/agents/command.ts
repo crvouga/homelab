@@ -68,7 +68,7 @@ export function registerAgents(
       .requiredOption('--node <id>', 'Explicit fleet node ID')
       .option(
         '--tool <tool>',
-        'codex|claude|opencode|gemini|grok|antigravity; apply takes several, separated by commas',
+        'codex|claude|opencode|gemini|grok; apply takes several, separated by commas',
         'codex'
       )
       .option('--profile <profile>', 'direct|proxy', 'direct')
