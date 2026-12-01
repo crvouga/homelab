@@ -207,6 +207,7 @@
     "rendererMaxMiB": 8192,
     "userMemoryMax": "90%",
     "agentMemoryMax": "30%",
+    "agentMemoryHigh": "22%",
     "agentSwapMax": "2G",
     "zram": {
       "memoryDivisor": 4,
@@ -294,9 +295,32 @@
       "memoryMaxMiB": 1024,
       "tasks": 64,
       "budgetSeconds": 240,
+      "slowRunSeconds": 300,
+      "peakWarnMiB": 512,
       "randomizedDelaySeconds": 120
     },
+    "agentCpu": {
+      "reservedCpus": 2,
+      "scopePercentOfCores": 50,
+      "minScopeCpus": 2,
+      "toolPercentOfCores": 25
+    },
+    "heavyTools": {
+      "coresPerSlot": 8,
+      "pressureThreshold": 60,
+      "maxWaitSeconds": 900,
+      "reportEverySeconds": 30,
+      "names": [
+        "gradle",
+        "turbo",
+        "tsc",
+        "biome",
+        "bun test",
+        "ansible-playbook"
+      ]
+    },
     "agentTool": {
+      "highPercent": 80,
       "memoryMiB": 4096,
       "minimumMemoryMiB": 256,
       "reserveMiB": 2048,

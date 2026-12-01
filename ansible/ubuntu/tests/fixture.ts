@@ -29,6 +29,8 @@ export function vmContainerArguments(input: {
   mode: 'baseline' | 'bootstrap';
   bootstrap?: string;
   desktop?: boolean;
+  /** Run the load soak test of this many seconds instead of the rest of the baseline run. */
+  soakSeconds?: number;
 }): string[] {
   const mounts = [
     `${input.workspace}:/workspace:ro`,
@@ -45,6 +47,9 @@ export function vmContainerArguments(input: {
     '-e',
     `HOMELAB_VM_MODE=${input.mode}`,
     ...(input.desktop ? ['-e', 'FLEET_TEST_DESKTOP=1'] : []),
+    ...(input.soakSeconds
+      ? ['-e', `FLEET_SOAK_SECONDS=${input.soakSeconds}`]
+      : []),
     ...mounts.flatMap((mount) => ['-v', mount]),
     input.image,
     '/workspace/ansible/ubuntu/tests/vm.py',

@@ -643,6 +643,45 @@ and the tool cap shrinks to fit the remaining half. It refuses excess demand wit
 before retrying. It fails closed when it cannot measure admission. This is a
 bounded supported workload envelope, not a guarantee for unlimited work.
 
+Each tool scope is also slowed before it is killed and bounded in CPU:
+`MemoryHigh` is `agentTool.highPercent` of its cap, and `CPUQuota` is
+`agentCpu.toolPercentOfCores` of the worker's cores (never under one CPU). Each
+agent scope (`t3code-*.scope`) has the same `MemoryHigh` below its
+`MemoryMax` (`agentMemoryHigh`, `agentMemoryMax`) and a `CPUQuota` of
+`agentCpu.scopePercentOfCores` of the cores, and all agents together leave
+`agentCpu.reservedCpus` cores to T3 and the system (the quota of
+`app-t3code-agents.slice`). A tool that is killed for memory is reported to the
+agent, which reads one of these lines on its stderr, and the kill is recorded in
+`~/.local/state/personal/agent-oom.ndjson` (time, program name and cap, never the
+arguments):
+
+- `AGENT_TOOL_OOM_KILLED`: the kernel killed the tool because it used more than
+  the memory cap of its scope. The line names the tool and the cap. Start fewer
+  parallel jobs (`TURBO_CONCURRENCY`, `gradle --max-workers`, `bun test --concurrency`)
+  and run it again.
+- `AGENT_TOOL_KILLED`: the tool ended with SIGKILL and the scope's memory events
+  do not say why. If memory was the cause its cap was the one named.
+
+The tool also starts with defaults for its parallelism, from the cores its quota
+allows shared by the agents that run (`TURBO_CONCURRENCY`, `UV_THREADPOOL_SIZE`,
+and `-Dorg.gradle.workers.max` in `GRADLE_OPTS`); a value the agent set is kept.
+
+Known heavy tools (`heavyTools.names`: gradle, turbo, tsc, biome, `bun test`,
+ansible-playbook) are sent through a worker-wide queue by exported shell
+functions, and `homelab-heavy COMMAND ...` queues any other command. There is
+one slot per `heavyTools.coresPerSlot` cores. A tool that finds no slot, or a
+worker whose CPU or I/O pressure is above `heavyTools.pressureThreshold`
+percent, waits in the queue and says so instead of failing or hanging:
+
+- `HEAVY_QUEUED`: the tool waits for a slot (how many are busy).
+- `HEAVY_WAITING`: repeated every `heavyTools.reportEverySeconds`.
+- `HEAVY_ADMITTED`: the slot was taken after the wait named.
+- `HEAVY_QUEUE_TIMEOUT`: after `heavyTools.maxWaitSeconds` the tool runs anyway,
+  because a queue that never ends is a silent hang. The worker is overloaded.
+
+A slot is held by `homelab-heavy` only, never by the tool or the daemons it starts.
+`worker:agent-oom` reports what the kernel killed inside agent scopes.
+
 `homelab converge --no-restart-busy` defers a T3 restart until idle, subject
 to the existing 24 hour recovery deadline. Use it when running a rollout from
 a T3 session. The flag survives worker-to-manager hand-off.

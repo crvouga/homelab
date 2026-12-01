@@ -258,6 +258,51 @@ Feature: What is measured on a worker
       Then the check "worker:t3-deadline-restarts" warns
       And the summary of the check "worker:t3-deadline-restarts" mentions "could not be read"
 
+  Rule: A work-in-progress guard run that takes minutes or gigabytes is reported
+    The guard ends each run with one JSON line holding its duration and peak
+    memory. More than 300 seconds or 512 MiB in one run of the last 24 hours
+    warns: such a run competes with T3 and the agents on a busy worker.
+
+    Scenario: Runs that stayed small pass
+      Given the guard logged runs of 4 seconds and 96 MiB, and of 5 seconds and 110 MiB
+      When the runs of the work-in-progress guard are checked
+      Then the check "worker:wip-guard" passes
+
+    Scenario: A run that held gigabytes warns
+      Given the guard logged runs of 4 seconds and 96 MiB, and of 260 seconds and 11600 MiB
+      When the runs of the work-in-progress guard are checked
+      Then the check "worker:wip-guard" warns
+      And the summary of the check "worker:wip-guard" mentions "WIP_GUARD_HEAVY: of 2 runs"
+
+    Scenario: A journal that cannot be read is not taken to hold no run
+      Given the command "journalctl" fails with the error "No journal files were opened due to insufficient permissions."
+      When the runs of the work-in-progress guard are checked
+      Then the check "worker:wip-guard" warns
+      And the summary of the check "worker:wip-guard" mentions "could not be read"
+
+  Rule: A tool killed for memory inside an agent scope is reported
+    The machine may have memory left while one scope reached its cap. The
+    kernel's OOM lines about a memory cgroup name the scope and the program
+    killed, and only the program name is reported.
+
+    Scenario: No kill inside an agent scope passes, although another group was killed
+      Given the kernel killed "" inside agent scopes and "cc1" elsewhere
+      When the memory kills inside agent scopes are checked
+      Then the check "worker:agent-oom" passes
+
+    Scenario: Kills inside agent scopes warn and name the programs
+      Given the kernel killed "tsc,tsc,turbo" inside agent scopes and "cc1" elsewhere
+      When the memory kills inside agent scopes are checked
+      Then the check "worker:agent-oom" warns
+      And the summary of the check "worker:agent-oom" mentions "AGENT_OOM_KILLS: the kernel killed 3 processes inside agent scopes in the last 24 hours (tsc: 2, turbo: 1)"
+      And the remedy of the check "worker:agent-oom" mentions "homelab-heavy"
+
+    Scenario: A journal that cannot be read is not taken to hold no kill
+      Given the command "sudo -n journalctl" fails with the error "access denied"
+      When the memory kills inside agent scopes are checked
+      Then the check "worker:agent-oom" warns
+      And the summary of the check "worker:agent-oom" mentions "could not be read"
+
   Rule: A T3 that is restarted again and again is reported although it answers now
     Each restart leaves a server that answers, so every other check passes.
     The watchdog logs what it decided; the check counts the restarts for

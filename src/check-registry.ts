@@ -574,6 +574,10 @@ export const CHECK_MEANINGS: Record<string, string> = {
     'The worker last applied the approved revision and its last apply succeeded.',
   'worker:pressure-events':
     'The pressure guard reports recent CPU, I/O and memory stops of agents.',
+  'worker:agent-oom':
+    'The kernel killed no process inside an agent scope in the last 24 hours, so no agent saw a tool die for memory.',
+  'worker:wip-guard':
+    'Runs of the work-in-progress guard in the last 24 hours stayed within the time and memory the policy allows.',
   'worker:t3-stability':
     'The watchdog restarted T3 no more than the policy allows in the last 24 hours, and the T3 local API answered quickly.',
   'worker:t3-deadline-restarts':

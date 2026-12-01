@@ -2148,6 +2148,14 @@
       "requirement": true
     },
     {
+      "id": "worker:agent-oom",
+      "meaning": "The kernel killed no process inside an agent scope in the last 24 hours, so no agent saw a tool die for memory.",
+      "severity": "required",
+      "repair": {
+        "manual": "Re-converge the worker with converge: it applies the whole worker policy at the approved revision."
+      }
+    },
+    {
       "id": "worker:agent-sessions",
       "meaning": "How many agent sessions this worker runs (a terminal or a preview browser is not one, and a process Codex or OpenCode serves all its sessions from is counted once and named as that), how many its memory policy supports at the estimated size of a session, and how that estimate compares with the agents running now; warns when more run than it supports. Nothing refuses a session unless the fleet configuration declares agentSessionLimit; a declared limit the worker does not hold fails.",
       "severity": "required",
@@ -2741,6 +2749,14 @@
       "severity": "required",
       "repair": {
         "manual": "It needs a person: a sign-in, an approval or a choice only the operator can make."
+      }
+    },
+    {
+      "id": "worker:wip-guard",
+      "meaning": "Runs of the work-in-progress guard in the last 24 hours stayed within the time and memory the policy allows.",
+      "severity": "required",
+      "repair": {
+        "manual": "Re-converge the worker with converge: it applies the whole worker policy at the approved revision."
       }
     },
     {

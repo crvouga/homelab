@@ -146,6 +146,9 @@ export function run(mode: Mode): number {
           : {}),
         desktop:
           process.env['FLEET_TEST_DESKTOP'] === '1' && mode === 'baseline',
+        ...(mode === 'baseline' && Number(process.env['FLEET_SOAK_SECONDS']) > 0
+          ? { soakSeconds: Number(process.env['FLEET_SOAK_SECONDS']) }
+          : {}),
       }),
     ],
     true

@@ -46,3 +46,31 @@ Feature: A disposable VM starts only from a known fixture
       | /fixture/verification:/verification:ro |
       | sha256:fixture |
       | /workspace/ansible/ubuntu/tests/vm.py |
+
+  Scenario: A soak run hands its length to the guest and nothing else changes
+    Given the VM has these frozen inputs:
+      | workspace    | /fixture/source |
+      | artifacts    | /fixture/artifacts |
+      | verification | /fixture/verification |
+      | image        | sha256:fixture |
+      | mode         | baseline |
+      | soakSeconds  | 1200 |
+    When the VM container command is prepared
+    Then the VM container arguments are:
+      | create |
+      | --device |
+      | /dev/kvm |
+      | --entrypoint |
+      | python3 |
+      | -e |
+      | HOMELAB_VM_MODE=baseline |
+      | -e |
+      | FLEET_SOAK_SECONDS=1200 |
+      | -v |
+      | /fixture/source:/workspace:ro |
+      | -v |
+      | /fixture/artifacts:/artifacts |
+      | -v |
+      | /fixture/verification:/verification:ro |
+      | sha256:fixture |
+      | /workspace/ansible/ubuntu/tests/vm.py |

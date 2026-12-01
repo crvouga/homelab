@@ -190,3 +190,17 @@ A container has no systemd, desktop session, Tailscale or Vault login, so the
 node checks that need them (baseline services, T3, provider accounts) are
 printed, not asserted; the VM tests above cover the OS baseline and T3.
 Uncommitted edits are not part of the tested revision.
+
+## Load soak
+
+`FLEET_SOAK_SECONDS=1200 bun ansible/ubuntu/tests/run-vm.ts baseline` replaces
+the rest of the baseline run with the load soak: after the headless T3 server
+is installed (and the desktop app, with `FLEET_TEST_DESKTOP=1`), agent scopes
+start heavy CPU, memory and I/O jobs over 72 worktrees (some with large
+untracked trees) while `wip-guard`, the disk GC and the recovery timer run, and
+the T3 local API is probed every second. It fails on an unanswered probe or one
+above two seconds, a restart by the watchdog, or a stop that needed SIGKILL.
+The probe series and the pressure are saved as `soak-*.ndjson` in the artifact
+directory. `.github/workflows/soak.yml` runs it every night and for a change
+under `ansible/ubuntu/`. `soak_fixture.py` holds what runs in the guest and how
+the result is judged, and is tested without a machine (`test_vm_fixture.py`).
