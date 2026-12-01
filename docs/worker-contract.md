@@ -73,6 +73,38 @@ fails with `WORKER_FEATURE_REMOVAL_INCOMPLETE` while any of it remains. A
 headless worker installs no desktop-only package but removes none: a desktop
 the machine came with may depend on them.
 
+### Which workers run headless
+
+Decision (issue 495): a worker that nobody sits at runs `session: "headless"`;
+a worker whose screen a person uses runs `desktop`.
+
+Why. On a desktop worker the T3 server is one process of the Electron desktop
+app, next to the UI, the X11 or Wayland display stack, the GPU process, the
+renderers and the accessibility bus. A diagnosed hang parked the main process in
+a blocking socket send (`wchan` `sock_alloc_send_pskb`) while the local API
+timed out, and every stop waited the full stop timeout. The headless server
+(`t3code-headless.service`) has none of those peers and starts at boot with
+nobody logged in.
+
+What on a worker needs the desktop app, and what does not:
+
+| Needs                                            | Desktop app? | Why                                                                                                           |
+| ------------------------------------------------ | ------------ | ------------------------------------------------------------------------------------------------------------- |
+| Agent turns, worktrees, builds                   | no           | They run in `systemd-run --user --scope` scopes the T3 server starts, in either session type                  |
+| Browser tests (Playwright, Storybook)            | no           | The `web` tool profile installs a pinned headless Chromium (`tasks/browser.yml`), checked by `worker:browser` |
+| Resource limits and the pressure guard           | no           | They act on `app-t3code-agents.slice` and `Delegate=memory`, not on the display                               |
+| Recovery (`personal-worker-recovery`)            | no           | `t3-health.sh` recovers either unit; a headless worker has no session to wait for                             |
+| Screen sharing (`screenSharing` in `fleet.json`) | yes          | GNOME remote desktop shares the auto-login session                                                            |
+| A person using the machine                       | yes          | The UI is the desktop app                                                                                     |
+
+Not established here, so check it on the canary before moving more workers:
+that the IDE interface and pairing behave the same under the headless server
+(the server keeps `~/.t3`, so the environment identity is kept), and whether
+stalls of the local API stop. Switch a worker by setting its `features.session`
+to `headless` in the consumer's `fleet.json` and converging: the play stops the
+desktop unit, installs the server and keeps `~/.t3`. Compare
+`worker:t3-stability` before and after.
+
 ## The class of a machine
 
 The probe records each worker's class before anything is installed
