@@ -558,13 +558,14 @@ async function sessionCheck(
   // One retry: a CLI's first launch on a node may still be initializing.
   if (!(result.ok && expected.test(result.stdout))) result = await launch();
   const ok = result.ok && expected.test(result.stdout);
+  const summary = ok
+    ? `${agent.name} runs signed in through its T3 launcher with the shared account.`
+    : sessionFailure(result.stderr + result.stdout);
   return {
     id: `agent:${agent.name}:session`,
     status: ok ? 'pass' : 'fail',
-    summary: ok
-      ? `${agent.name} runs signed in through its T3 launcher with the shared account.`
-      : sessionFailure(result.stderr + result.stdout),
-    ...(ok ? {} : { remedy: { action: sessionRemedy(agent) } }),
+    summary,
+    ...(ok ? {} : { remedy: { action: sessionRemedy(agent, summary) } }),
   };
 }
 
@@ -687,10 +688,20 @@ function sessionFailure(output: string): string {
   return 'AGENT_SESSION_UNVERIFIED';
 }
 
-function sessionRemedy(agent: Agent): string {
+function sessionRemedy(agent: Agent, summary: string): string {
   if (agent.name === 'antigravity')
     return 'Antigravity sends its own catalog model ids; the proxy serves them through declared aliases that converge applies on the manager (see proxy:config-pending). Pick Gemini 3.8 Flash in T3: the default Pro model is not served by the shared accounts.';
+  if (summary === 'AGENT_MODEL_UNSERVED')
+    return `The shared proxy does not serve ${modelOf(agent)}: it answered the launcher that no such model exists, so the fault is not this node's. Read provider:${agent.name}:inference: PROVIDER_MODEL_UNAVAILABLE confirms the proxy's model list lacks it, which means the shared account has no access to it (account or billing) or the model was withdrawn. Restore the account's access, or declare a model the proxy serves in agents/registry.json. A Vault session failure would say AGENT_VAULT_UNAVAILABLE instead.`;
   return `Run the ${agent.name} launcher on this node to inspect it: WS_AGENT_NODE=<node> bun agents/${agent.wrapper}. Check this node's Vault session and the shared proxy.`;
+}
+
+/** The model the launcher is asked for, or the tool's declared one. */
+function modelOf(agent: Agent): string {
+  const args: readonly string[] = agent.args;
+  const at = args.indexOf('--model');
+  const given = at >= 0 ? args[at + 1] : undefined;
+  return given?.replace(/^personal_proxy\//, '') ?? 'the declared model';
 }
 
 /** The launcher and profile code a session depends on. */
