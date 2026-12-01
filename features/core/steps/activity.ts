@@ -14,6 +14,7 @@ Given(
       uptimeSeconds: Number(uptime),
       runningSessions: count === undefined ? null : Number(count),
       lastActivityAt: last === 'never' ? null : last,
+      t3Restarts24h: null,
     });
   }
 );

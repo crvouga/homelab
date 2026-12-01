@@ -1,6 +1,8 @@
 import { record } from './config';
 import type { FleetDefinition, MachineDefinition } from './definition';
 import { sshArgs } from './ssh';
+import policy from '../ansible/ubuntu/policy.json';
+import { T3_WATCHDOG_LOG, restartsIn24Hours } from './platform/t3-service';
 import type { Check, FleetNode, Runner } from './types';
 
 /** How long a worker has been up and what its agents are doing, as T3
@@ -11,6 +13,9 @@ export interface WorkerActivity {
   uptimeSeconds: number | null;
   runningSessions: number | null;
   lastActivityAt: string | null;
+  /** Restarts of T3 for being unresponsive in the last 24 hours, from the
+   * watchdog's log; null when the log could not be read. */
+  t3Restarts24h: number | null;
 }
 
 /** One worker in check: active or parked, what it does, and what it
@@ -21,6 +26,9 @@ export interface WorkerUsage extends Partial<WorkerActivity> {
   state: 'active' | 'parked';
   parkedAt?: string;
   reachable?: boolean;
+  /** `degraded` when the worker answers but its T3 is restarted more often
+   * than `t3Stability.maxRestarts24h` allows (`worker:t3-stability`). */
+  health?: 'reachable' | 'degraded' | 'unreachable';
   /** Seconds since the last agent activity, or since boot without any. */
   idleSeconds?: number;
   idle?: boolean;
@@ -32,21 +40,27 @@ export interface WorkerUsage extends Partial<WorkerActivity> {
 /** The installed copy converge keeps outside every revision
  * (ansible/ubuntu/tasks/recovery.yml).
  */
-export const ACTIVITY_PROBE =
-  'cut -d" " -f1 /proc/uptime; python3 -I -B /usr/local/lib/personal-fleet/t3-idle.py --state "${T3CODE_HOME:-$HOME/.t3}/userdata/statev2.sqlite" --activity';
+export const ACTIVITY_PROBE = [
+  'cut -d" " -f1 /proc/uptime',
+  'python3 -I -B /usr/local/lib/personal-fleet/t3-idle.py --state "${T3CODE_HOME:-$HOME/.t3}/userdata/statev2.sqlite" --activity',
+  // The watchdog's restarts, when its log is readable (t3-health.sh).
+  `if [ -r "$HOME/${T3_WATCHDOG_LOG}" ]; then echo watchdog; tail -n ${policy.t3Service.watchdogLogLines} "$HOME/${T3_WATCHDOG_LOG}" | grep '"event":"restarted"'; fi`,
+  'true',
+].join('; ');
 
 /** Reads a worker's uptime and agent activity over SSH; null when the
  * worker did not answer.
  */
 export async function workerActivity(
   node: FleetNode,
-  run: Runner
+  run: Runner,
+  now: number = Date.now()
 ): Promise<WorkerActivity | null> {
   const result = await run([...sshArgs(node), ACTIVITY_PROBE], {
     timeoutMs: 20_000,
   });
   if (!result.ok && !result.stdout) return null;
-  return parseActivity(result.stdout);
+  return parseActivity(result.stdout, now);
 }
 
 /** The JSON line of t3-idle.py --activity, or nothing known. */
@@ -65,8 +79,11 @@ function activityLine(line: string | undefined): Record<string, unknown> {
 /** What the probe printed: the uptime, then the one JSON line of
  * t3-idle.py --activity. Anything unreadable is unknown, never zero.
  */
-export function parseActivity(stdout: string): WorkerActivity {
-  const [uptime, line] = stdout.split('\n');
+export function parseActivity(
+  stdout: string,
+  now: number = Date.now()
+): WorkerActivity {
+  const [uptime, line, ...log] = stdout.split('\n');
   const seconds = Number(uptime);
   const known = activityLine(line);
   const running = known['running'];
@@ -84,6 +101,8 @@ export function parseActivity(stdout: string): WorkerActivity {
       typeof last === 'string' && !Number.isNaN(Date.parse(last))
         ? new Date(last).toISOString()
         : null,
+    t3Restarts24h:
+      log[0] === 'watchdog' ? restartsIn24Hours(log.join('\n'), now) : null,
   };
 }
 
@@ -164,6 +183,16 @@ export function idleCheck(
   };
 }
 
+/** A worker whose T3 the watchdog restarted for being unresponsive more
+ * often in 24 hours than `worker:t3-stability` allows answers, but is not
+ * well. */
+function flapping(activity: WorkerActivity): boolean {
+  return (
+    activity.t3Restarts24h !== null &&
+    activity.t3Restarts24h > policy.t3Stability.maxRestarts24h
+  );
+}
+
 function billing(worker: MachineDefinition | undefined) {
   return worker?.billing
     ? {
@@ -205,12 +234,15 @@ export async function fleetUsage(
           ...billing(worker),
         };
       const node = nodes.find((entry) => entry.id === worker.id);
-      const activity = node ? await workerActivity(node, run) : null;
+      const activity = node
+        ? await workerActivity(node, run, now.getTime())
+        : null;
       if (!activity)
         return {
           id: worker.id,
           state: 'active',
           reachable: false,
+          health: 'unreachable',
           ...billing(worker),
         };
       const judged = idleCheck(
@@ -224,6 +256,7 @@ export async function fleetUsage(
         id: worker.id,
         state: 'active',
         reachable: true,
+        health: flapping(activity) ? 'degraded' : 'reachable',
         ...activity,
         ...(judged.idleSeconds === undefined
           ? {}
@@ -268,6 +301,9 @@ export function usageText(workers: WorkerUsage[], now: Date): string {
       return `  ${worker.id}: parked for ${duration(Math.max(0, (now.getTime() - Date.parse(worker.parkedAt!)) / 1000))}`;
     if (!worker.reachable) return `  ${worker.id}: not reached`;
     const parts = [
+      worker.health === 'degraded'
+        ? `degraded: T3 restarted ${worker.t3Restarts24h} times in 24h`
+        : 'reachable',
       worker.uptimeSeconds == null
         ? 'uptime unknown'
         : `up ${duration(worker.uptimeSeconds)}`,
