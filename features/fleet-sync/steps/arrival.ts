@@ -37,6 +37,8 @@ interface Arrival {
   playbooks: Map<string, CommandResult>;
   applied: { name: string; variables: Record<string, unknown> }[];
   report?: NodeReport;
+  /** The home the worker reports when asked, if it answers. */
+  home?: string;
 }
 const arrivals = new WeakMap<FleetSyncWorld, Arrival>();
 
@@ -107,6 +109,13 @@ Given('each converge after it reports:', (world, table: DataTable) => {
   arrival(world).after = checks(table);
 });
 
+Given(
+  'the worker reports its account home as {string}',
+  (world, home: string) => {
+    arrival(world).home = home;
+  }
+);
+
 Given('the playbook {string} succeeds', (world, name: string) => {
   arrival(world).playbooks.set(name, succeeded());
 });
@@ -138,6 +147,7 @@ When(
             state.playbooks.get(name) ?? failed('no answer for this playbook')
           );
         },
+        accountHome: () => Promise.resolve(state.home ?? null),
         converge: (node, revision, key) => {
           expect(revision).toBe(REVISION);
           state.converges.push({

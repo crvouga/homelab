@@ -41,3 +41,14 @@ Feature: A command is run within bounds
     Then it did not succeed
     And it ended for the reason "overflow"
     And at most 1048576 characters of what it printed are kept
+
+  Scenario: What a stopped command left running in its group is ended with it
+    A converge that ran out of time must not leave a helper of its own behind:
+    it would keep the operation lock the command inherited and block every
+    converge after it.
+    When this script is run with a deadline of 300 milliseconds, leaving a helper in its group:
+      """
+      setInterval(() => {}, 1000)
+      """
+    Then it ended for the reason "timeout"
+    And the helper it left running has ended

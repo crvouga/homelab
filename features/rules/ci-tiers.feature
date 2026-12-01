@@ -173,3 +173,17 @@ Feature: Checks run in tiers and a failure stays queued
     And its "queue" job sets "TIER" to "catch-up"
     And its "queue" job runs whatever became of them
     And its "queue" job may write issues
+
+  Scenario: Dependency updates queue a failure of their own
+    A pin that cannot move or an hourly Renovate run that fails stops
+    updates without a pull request to show it.
+    Then the "Pins" workflow's "queue" job needs "pin"
+    And its "queue" job runs "bun .github/scripts/ci-issues.ts"
+    And its "queue" job sets "TIER" to "pins"
+    And its "queue" job runs whatever became of them
+    And its "queue" job may write issues
+    Then the "Renovate" workflow's "queue" job needs "update" and "checks"
+    And its "queue" job runs "bun .github/scripts/ci-issues.ts"
+    And its "queue" job sets "TIER" to "renovate"
+    And its "queue" job runs whatever became of them
+    And its "queue" job may write issues
