@@ -280,6 +280,41 @@ Feature: What is measured on a worker
       Then the check "worker:wip-guard" warns
       And the summary of the check "worker:wip-guard" mentions "could not be read"
 
+  Rule: A T3 that is restarted again and again is reported although it answers now
+    Each restart leaves a server that answers, so every other check passes.
+    The watchdog logs what it decided; the check counts the restarts for
+    unresponsiveness of the last 24 hours (at most 3 are expected) and the
+    probes that took more than 1000 ms (at most 5% of at least 60).
+
+    Scenario: A worker that restarted T3 twice and answers fast passes
+      Given the watchdog of T3 logged 2 restarts for unresponsiveness, with the newest snapshot "/home/dev/.local/state/personal/t3-hangs/20261201T035400Z", and 0 slow probes among 100 in the last 24 hours
+      When the stability of T3 is checked
+      Then the check "worker:t3-stability" passes
+      And the summary of the check "worker:t3-stability" mentions "restarted T3 2 times"
+
+    Scenario: Four restarts in a day fail the check, with the count and the snapshots
+      Given the watchdog of T3 logged 4 restarts for unresponsiveness, with the newest snapshot "/home/dev/.local/state/personal/t3-hangs/20261201T035400Z", and 0 slow probes among 100 in the last 24 hours
+      When the stability of T3 is checked
+      Then the check "worker:t3-stability" fails
+      And the summary of the check "worker:t3-stability" mentions "T3_RESTARTS_FREQUENT: the watchdog restarted T3 4 times in the last 24 hours"
+      And the remedy of the check "worker:t3-stability" mentions "/home/dev/.local/state/personal/t3-hangs/20261201T035400Z"
+
+    Scenario: A T3 that answers but slowly fails the check
+      Given the watchdog of T3 logged 0 restarts for unresponsiveness, with the newest snapshot "none", and 10 slow probes among 100 in the last 24 hours
+      When the stability of T3 is checked
+      Then the check "worker:t3-stability" fails
+      And the summary of the check "worker:t3-stability" mentions "T3_API_SLOW: 10 of the last 100 answers"
+
+    Scenario: The health check names the newest snapshot of a hang
+      Given the watchdog of T3 logged 2 restarts for unresponsiveness, with the newest snapshot "/home/dev/.local/state/personal/t3-hangs/20261201T035400Z", and 0 slow probes among 0 in the last 24 hours
+      When the evidence of hangs of T3 is read
+      Then the evidence says "restarted T3 2 times in the last 24 hours; the newest snapshot of why is /home/dev/.local/state/personal/t3-hangs/20261201T035400Z"
+
+    Scenario: A watchdog that has logged nothing yet passes
+      Given the command "tail -n" fails with the error "tail: cannot open '/home/dev/.local/state/personal/t3-watchdog.ndjson' for reading: No such file or directory"
+      When the stability of T3 is checked
+      Then the check "worker:t3-stability" passes
+
   Rule: The homelab launcher is looked for, and nothing a command printed is reported
 
     Scenario: A launcher that is there passes, after one command that only reads

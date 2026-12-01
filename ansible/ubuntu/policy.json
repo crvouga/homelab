@@ -94,6 +94,20 @@
   "aptLockTimeoutSeconds": 120,
   "minimumFreeInodes": 10000,
   "t3RestartMaxDeferralHours": 24,
+  "t3Service": {
+    "stopTimeoutSeconds": 20,
+    "watchdogTimeoutSeconds": 180,
+    "restartBackoffBaseSeconds": 120,
+    "restartBackoffMaxSeconds": 1800,
+    "watchdogLogLines": 4000,
+    "hangSnapshotsKept": 10
+  },
+  "t3Stability": {
+    "maxRestarts24h": 3,
+    "slowProbeMs": 1000,
+    "slowProbeFraction": 0.05,
+    "minProbes": 60
+  },
   "alwaysOnServices": ["ssh", "tailscaled", "docker", "beszel-agent"],
   "powerLossRecovery": {
     "settings": [

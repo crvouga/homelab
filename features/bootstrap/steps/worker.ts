@@ -4,6 +4,7 @@ import {
   chmodSync,
   existsSync,
   mkdirSync,
+  readdirSync,
   readFileSync,
   writeFileSync,
 } from 'node:fs';
@@ -425,6 +426,48 @@ Given(
 
 Given(/^the watchdog has run (\d+) times?$/, (world, times: number) => {
   for (let run = 0; run < Number(times); run++) watch(world);
+});
+
+const watchdogLog = (world: BootstrapWorld): string =>
+  join(watchdog(world).directory, '.local/state/personal/t3-watchdog.ndjson');
+
+Given(
+  'the watchdog restarted T3 for being unresponsive {int} seconds ago',
+  (world, seconds: number) => {
+    mkdirSync(join(watchdog(world).directory, '.local/state/personal'), {
+      recursive: true,
+    });
+    const when = Math.floor(Date.now() / 1000) - seconds;
+    writeFileSync(
+      watchdogLog(world),
+      `{"t":${when},"event":"restarted","cause":"unresponsive","failures":3,"seconds":2,"status":0}\n`
+    );
+  }
+);
+
+Then('a snapshot of the hung T3 was written', (world) => {
+  const hangs = join(
+    watchdog(world).directory,
+    '.local/state/personal/t3-hangs'
+  );
+  const [first] = readdirSync(hangs);
+  expect(first).toBeDefined();
+  expect(existsSync(join(hangs, first!, 'summary'))).toBe(true);
+  expect(existsSync(join(hangs, first!, 'pressure'))).toBe(true);
+});
+
+Then('the watchdog log records a {string} event', (world, event: string) => {
+  expect(readFileSync(watchdogLog(world), 'utf8')).toContain(
+    `"event":"${event}"`
+  );
+});
+
+Then('the watchdog log records no {string} event', (world, event: string) => {
+  expect(
+    existsSync(watchdogLog(world))
+      ? readFileSync(watchdogLog(world), 'utf8')
+      : ''
+  ).not.toContain(`"event":"${event}"`);
 });
 
 Given('the desktop listener belongs to {string}', (world, owner: string) => {

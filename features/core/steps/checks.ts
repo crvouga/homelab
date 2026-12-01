@@ -12,6 +12,10 @@ import {
   serviceState,
 } from '../../../src/worker-host-checks';
 import {
+  hangEvidence,
+  t3StabilityCheck,
+} from '../../../src/platform/t3-service';
+import {
   deadlineRestartsCheck,
   runningVersionCheck,
   t3RestartMarker,
@@ -135,6 +139,58 @@ When('the runs of the work-in-progress guard are checked', async (world) => {
 When('the restarts of T3 at a deadline are checked', async (world) => {
   reported(world, [await deadlineRestartsCheck(world.commands.run)]);
 });
+
+/** The home of the worker the scenario's watchdog log is under. */
+const HOME = '/home/dev';
+
+When('the stability of T3 is checked', async (world) => {
+  reported(world, [await t3StabilityCheck(world.commands.run, HOME)]);
+});
+
+When('the evidence of hangs of T3 is read', async (world) => {
+  world.outcome = await hangEvidence(world.commands.run, HOME);
+});
+
+Then('the evidence says {string}', (world, text: string) => {
+  expect(world.outcome).toContain(text);
+});
+
+Given(
+  'the watchdog of T3 logged {int} restarts for unresponsiveness, with the newest snapshot {string}, and {int} slow probes among {int} in the last 24 hours',
+  (world, restarts: number, snapshot: string, slow: number, probes: number) => {
+    const now = Math.floor(Date.now() / 1000);
+    const lines = [
+      ...Array.from({ length: probes }, (_, at) =>
+        JSON.stringify({
+          t: now - 60 * (at + 1),
+          event: 'probe',
+          ok: true,
+          ms: at < slow ? 2500 : 5,
+        })
+      ),
+      ...Array.from({ length: restarts }, (_, at) =>
+        JSON.stringify({
+          t: now - 600 * (at + 1),
+          event: 'restarted',
+          cause: 'unresponsive',
+          snapshot: at === 0 ? snapshot : `${snapshot}-${at}`,
+        })
+      ),
+      // Older than a day: not counted.
+      JSON.stringify({
+        t: now - 90_000,
+        event: 'restarted',
+        cause: 'unresponsive',
+      }),
+    ];
+    world.commands.answer(
+      (command) =>
+        command.join(' ').startsWith('tail -n') &&
+        command.join(' ').endsWith('/.local/state/personal/t3-watchdog.ndjson'),
+      succeeded(lines.join('\n') + '\n')
+    );
+  }
+);
 
 Given(
   'a restart of T3 has been deferred for {int} hours',
