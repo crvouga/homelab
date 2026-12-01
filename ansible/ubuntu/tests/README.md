@@ -95,7 +95,16 @@ The tracked test covers:
   restarted by its unit, a stopped server is started by the recovery timer
   within its bound (one minute plus one run of the health script), and after
   a reboot the server was started before anyone logged in, with `~/.t3` kept
-  and the administrator policy loaded.
+  and the administrator policy loaded. The listener sits in the unit's own
+  cgroup with its CPU, I/O (after a boot) and memory reserve. A scope started
+  with the environment of the server's own process (`systemd-run --user
+--scope --slice=app-t3code-agents.slice`, as T3 starts an agent) lands in
+  the agents slice the pressure guard watches, under the managed `memory.high`,
+  and survives a restart of the server. The baseline apply selects the `web`
+  tool profile, and the pinned headless browser it installs loads a page with
+  the server's environment and no display. The pinned CLI mints a pairing code
+  for the manager, as `homelab` asks it over SSH. The idle probe reads the
+  server's state database.
 - With `FLEET_TEST_DESKTOP=1`, the desktop session: the same worker switched
   to `t3-desktop.yml` keeps `~/.t3` and loses the server's unit, the desktop
   app runs in the auto-login session after a reboot, and a stopped app is

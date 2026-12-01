@@ -405,9 +405,19 @@ Pairing is done from the manager: by a person the first time, and by
 `replace` or the next `sync` for a machine that replaces a
 worker.
 
+Which workers should run headless, what the desktop app is still needed for
+and what was verified to behave the same under `t3code-headless.service` are
+decided in [the worker contract](worker-contract.md#which-workers-run-headless).
+To switch a worker, set `features.session` to `"headless"` in the consumer's
+`fleet.json` and converge.
+
 The disposable Ubuntu VM test (`ansible/ubuntu/tests/vm.py`) converges each
 session type, reboots with nobody logged in and kills the T3 process to
-prove the recovery timer brings it back.
+prove the recovery timer brings it back. On the headless worker it also
+starts an agent scope with the server's own environment and finds it in the
+agents slice under the managed limits, restarts the server with that scope
+running, launches the web profile's headless browser, mints a pairing code
+with the pinned CLI and reads the idle probe's state.
 
 Normal Ubuntu fleet setup is controller-led:
 `homelab converge`. See the

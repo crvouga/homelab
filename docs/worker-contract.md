@@ -76,34 +76,100 @@ the machine came with may depend on them.
 ### Which workers run headless
 
 Decision (issue 495): a worker that nobody sits at runs `session: "headless"`;
-a worker whose screen a person uses runs `desktop`.
+a worker whose screen a person uses, or that shares its screen
+(`screenSharing`), runs `desktop`. That makes the always-on build and agent
+machines (a mini PC in a rack, a rented server image, the `editing` preset)
+headless, and keeps the desktop path for a machine someone logs in to. Both
+paths stay supported: one setting per worker, and switching is a converge.
 
 Why. On a desktop worker the T3 server is one process of the Electron desktop
 app, next to the UI, the X11 or Wayland display stack, the GPU process, the
 renderers and the accessibility bus. A diagnosed hang parked the main process in
 a blocking socket send (`wchan` `sock_alloc_send_pskb`) while the local API
-timed out, and every stop waited the full stop timeout. The headless server
-(`t3code-headless.service`) has none of those peers and starts at boot with
-nobody logged in.
+timed out, and every stop waited the full stop timeout (#501). The headless
+server (`t3code-headless.service`) is the same server without any of those
+peers: it starts at boot with nobody logged in, needs no display manager, GPU
+or desktop packages, and waits for no graphical session. Whether it also stops
+the stalls is measured on the canary, not assumed (below).
 
-What on a worker needs the desktop app, and what does not:
+What on a worker needs the desktop app, and what does not. Each row says where
+it is established:
 
-| Needs                                            | Desktop app? | Why                                                                                                           |
-| ------------------------------------------------ | ------------ | ------------------------------------------------------------------------------------------------------------- |
-| Agent turns, worktrees, builds                   | no           | They run in `systemd-run --user --scope` scopes the T3 server starts, in either session type                  |
-| Browser tests (Playwright, Storybook)            | no           | The `web` tool profile installs a pinned headless Chromium (`tasks/browser.yml`), checked by `worker:browser` |
-| Resource limits and the pressure guard           | no           | They act on `app-t3code-agents.slice` and `Delegate=memory`, not on the display                               |
-| Recovery (`personal-worker-recovery`)            | no           | `t3-health.sh` recovers either unit; a headless worker has no session to wait for                             |
-| Screen sharing (`screenSharing` in `fleet.json`) | yes          | GNOME remote desktop shares the auto-login session                                                            |
-| A person using the machine                       | yes          | The UI is the desktop app                                                                                     |
+| Need                                                  | Desktop app? | Established by                                                                                                                                                                                                                                                                |
+| ----------------------------------------------------- | ------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Agent turns, worktrees, builds                        | no           | T3 starts each agent with `systemd-run --user --scope` into `app-t3code-agents.slice`, a scope of the user manager and never of T3's unit. The VM test starts one with the environment of the headless server's own process and finds it there, under the managed limits      |
+| Provider sign-in                                      | no           | A worker holds no login: every launcher reaches the provider through the CLI proxy (`docs/accounts.md`), and the provider instances are in the staged policy (`t3-policy.yml`), which a headless worker loads the same way                                                    |
+| Pairing with the manager                              | no           | The manager has the worker mint a code with the pinned `t3 auth pairing create --json` over SSH and links it through its own T3 (`src/t3/peer-link.ts`, `src/t3/mesh.ts`); `~/.t3` and with it the environment identity are kept. The VM test mints a code against the server |
+| The IDE interface (`src/ide/t3.ts`, #98)              | no           | What the manager measures of a worker's T3 is the private route, the environment identity at `/.well-known/t3/environment`, the link and the version: all served by the server on `127.0.0.1:3773`, the same address as the desktop app                                       |
+| Browser tests (Playwright, Storybook)                 | no           | The `web` tool profile installs a pinned headless Chromium (`tasks/browser.yml`), checked by `worker:browser`. The VM test launches it with the server's environment and no display                                                                                           |
+| T3's own preview browser                              | not settled  | Nothing in this repository starts, configures or checks it on a worker; it is a feature of the pinned T3 release, so a canary check below confirms the headless server offers it                                                                                              |
+| Resource limits and the pressure guard                | no           | They act on `app-t3code-agents.slice`, `t3code-*.scope` and `run-*` units under the user manager (`tasks/resources.yml`, `pressure-guard.py`), whichever unit started T3                                                                                                      |
+| Recovery (`personal-worker-recovery`, `t3-health.sh`) | no           | It picks `t3code-headless.service` when that unit is enabled and then waits for no graphical session                                                                                                                                                                          |
+| Screen sharing (`screenSharing` in `fleet.json`)      | yes          | GNOME remote desktop shares the auto-login session; a worker with `screenSharing` is a desktop worker, and nothing refuses declaring both                                                                                                                                     |
+| A person using the machine                            | yes          | The UI is the desktop app (on the manager, T3 desktop connects to the worker's server either way)                                                                                                                                                                             |
 
-Not established here, so check it on the canary before moving more workers:
-that the IDE interface and pairing behave the same under the headless server
-(the server keeps `~/.t3`, so the environment identity is kept), and whether
-stalls of the local API stop. Switch a worker by setting its `features.session`
-to `headless` in the consumer's `fleet.json` and converging: the play stops the
-desktop unit, installs the server and keeps `~/.t3`. Compare
-`worker:t3-stability` before and after.
+What behaves the same under `t3code-headless.service`, and what was changed or
+differs:
+
+- **Agent scope creation.** A scope is created in the user manager, so the
+  unit that started T3 only matters for the environment T3 hands down
+  (`XDG_RUNTIME_DIR`, which `systemd-run --user` needs, `TMPDIR`,
+  `NODE_OPTIONS`): the two units declare the same ones. The limits of
+  `t3code-*.scope` and `run-*` are drop-ins under `/etc/systemd/user`, which
+  match by name. Agent sessions are verified in the environment of the unit
+  the worker runs (`agent:service-environment`); it used to read the desktop
+  unit's, which on a headless worker does not exist, so the sessions were
+  tried without `T3CODE_HOME`, `TMPDIR` and `NODE_OPTIONS`. Fixed.
+- **The pressure guard's cgroup paths.** It is given
+  `…/user@<uid>.service/app.slice/app-t3code.slice/app-t3code-agents.slice`
+  (agents) and `…/app.slice` (detached jobs), independent of T3's unit; the
+  agent session limit counts `app-t3code-agents-*.slice`. Both have scenarios
+  that name `t3code-headless.service` as a unit the guard never stops or
+  refuses. Stopping or restarting T3 leaves agent scopes running; the VM test
+  restarts the server with an agent scope running.
+- **`Delegate=memory`.** The desktop unit delegates the memory controller and
+  keeps its own processes in a `DelegateSubgroup=app` only so that Electron
+  renderers can be moved into a subgroup with a memory ceiling
+  (`t3-renderers.py`, `worker:t3-renderers`). A server has no renderers, so
+  the headless unit delegates nothing and `worker:t3-renderers` is asked of
+  desktop workers only. Everything else the desktop unit declares (restart,
+  stop timeouts, `CPUWeight`, `IOWeight`, `MemoryLow`, `OOMScoreAdjust`,
+  `ManagedOOMPreference`) the headless unit declares identically, and the
+  listener sits in the unit's own cgroup, where `worker:t3-protection`
+  measures its reserve.
+- **`t3-health.sh`.** The same script recovers either unit: a stopped server is
+  started, a server whose local API misses three checks is restarted after a
+  hang snapshot and with backoff, a release or policy restart waits for an idle
+  worker and is bounded by `t3RestartMaxDeferralHours`. The idle probe reads
+  `~/.t3/userdata/statev2.sqlite`, which the VM test confirms the server
+  creates.
+- **Loading a changed policy.** `t3-policy.yml` restarted only the desktop
+  unit, so a headless worker staged a changed policy (a new provider instance,
+  a policy edit) and never loaded it until T3 happened to restart, and
+  `t3:policy-loaded` failed. It now restarts the unit of the worker's session
+  (`t3_unit`), with the same idle-only rule. Fixed.
+- **Differs, on purpose.** No desktop packages, no auto-login, no
+  `t3-local-only.py` (the server is started with `--host 127.0.0.1` itself),
+  no screen sharing, no renderer limit, and the manager's desktop
+  preferences (`t3:client-settings`) are installed without restarting anything.
+
+Switching a worker. In the consumer's `fleet.json` set `features.session` to
+`"headless"` on that worker (or the `editing` preset, which also turns
+containers off), commit, and run `homelab converge`. The play stops and
+removes the desktop unit, installs `t3code-headless.service` from the pinned
+server archive the toolchain already holds, keeps `~/.t3` (environment
+identity, pairing, history), repoints recovery to the new unit and starts it;
+`converge --dry-run` lists what the worker loses. Back to `desktop` is the same
+edit and also keeps `~/.t3`. This repository changes no fleet's
+`fleet.json`: moving the MS-A2 workers is that consumer's change.
+
+Canary, before more workers follow: converge one MS-A2 worker, confirm
+`worker:t3-recovery`, `worker:t3-health`, `worker:t3-protection` and the
+resource checks pass and the manager's link reconnects; open T3's preview
+browser on a thread of that worker; and compare the restarts and slow probes
+of `worker:t3-stability` over a week of normal agent load against the other
+worker, which stays desktop. If the watchdog still restarts the headless
+server, the cause is not the desktop stack, and #496 and #497 are what remain.
 
 ## The class of a machine
 
