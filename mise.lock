@@ -2369,7 +2369,7 @@ provenance = "github-attestations"
 [[tools.railway]]
 version = "5.76.2"
 backend = "github:railwayapp/cli"
-specifiers = ["v5.76.2"]
+specifiers = ["5.76.2"]
 
 [tools.railway."platforms.linux-arm64"]
 checksum = "sha256:0425624881377a1498f4ace96d5e747469b8ec74ae2b3588dcf74c27765ef606"
