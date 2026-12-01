@@ -1,6 +1,7 @@
 import { expect } from 'bun:test';
+import { agentOomCheck } from '../../../src/platform/agent-oom-check';
 import type { DataTable } from '../../support/gherkin';
-import { succeeded } from '../../support/commands';
+import { failed, succeeded } from '../../support/commands';
 import { powerRecoveryCheck } from '../../../src/power-recovery';
 import { convergeProxy } from '../../../src/proxy-converge';
 import { codingAuth, serviceAuth } from '../../../src/service-auth';
@@ -20,6 +21,7 @@ import {
   runningVersionCheck,
   t3RestartMarker,
 } from '../../../src/platform/t3-service';
+import { wipGuardCheck } from '../../../src/platform/wip-guard-check';
 import { launcherCheck } from '../../../src/workstation-checks';
 import type { Check } from '../../../src/types';
 import { core, need, type CoreWorld } from './world';
@@ -114,12 +116,69 @@ When('the release of the running T3 is checked', async (world) => {
   reported(world, [await runningVersionCheck(world.commands.run, 1000)]);
 });
 
+Given(
+  'the guard logged runs of {int} seconds and {int} MiB, and of {int} seconds and {int} MiB',
+  (world, s1: number, m1: number, s2: number, m2: number) => {
+    const line = (seconds: number, peak: number) =>
+      JSON.stringify({ event: 'run', seconds, peak_mib: peak });
+    world.commands.answer(
+      (command) =>
+        command
+          .join(' ')
+          .startsWith(
+            'journalctl --user --quiet --unit=personal-worker-wip-guard.service'
+          ),
+      succeeded(`${line(s1, m1)}\n${line(s2, m2)}\n`)
+    );
+  }
+);
+
+When('the runs of the work-in-progress guard are checked', async (world) => {
+  reported(world, [await wipGuardCheck(world.commands.run)]);
+});
+
 When('the restarts of T3 at a deadline are checked', async (world) => {
   reported(world, [await deadlineRestartsCheck(world.commands.run)]);
 });
 
 /** The home of the worker the scenario's watchdog log is under. */
 const HOME = '/home/dev';
+
+When('the memory kills inside agent scopes are checked', async (world) => {
+  reported(world, [await agentOomCheck(world.commands.run, HOME)]);
+});
+
+Given(
+  'the kernel killed {string} inside agent scopes and {string} elsewhere',
+  (world, inside: string, elsewhere: string) => {
+    const line = (task: string, group: string) =>
+      `oom-kill:constraint=CONSTRAINT_MEMCG,nodemask=(null),cpuset=/,mems_allowed=0,oom_memcg=${group},task_memcg=${group},task=${task},pid=1,uid=1000`;
+    const lines = [
+      ...inside
+        .split(',')
+        .filter(Boolean)
+        .map((task) =>
+          line(
+            task,
+            '/user.slice/user-1000.slice/user-1000.slice/app.slice/app-t3code-agents.slice/t3code-claude-fixture.scope'
+          )
+        ),
+      ...elsewhere
+        .split(',')
+        .filter(Boolean)
+        .map((task) => line(task, '/user.slice/other.scope')),
+    ];
+    world.commands.answer(
+      (command) => command.join(' ').includes('--dmesg'),
+      succeeded(lines.join('\n') + '\n')
+    );
+    // The wrapper's own log is absent.
+    world.commands.answer(
+      (command) => command[0] === 'tail',
+      failed('No such file or directory')
+    );
+  }
+);
 
 When('the stability of T3 is checked', async (world) => {
   reported(world, [await t3StabilityCheck(world.commands.run, HOME)]);

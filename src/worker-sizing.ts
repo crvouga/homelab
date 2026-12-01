@@ -87,3 +87,28 @@ export function supportedSessions(
 ): number {
   return Math.floor(agentMemoryMiB(memoryMiB) / eachMiB);
 }
+
+/** The CPU the policy lets agents use, from the cores of a worker
+ * (`resourceSafety.agentCpu` and `heavyTools`), in percent of one CPU.
+ * `tasks/resources.yml` writes the same numbers into the agent slice and
+ * scopes: every agent together leaves `reservedCpus` cores to T3 and the
+ * system, one agent scope takes at most `scopePercentOfCores` of the cores
+ * and never less than `minScopeCpus`, and a heavy tool queue has one slot
+ * per `coresPerSlot` cores. A worker is never limited below one CPU or one
+ * slot.
+ */
+export function agentCpuLimits(cpus: number): {
+  slicePercent: number;
+  scopePercent: number;
+  heavySlots: number;
+} {
+  const { agentCpu, heavyTools } = policy.resourceSafety;
+  return {
+    slicePercent: Math.max((cpus - agentCpu.reservedCpus) * 100, 100),
+    scopePercent: Math.max(
+      cpus * agentCpu.scopePercentOfCores,
+      agentCpu.minScopeCpus * 100
+    ),
+    heavySlots: Math.max(1, Math.floor(cpus / heavyTools.coresPerSlot)),
+  };
+}
