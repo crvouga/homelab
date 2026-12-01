@@ -203,6 +203,33 @@ Feature: A new worker reaches ready in one converge, with no hands on it
         | --maintenance-reboot         | false |
         | --maintenance-reboot --force | true  |
 
+    Scenario: A worker enrolled with a workspace outside its home is rebooted from the home it reports
+      Given the roster entry "worker-one", with the workspace "/srv/workspace" and the Tailscale ID "nWorkerOne"
+      And the worker reports its account home as "/home/dev"
+      And the first converge reports:
+        | check                 | status | summary                                                      |
+        | worker:reboot-pending | warn   | REBOOT_PENDING: installed updates apply only after a reboot. |
+      And each converge after it reports:
+        | check                 | status | summary               |
+        | worker:reboot-pending | pass   | No reboot is pending. |
+      And the playbook "ubuntu/reboot.yml" succeeds
+      When the worker is deployed with --maintenance-reboot
+      Then the playbook "ubuntu/reboot.yml" was applied with:
+        | variable | value       |
+        | home     | /home/dev   |
+        | reason   | maintenance |
+      And the deployment reports "worker:reboot" as "pass"
+
+    Scenario: A worker whose home is not known is not rebooted, and the remedy names the workspace to set
+      Given the roster entry "worker-one", with the workspace "/srv/workspace" and the Tailscale ID "nWorkerOne"
+      And each converge reports:
+        | check                 | status | summary                                                      |
+        | worker:reboot-pending | warn   | REBOOT_PENDING: installed updates apply only after a reboot. |
+      When the worker is deployed with --maintenance-reboot
+      Then the manager applied no playbook to the worker
+      And the deployment reports "worker:reboot" as "fail", saying "WORKER_REBOOT_FAILED"
+      And the remedy of "worker:reboot" names "<home>/.local/share/personal/fleet"
+
     Scenario: --maintenance-reboot reboots a ready worker whose T3 io reserve waits for the user manager
       The user manager takes the io controller converge declares on its
       next start, and nothing but a reboot starts it again: the remedy of the

@@ -1,6 +1,6 @@
 import type { PackagePlaybook } from './platform/ansible';
 import type { Check, FleetNode } from './types';
-import { playbookAddress } from './worker-reboot';
+import { HOME_UNKNOWN, playbookAddress } from './worker-reboot';
 
 /** The worker's converge stopped because its Tailscale is older than the
  * pin, which a converge never upgrades (ansible/ubuntu/tailscale.yml).
@@ -33,10 +33,7 @@ export async function upgradeTailscale(
   playbook: PackagePlaybook
 ): Promise<Check> {
   const address = playbookAddress(node);
-  if (!address)
-    return FAILED(
-      'The roster names no workspace under the account home, so Tailscale was not upgraded. Rerun converge --maintenance-reboot once the worker is enrolled.'
-    );
+  if (!address) return FAILED(`${HOME_UNKNOWN} Tailscale was not upgraded.`);
   const result = await playbook(
     'ubuntu/tailscale-upgrade.yml',
     { ...address, revision },
