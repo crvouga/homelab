@@ -218,6 +218,25 @@ Feature: Native agents are verified on every machine
         | bin/agy              |
         | opencode-proxy.ts    |
 
+    Scenario: On a headless worker the environment is the one of the server's unit
+      T3 runs there as t3code-headless.service, which has no desktop app to
+      share an environment with; reading the desktop unit would find nothing.
+      Given the agents run where T3 runs them, on a worker whose user service manager holds:
+        | PATH | /home/dev/.local/share/mise/shims:/usr/bin:/bin |
+        | HOME | /home/dev                                       |
+      And the T3 service is the unit "t3code-headless.service"
+      And the T3 service adds "T3CODE_HOME=/home/dev/.t3 TMPDIR=/var/tmp"
+      And Bun is found on that PATH
+      When the agents of the machine "node-a" are verified
+      Then every check passes
+      And the environment of the T3 service was read from the unit "t3code-headless.service"
+      And every launcher ran with exactly this environment:
+        | PATH          | /home/dev/.local/share/mise/shims:/usr/bin:/bin |
+        | HOME          | /home/dev                                       |
+        | T3CODE_HOME   | /home/dev/.t3                                   |
+        | TMPDIR        | /var/tmp                                        |
+        | WS_AGENT_NODE | node-a                                          |
+
     Scenario: A service whose PATH cannot find Bun fails every session without launching one
       Every launcher starts with Bun, so T3 could start none of them.
       Given the agents run where T3 runs them, on a worker whose user service manager holds:

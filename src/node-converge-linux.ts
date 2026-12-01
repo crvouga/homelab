@@ -189,6 +189,7 @@ export async function convergeLinux(
         outOfQuota: quotaLimited(providers),
         // Where T3 starts them: the environment of its user service.
         t3Service: true,
+        t3Unit: t3Unit(workerFeatures(fleet, node).session),
         ...(accounts ? { accounts } : {}),
       })
     ))
@@ -393,6 +394,7 @@ async function convergeT3(
       const staged = await stageT3Policy(root, artifact.path, run, {
         node,
         restartBusy,
+        session,
       });
       return staged.status === 'pass' ? [] : [staged];
     },
