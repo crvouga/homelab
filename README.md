@@ -1,7 +1,7 @@
 # homelab
 
 Keeps a set of development machines in sync: one **manager** and many
-**workers**. One command, `sync`, brings every machine to the same
+**workers**. One command, `converge`, brings every machine to the same
 pinned tools, the same coding agents signed in through one proxy, the same
 uptime policy and the same monitoring. Adding or removing a machine is one
 entry in `fleet.json`.
@@ -30,7 +30,7 @@ storage bucket you own. Nothing else has to be kept:
 | The version of homelab                                                                  | The `@crvouga/homelab` dependency in your `package.json`           |
 | The fleet state: the enrolled workers, the approved revision, the configuration applied | Your bucket (any S3-compatible service)                            |
 | Secrets                                                                                 | The provider `fleet.json` names (`vault`, `sops`, `file` or `env`) |
-| The source, checkouts, tools and reports homelab puts on a machine                      | A cache: delete it and `sync` rebuilds it                          |
+| The source, checkouts, tools and reports homelab puts on a machine                      | A cache: delete it and `converge` rebuilds it                      |
 
 The CLI proxy and the monitoring hub on the manager still keep data of their
 own; [known limits](#known-limits) says what is lost with the manager.
@@ -39,7 +39,7 @@ own; [known limits](#known-limits) says what is lost with the manager.
 
 homelab is opinionated. These are part of it, not options:
 
-- The **manager** is a macOS machine. You run `sync` on it, and it hosts
+- The **manager** is a macOS machine. You run `converge` on it, and it hosts
   the shared services (the CLI proxy and the monitoring hub) in Docker Desktop.
 - **Workers** are Ubuntu 26.04 or 24.04 machines reached over SSH. They are stateless:
   everything on them is rebuilt from Git and your secrets.
@@ -95,7 +95,7 @@ out of Git: pass them from wherever you keep secrets (a password manager's
 `run` command, a git-ignored `.env`, your shell). They are read from the
 environment and never taken from arguments.
 
-`sync` converges the manager first, then every worker over SSH. It
+`converge` converges the manager first, then every worker over SSH. It
 fetches the commit your `homelab` version was published from, sends it and
 your configuration to each machine, installs the pinned toolchain, applies the
 Ansible policy and verifies the result. It prints one table and writes a full
@@ -167,11 +167,11 @@ the fleet state records: after an upgrade whose canary failed, that is the
 revision the fleet still runs. A rollback covers what a revision declares: the
 checkout, the pinned tools and T3 Code. System packages roll forward only
 (apt never downgrades them), so a release that moved one keeps it. Installing
-an older version and running `sync` does the same for any earlier
+an older version and running `converge` does the same for any earlier
 release.
 
 The fleet moves only to a revision on the default branch of the source
-repository, which every release is. `sync` asks the manager's own copy
+repository, which every release is. `converge` asks the manager's own copy
 of that repository, whatever selected the revision (the package, `--revision`,
 `--rollback`, the schedule, a checkout, a hand-off from a worker), and refuses
 any other with `FLEET_REVISION_UNMERGED` before anything changes.
@@ -184,7 +184,7 @@ every checkout on the machine whose pin is newer. `status` reports that
 as the warning `TOOLCHAIN_DOWNGRADE` of `tool:mise`, and
 `converge --allow-mise-downgrade` installs the older one on purpose, on
 every machine it converges. Each revision runs its own bootstrap, and one from
-before this rule installs exactly the mise it pins. So `sync` reads the
+before this rule installs exactly the mise it pins. So `converge` reads the
 pin from the revision's own files and measures the mise of the manager and of
 each worker it is about to converge before that bootstrap runs anywhere: a
 revision that would replace a newer mise is refused with
@@ -198,17 +198,46 @@ before the revision's own run script starts there; a manager whose installed
 homelab is from before that question refuses such a revision rather than
 passing it.
 
+## Unattended SSH
+
+For fleets with `nativeSsh: true`, `check --workers` also measures SSH from
+that declared manager: its authenticated identity, the effective alias/account
+and port, the worker's native SSH preference, durable policy acceptance in both
+directions, and a fresh local forwarding channel to the declared T3 endpoint.
+A cached or expired browser approval never proves unattended access: temporary
+policy rules are excluded from the durable grant check. Policy inspection that
+is denied or unavailable fails verification; daemon health alone cannot pass it.
+The manager must be allowed to read its Tailscale netmap, and the worker's
+existing noninteractive sudo grant must permit the read-only Tailscale probes.
+
+These checks run after native SSH adoption on every converge, including the
+existing manager schedule. `notify` runs `check --workers`, so persistent SSH
+failures and recovery reach the fleet's configured notification targets. SSH
+connection attempts and keepalives are bounded; later scheduled runs retry
+transient failures. Converge reconciles the owned daemon and SSH preference
+using Ansible. An unreachable machine needs its consumer-owned console or a
+verified alternate route; homelab cannot repair a disconnected SSH route over
+that same route. Missing or revoked identities stay unhealthy until enrollment
+is restored. Host keys are never learned automatically.
+
+The consumer's infrastructure owner reconciles scoped noninteractive SSH
+acceptance and forwarding policy. Homelab reads the effective policy and
+verifies it again after reconciliation; it never changes that cloud policy or
+asks for a browser approval during a normal run. Alias drift is reported for
+the consumer to fix. The forwarding probe verifies a `direct-tcpip` channel to
+the T3 loopback service; a VS Code server installation remains a separate check.
+
 ## Your project's own tools
 
 On a fleet machine the global mise configuration (`~/.config/mise/config.toml`
-and its `mise.lock`) belongs to homelab: `sync` publishes it with the
+and its `mise.lock`) belongs to homelab: `converge` publishes it with the
 fleet's pinned tools and the agent worktree roots mise must trust. A project
 pins its own tools in its own `mise.toml` and installs them with
 `mise install --locked` in its checkout. On a fleet machine mise installs a
 project's tools only from the project's `mise.lock` (run `mise lock` after
 changing a pin); a tool the lock does not name is refused. A project never
 publishes a global configuration. If anything replaces homelab's, `status` fails the check
-`tool:global-mise-config` until the next `sync`.
+`tool:global-mise-config` until the next `converge`.
 
 ## Using it from code
 
@@ -223,7 +252,7 @@ an [issue](#bugs-and-feature-requests).
 
 Your bucket is the source of truth for everything Git does not hold: the
 roster of enrolled workers, the approved revision, and the configuration
-`sync` last applied. It is one SQLite database that
+`converge` last applied. It is one SQLite database that
 [Litestream](https://litestream.io) replicates to the bucket. `fleet.json`
 says where the bucket is and the command is passed its credentials:
 
@@ -245,7 +274,7 @@ come back from the bucket, and the machine is rebuilt from Git.
 lost manager.
 
 Some runs are started by a machine rather than by you: a worker that hands
-`sync` to the manager, for example. They get no environment, so save the
+`converge` to the manager, for example. They get no environment, so save the
 credentials on the manager once (in `~/.config/homelab/bucket.json`,
 readable by you alone):
 
@@ -253,7 +282,7 @@ readable by you alone):
 npx @crvouga/homelab state --init
 ```
 
-Without a bucket everything still works from the local copy, and `sync`
+Without a bucket everything still works from the local copy, and `converge`
 warns that the manager holds the only one. [docs/state.md](docs/state.md)
 explains how replication stays correct, how to move an existing fleet to a
 project, and which state is not in the bucket yet.
@@ -305,7 +334,7 @@ commands stay the pinned CLIs with whatever sign-in you gave them.
    refuse agent sessions above that number; without it nothing is refused
    ([a limit on agent sessions](docs/worker-contract.md#a-limit-on-agent-sessions)).
 
-3. Run `sync`. A machine that has only an SSH server and an account
+3. Run `converge`. A machine that has only an SSH server and an account
    with sudo is enough: every pull request proves that against a bare
    Ubuntu machine, over SSH
    ([`fresh-box.feature`](features/fresh-box/fresh-box.feature)).
@@ -316,7 +345,7 @@ autoinstall file with `--autoinstall`) holding the worker account with your
 manager's key, the privilege rule, a host key the manager pins at once and the
 pinned Tailscale with a short-lived single-use auth key from your secrets
 provider (`tailnet-auth-key`). Boot a stock Ubuntu image with it, then add the
-worker with `enroll` and run `sync`.
+worker with `enroll` and run `converge`.
 
 `npx @crvouga/homelab measure --id ID` measures what a worker is made of
 (packages, active tools, always-on services) with a digest that is the same
@@ -327,12 +356,12 @@ names every difference from the declared pins and, with `--reference` (the
 Remove a machine with `npx @crvouga/homelab retire --id ID --apply --yes`
 (it revokes the worker's Vault token, forgets its host key and roster entry
 and leaves a tombstone in the fleet state), then delete its entry and run
-`sync`. To put a fresh machine in place of a worker under the same id,
+`converge`. To put a fresh machine in place of a worker under the same id,
 run `npx @crvouga/homelab replace --id ID --host-key "TYPE BASE64" --apply
 --yes` and then `converge --node ID`; the manager's T3 pairs with the new
 machine's T3 by itself, with no code to copy. A run scoped with `--node` records only the
 revision of the workers it covered; the fleet's applied revision moves with a
-full `sync`.
+full `converge`.
 
 ## Configuration
 
@@ -346,9 +375,9 @@ names the first field that breaks a rule (`{code, path, expected, actual}`);
 `--ansible` also renders the Ansible inventory and syntax-checks every
 playbook with the pinned Ansible.
 
-Edit the `fleet.json` of your project, never the copy `sync` installs
+Edit the `fleet.json` of your project, never the copy `converge` installs
 at `~/.config/homelab/fleet.json` for launchers and scheduled jobs:
-`sync` replaces that copy, and refuses to run
+`converge` replaces that copy, and refuses to run
 (`FLEET_CONFIGURATION_COPY_CHANGED`) rather than lose an edit made to it by
 hand, on the manager or on a worker it is about to converge, before anything
 is changed. [docs/state.md](docs/state.md#day-to-day) says how to keep or discard
@@ -439,12 +468,12 @@ Retirement runs `paradev hosts remove`. The `paradev:*` checks only warn.
 
 Under `t3.profile`, `fleet.json` names top-level T3 settings every machine
 holds the same, such as tool servers. A setting not named there stays the
-machine's own, and one edited on a machine since `sync` last wrote it
+machine's own, and one edited on a machine since `converge` last wrote it
 is reported as `T3_PROFILE_CONFLICT` by the check `t3:profile`, never
 overwritten.
 
 Accounts of one tool are not entitled to the same models. On each per-account
-instance `sync` hides the models of T3's catalogue that its account does
+instance `converge` hides the models of T3's catalogue that its account does
 not serve and lists the preferred default it serves first, so the instance
 shows, and opens on, a model that works. Which catalogue models are hidden
 there is the fleet's: one hidden by hand is shown again while its account
@@ -458,7 +487,7 @@ Secrets are asked for by purpose (`proxy-client-key`,
 `monitoring-account-password`, `monitoring-tunnel-token`,
 `proxy-tunnel-token`); see [`src/secrets.ts`](src/secrets.ts).
 
-`sync` records the configuration it applies in the fleet state, so a
+`converge` records the configuration it applies in the fleet state, so a
 run started outside your project uses the one last applied.
 `state --export` prints it.
 
@@ -470,8 +499,8 @@ under `source`: the commit a package names must be reachable there.
 A defect in homelab, or something it cannot do yet, is raised as an
 [issue](https://github.com/crvouga/homelab/issues). From your project that
 is the only way to change homelab, for you and for the coding agents working
-there. Do not patch the installed package, a checkout `sync` put on a
-machine or a file it manages: the next install or `sync` replaces them.
+there. Do not patch the installed package, a checkout `converge` put on a
+machine or a file it manages: the next install or `converge` replaces them.
 
 The tool says so itself: `homelab --help` names the issue tracker, and the
 agent contract (`homelab commands --json`, under `agent.support`) carries the
@@ -497,7 +526,7 @@ fleet.json contents.
   are not available yet.
 - The bucket holds the fleet's own state. The CLI proxy keeps its separate
   encrypted backup (`vault` only), and the monitoring hub's database is not
-  replicated: `sync` recreates its accounts and systems, but metric
+  replicated: `converge` recreates its accounts and systems, but metric
   history is lost with the manager. See
   [what is not in the bucket yet](docs/state.md#what-is-not-in-the-bucket-yet).
 - Caches and units on machines still use the historical `personal` prefix
@@ -505,7 +534,7 @@ fleet.json contents.
   works, and renaming it needs a migration.
 - The CLI proxy's installed code is a Git worktree of the manager's copy of
   the source repository (`~/.local/share/personal/fleet/manager/source`).
-  `sync` fetches that copy again when it is deleted, but the proxy then
+  `converge` fetches that copy again when it is deleted, but the proxy then
   needs `homelab proxy install` once more.
 - The manager is a Mac host. There is no container image of the manager.
 - `converge --schedule enable --apply --yes` is installed by that command
@@ -550,7 +579,7 @@ bun run check
 ./homelab check --local      # the CLI, from this checkout
 ```
 
-Run from a checkout, `sync` converges the fleet to the checkout's `HEAD`
+Run from a checkout, `converge` converges the fleet to the checkout's `HEAD`
 commit (never to uncommitted files). The checkout's `origin` must be the
 repository `fleet.json` names under `source`, and a `HEAD` that is not on its
 default branch needs `--allow-unmerged`. Every merge to `main` publishes a release;

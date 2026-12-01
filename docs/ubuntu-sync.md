@@ -188,7 +188,7 @@ verification and the CLIProxy singleton.
 | No automatic logout or lock | GNOME `lock-enabled false`, `idle-delay 0`; designated-user lingering                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                | not managed (the human uses it)                                                                                                                                                                                                                                                                                                                                                                   |
 | Always-on services          | drop-ins `Restart=always`, `StartLimitIntervalSec=0` for ssh, tailscaled, docker, beszel-agent                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       | singleton services under launchd and Docker Desktop (see the last row)                                                                                                                                                                                                                                                                                                                            |
 | T3 health and connection    | `sync` and `status --workers` require `worker:t3-health` (local API answers), `t3:manager-endpoint` (manager HTTPS over Tailscale) and `t3:paired-access` (manager T3 link reachable)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                | the human's T3 desktop holds the links to every worker (`t3:paired-access`)                                                                                                                                                                                                                                                                                                                       |
-| Memory safety               | `systemd-oomd` (swap 90%, pressure 60%); `user.slice` `MemoryMax=90%`; T3 reserves memory and CPU/I/O weight in its service and the desktop application scope that hosts the listener; each `t3code-*.scope` agent `MemoryMax=30%`, `OOMPolicy=continue`, `IOAccounting=yes` (the pressure guard reads its `io.stat` and `cpu.stat`); zram at priority 100 (25% of memory up to 8 GiB), with disk swap retained for overflow; the agent pressure guard sheds one agent on sustained CPU, memory or I/O pressure                                                                                                                                                                                                                                                                                                                                                                                      | not managed                                                                                                                                                                                                                                                                                                                                                                                       |
+| Memory safety               | `systemd-oomd` (swap 90%; no aggregate agent PSI kills); `user.slice` `MemoryMax=90%`; T3 reserves memory and CPU/I/O weight in its service and the desktop application scope that hosts the listener; each `t3code-*.scope` agent `MemoryMax=30%`, `OOMPolicy=continue`, `IOAccounting=yes` (the pressure guard reads its `io.stat` and `cpu.stat`); zram at priority 100 (25% of memory up to 8 GiB), with disk swap retained for overflow; the agent pressure guard sheds one agent on sustained CPU, memory or I/O pressure                                                                                                                                                                                                                                                                                                                                                                      | not managed                                                                                                                                                                                                                                                                                                                                                                                       |
 | Disk safety                 | `personal-fleet-disk-guard` kills only the top user-cgroup writer below 3 GiB free, never deletes files; hourly (every 15 minutes with `storage.disposable`) `personal-fleet-disk-gc.timer` deletes git-ignored build output (`node_modules`, `.cache`, `dist`, ...) in checkouts idle 7d (12h under 15 GiB free) with no process inside, plus unused Docker images and build cache, never source, worktrees or volumes; journal 1G; `/tmp` 25% of RAM, aged 2d hourly, a measured write probe (`TMP_QUOTA_EXHAUSTED`), and T3 agents use disk-backed `/var/tmp` (`TMPDIR`, aged 14d); Docker log rotation                                                                                                                                                                                                                                                                                           | not managed                                                                                                                                                                                                                                                                                                                                                                                       |
 | Tailscale                   | pinned APT package, `tailscaled` enabled, native login required                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      | Tailscale app, human login                                                                                                                                                                                                                                                                                                                                                                        |
 | Dashboard agent             | pinned native binary, hardened `beszel-agent` systemd unit as user `beszel`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          | not installed                                                                                                                                                                                                                                                                                                                                                                                     |
@@ -209,10 +209,32 @@ running while the guard pauses new admissions. The guard journals the signal,
 host PSI and scope size, plus the CPU time for a CPU decision and the device,
 interval byte counts and scope PSI for an I/O decision.
 
-The agent slices hand a session to systemd-oomd at 60% memory pressure. On the
-disposable VM, one thrashing session measures about 52–56% full PSI, so oomd
-is a last resort. Under that load SSH keeps answering, a quiet session keeps
-running and the session's `MemoryMax` contains it (`ansible/ubuntu/tests/vm.py`).
+The worker's designated `user@<uid>.service`, and agent and thread slices, use `ManagedOOMMemoryPressure=auto`: reclaim at
+`MemoryHigh` is throttling, not evidence that a whole session must die.
+This overrides Ubuntu's vendor pressure killer on that user service as well
+as the former nested slice policy. Their existing hard memory, swap and task caps remain, as do the per-agent
+caps, host pressure guard, user memory reserve and root swap-exhaustion
+policy. Host-wide pressure or exhausted swap can still stop a workload.
+
+Converge migrates the existing slice drop-ins and removes persistent and
+runtime `systemctl set-property` overrides for the declared agent slice
+properties, including pressure mode and its old threshold, on both aggregate
+and existing thread slices. It also removes pressure-property overrides for
+the designated worker user service from system.control. Reloading the user manager applies the policy
+to the active user service and slices without restarting T3 or agents. Overrides on unrelated
+units are preserved. Custom higher-priority drop-ins and ancestor policies
+remain administrator-owned: inspect them if pressure kills persist.
+`ubuntu:resource-safety` refuses an aggregate slice still using pressure
+killing; `worker:pressure-events` reports recent systemd-oomd agent kills
+separately from pressure-guard interventions.
+
+The disposable VM checks this migration with active slices and both forms
+of override, verifies the session PID survives, then checks a repeat apply
+is unchanged. Concurrent compilation and tests share a session with paced
+reclaim targeting 75% local full PSI; the observed pressure depends on the
+guest and storage. A separate runaway allocation
+must trigger the kernel's per-agent OOM cap while its supervising session,
+a quiet session, T3 and SSH survive (`ansible/ubuntu/tests/vm.py`).
 
 Credential sync is deliberately indirect: no secret is copied between machines.
 Each worker has a Vault token of its own, kept in a document of its own,
@@ -594,3 +616,48 @@ item in the volatile session keyring at startup. Its encrypted login keyring
 can stay locked. The desktop service shares the existing primary display.
 The manager checks pre-authentication negotiation and the certificate.
 A client login is needed to confirm authenticated control.
+
+### Shared Codex providers and shell tool memory
+
+A Codex app-server can serve many T3 threads. Its scope therefore has no
+single-tool hard cap; the combined agent slice still has its hard memory and
+swap limits. A 1 GiB provider reserve protects its working memory. The pressure
+guard never kills that shared scope to relieve CPU or I/O pressure.
+
+On Ubuntu, managed Codex launchers set `shell_environment_policy.set.BASH_ENV`
+to the fleet's tracked Bash startup hook. Each noninteractive Bash tool command
+is re-executed in a `homelab-tool-*.scope` under the combined agent slice, with
+its own memory cap of up to 4 GiB, 512 MiB swap cap and `OOMPolicy=stop`. Nested shells
+stay in that tool's cap. An oversized tool fails without killing the provider.
+The hook preserves shell arguments, stdin/stdout and exit status. Cancellation
+stops its tool scope. The managed Python helper and budget are installed by
+Ansible, not generated by a launcher.
+
+Before creating a tool scope, a worker-wide lock serializes admission. The
+helper checks host available memory and every ancestor cgroup's remaining
+hard-limit headroom, subtracts unused reservations for already admitted tools,
+and requires a further reserve of up to 2 GiB. On small workers, the
+reserve and provider allowance each use at most a quarter of the agent slice,
+and the tool cap shrinks to fit the remaining half. It refuses excess demand with
+`AGENT_TOOL_REFUSED` and exit 75; finish jobs or move work to another worker
+before retrying. It fails closed when it cannot measure admission. This is a
+bounded supported workload envelope, not a guarantee for unlimited work.
+
+`homelab converge --no-restart-busy` defers a T3 restart until idle, subject
+to the existing 24 hour recovery deadline. Use it when running a rollout from
+a T3 session. The flag survives worker-to-manager hand-off.
+
+Convergence removes stale Codex scope property overrides and reloads the user
+manager without restarting providers. Existing provider processes load the new
+shell policy on their next launch; drain their turns before recycling a shared
+provider. Do not restart T3 while relying on an agent inside it. Confirm a new
+shell command's `/proc/self/cgroup` names a `homelab-tool-*.scope` before resuming
+heavy work. The isolation covers Bash shell tools; explicit alternative shells,
+non-shell native operations and manually detached named services are outside
+that hook. Keep those separately bounded. `worker:pressure-events` reports
+kernel shared-provider OOM kills as well as pressure guard and oomd activity.
+
+Run `HOMELAB_TEST_SYSTEMD=1 python3 -B -m unittest discover -s
+ansible/ubuntu/tests -p test_agent_tool.py` on a Linux development worker for a
+small disposable-scope check of arguments, exit status, runaway containment and
+provider survival. No production unit is stopped by that check.

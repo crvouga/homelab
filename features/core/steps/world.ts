@@ -68,6 +68,7 @@ export class CoreWorld extends World {
   clock: number | undefined;
   reconnect: { withinMs: number; everyMs: number } | undefined;
   waitedMs = 0;
+  helperPid = '';
   respond: (() => Response) | undefined;
   /** What the worker answers a request carrying a foreign Origin header;
    * the plain answer when a scenario says nothing of it.

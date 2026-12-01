@@ -1,4 +1,5 @@
 import policy from '../../ansible/ubuntu/policy.json';
+import { userInfo } from 'node:os';
 import { threshold } from '../worker-sizing';
 import { diskGcReportCheck, readDiskGcReport } from '../disk-gc-report';
 import type { Check, Runner } from '../types';
@@ -11,6 +12,8 @@ const GUARDS = {
   'personal-fleet-disk-guard.service': 'DISK_GUARD_INACTIVE',
   'personal-fleet-disk-gc.timer': 'DISK_GC_TIMER_MISSING',
 };
+const PRESSURE_POLICY_REMEDY =
+  'Run homelab converge to restore pressure policy for the worker user service and agent slices. The policy reload applies to active agents. Inspect user.control or system.control overrides if pressure killing remains enabled; retrying an agent does not repair the policy.';
 const MIB = 1024 * 1024;
 
 /** A failure code and remedy, or undefined when the probe passes. */
@@ -77,32 +80,92 @@ const diskGcRecent: Probe = async (run) => {
       'DISK_GC_RUN_STALE',
       'Inspect the disk GC service journal and run converge for this worker.',
     ];
+  const budget = await run([
+    'systemctl',
+    'show',
+    '--property=MemoryMax',
+    '--',
+    'personal-fleet-disk-gc.service',
+  ]);
+  if (
+    !budget.ok ||
+    budget.stdout.trim() !==
+      `MemoryMax=${policy.resourceSafety.diskGcMemoryMaxMiB * MIB}`
+  )
+    return [
+      'DISK_GC_MEMORY_POLICY_STALE',
+      'Run homelab converge to restore the bounded Git maintenance memory budget. Inspect service drop-ins if the effective limit still differs.',
+    ];
   return undefined;
 };
 
 const memoryReserved: Probe = async (run) => {
   const show = (property: string, unit: string) =>
     run(['systemctl', 'show', `--property=${property}`, '--', unit]);
-  const user = await show('MemoryMax', 'user.slice');
-  const root = await show('ManagedOOMSwap', '-.slice');
+  const [user, root, service, memory] = await Promise.all([
+    show('MemoryMax', 'user.slice'),
+    show('ManagedOOMSwap', '-.slice'),
+    show('ManagedOOMMemoryPressure', `user@${userInfo().uid}.service`),
+    run(['cat', '/proc/meminfo']),
+  ]);
+  const limit = Number(/^MemoryMax=(\d+)$/m.exec(user.stdout)?.[1]);
+  const physical =
+    Number(/^MemTotal:\s+(\d+) kB$/m.exec(memory.stdout)?.[1]) * 1024;
   const ok =
-    /^MemoryMax=\d+$/m.test(user.stdout) &&
+    user.ok &&
+    root.ok &&
+    memory.ok &&
+    limit > 0 &&
+    limit < physical &&
     /^ManagedOOMSwap=kill$/m.test(root.stdout);
-  return ok
+  if (!ok)
+    return [
+      'MEMORY_RESERVE_MISSING',
+      'User workloads are not capped below physical memory, or swap exhaustion is unmanaged. Reapply converge.',
+    ];
+  return service.ok && /^ManagedOOMMemoryPressure=auto$/m.test(service.stdout)
     ? undefined
-    : [
-        'MEMORY_RESERVE_MISSING',
-        'User workloads are not capped below physical memory, or swap exhaustion is unmanaged. Reapply converge.',
-      ];
+    : ['AGENT_PRESSURE_KILL_ENABLED', PRESSURE_POLICY_REMEDY];
 };
 
-const agentsBounded: Probe = async (run) =>
-  (await run(['test', '-f', AGENT_DROP_IN])).ok
-    ? undefined
-    : [
+const agentsBounded: Probe = async (run) => {
+  for (const path of [
+    AGENT_DROP_IN,
+    '/etc/systemd/user/t3code-codex-.scope.d/60-personal-fleet.conf',
+    '/usr/local/lib/personal-fleet-agent-tool/agent-tool.bash',
+    '/usr/local/lib/personal-fleet-agent-tool/agent-tool.py',
+    '/usr/local/lib/personal-fleet-agent-tool/agent-tool-policy.json',
+  ]) {
+    if (!(await run(['test', '-f', path])).ok)
+      return [
         'AGENT_MEMORY_LIMIT_MISSING',
-        'T3 agent scopes have no per-agent memory limit. Reapply converge; new agents pick it up without restarts.',
+        'Run homelab converge to install shared-provider protection and shell tool memory admission.',
       ];
+  }
+  const scopes = await run([
+    'systemctl',
+    '--user',
+    'show',
+    't3code-codex-*.scope',
+    '--property=MemoryMax,MemoryMin',
+  ]);
+  const fields = scopes.stdout.trim().split('\n').filter(Boolean);
+  if (
+    !scopes.ok ||
+    fields.some(
+      (line) =>
+        (line.startsWith('MemoryMax=') && line !== 'MemoryMax=infinity') ||
+        (line.startsWith('MemoryMin=') &&
+          Number(line.slice('MemoryMin='.length)) <
+            policy.resourceSafety.agentTool.providerReserveMiB * MIB)
+    )
+  )
+    return [
+      'AGENT_LIMIT_OVERRIDDEN',
+      'Run homelab converge to migrate existing shared Codex scopes and remove stale property overrides. Verify a fresh Bash command enters a homelab-tool scope before heavy work.',
+    ];
+  return undefined;
+};
 
 const agentSliceBounded: Probe = async (run) => {
   const [slice, memory] = await Promise.all([
@@ -111,7 +174,7 @@ const agentSliceBounded: Probe = async (run) => {
       '--user',
       'show',
       'app-t3code-agents.slice',
-      '--property=LoadState,MemoryHigh,MemoryMax,MemorySwapMax,TasksMax,CPUWeight,IOWeight',
+      '--property=LoadState,MemoryHigh,MemoryMax,MemorySwapMax,TasksMax,CPUWeight,IOWeight,ManagedOOMMemoryPressure',
     ]),
     run(['cat', '/proc/meminfo']),
   ]);
@@ -126,6 +189,24 @@ const agentSliceBounded: Probe = async (run) => {
       'AGENT_SLICE_MISSING',
       'Run converge and verify T3 uses app-t3code-agents.slice.',
     ];
+  const threads = await run([
+    'systemctl',
+    '--user',
+    'show',
+    'app-t3code-agents-*.slice',
+    '--property=ManagedOOMMemoryPressure',
+    '--value',
+  ]);
+  if (
+    fields['ManagedOOMMemoryPressure'] !== 'auto' ||
+    !threads.ok ||
+    threads.stdout
+      .trim()
+      .split(/\s+/)
+      .filter(Boolean)
+      .some((mode) => mode !== 'auto')
+  )
+    return ['AGENT_PRESSURE_KILL_ENABLED', PRESSURE_POLICY_REMEDY];
   const mib = Math.floor(
     Number(/^MemTotal:\s+(\d+) kB$/m.exec(memory.stdout)?.[1]) / 1024
   );
@@ -416,6 +497,47 @@ export function protectionWaitsForReboot(check: Check): boolean {
   return check.id === 'worker:t3-protection' && check.status === 'warn';
 }
 
+async function oomdAgentKills(run: Runner): Promise<number | undefined> {
+  const oomd = await run([
+    'sudo',
+    '-n',
+    'journalctl',
+    '--quiet',
+    '--unit=systemd-oomd.service',
+    '--since=24 hours ago',
+    '--output=cat',
+    '--grep=Killed ',
+  ]);
+  const oomdReadable =
+    oomd.ok || (oomd.reason === 'exit' && !oomd.stderr.trim());
+  const oomdKills = oomd.stdout
+    .split('\n')
+    .filter((line) => /Killed .*app-t3code-agents(?:[/.-])/.test(line)).length;
+  return oomdReadable ? oomdKills : undefined;
+}
+
+async function kernelProviderKills(run: Runner): Promise<number | undefined> {
+  const kernel = await run([
+    'sudo',
+    '-n',
+    'journalctl',
+    '--quiet',
+    '--dmesg',
+    '--since=24 hours ago',
+    '--output=cat',
+    '--grep=oom-kill:',
+  ]);
+  const kernelReadable =
+    kernel.ok || (kernel.reason === 'exit' && !kernel.stderr.trim());
+  return kernelReadable
+    ? kernel.stdout
+        .split('\n')
+        .filter(
+          (line) => /task=codex,/.test(line) && /app-t3code-agents/.test(line)
+        ).length
+    : undefined;
+}
+
 export async function pressureEvents(run: Runner): Promise<Check> {
   const id = 'worker:pressure-events';
   const events = await run([
@@ -436,6 +558,8 @@ export async function pressureEvents(run: Runner): Promise<Check> {
       status: 'warn',
       summary: 'Recent pressure guard activity could not be read.',
     };
+  const providerKills = await kernelProviderKills(run);
+  const oomdKills = await oomdAgentKills(run);
   const { stops, dryRuns, unclassified } = pressureCounts(events.stdout);
   const count = stops.cpu + stops.io + stops.memory + stops.unknown;
   const active = await run([
@@ -443,19 +567,21 @@ export async function pressureEvents(run: Runner): Promise<Check> {
     '-e',
     '/run/personal-fleet-pressure-guard/active',
   ]);
-  const warn = Boolean(count || unclassified || active.ok);
+  const warn =
+    [count, unclassified, active.ok, oomdKills, providerKills].some(Boolean) ||
+    [oomdKills, providerKills].includes(undefined);
   const pressure = active.ok
     ? 'The guard currently reports sustained pressure.'
     : 'The sustained-pressure marker is absent.';
   return {
     id,
     status: warn ? 'warn' : 'pass',
-    summary: `In the last 24 hours the pressure guard stopped ${count} workloads (CPU: ${stops.cpu}, I/O: ${stops.io}, memory: ${stops.memory}, unknown cause: ${stops.unknown}). Dry runs: ${dryRuns}. Unclassified historical records: ${unclassified}. ${pressure}`,
+    summary: `In the last 24 hours the pressure guard stopped ${count} workloads (CPU: ${stops.cpu}, I/O: ${stops.io}, memory: ${stops.memory}, unknown cause: ${stops.unknown}). Dry runs: ${dryRuns}. Unclassified historical records: ${unclassified}. ${pressure} systemd-oomd agent kills: ${oomdKills ?? 'unavailable'}. Kernel shared-provider OOM kills: ${providerKills ?? 'unavailable'}.`,
     ...(warn
       ? {
           remedy: {
             action:
-              'Inspect current CPU, I/O and memory stalls before changing capacity. The counts describe past interventions.',
+              'Inspect current CPU, I/O and memory stalls before changing capacity. The counts describe past interventions. For systemd-oomd kills, run homelab converge to migrate the slice policy, then inspect the systemd-oomd journal for ancestor or swap-exhaustion kills before retrying a session.',
             command:
               'cat /proc/pressure/cpu /proc/pressure/io /proc/pressure/memory',
           },

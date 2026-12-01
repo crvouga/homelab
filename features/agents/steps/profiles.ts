@@ -521,3 +521,26 @@ Then(
     expect(profile(world).settings).toContain(remedy);
   }
 );
+
+const isolation = part(() => ({ args: [] as string[] }));
+When(
+  'isolation arguments are selected for {string} on {string} with policy {string}',
+  async (world, tool: string, platform: string, installed: string) => {
+    const { codexToolIsolation } = await import('../../../src/agents/launch');
+    isolation(world).args = codexToolIsolation(
+      tool,
+      platform,
+      () => installed === 'yes'
+    );
+  }
+);
+Then('shell isolation is {string}', (world, enabled: string) => {
+  expect(isolation(world).args).toEqual(
+    enabled === 'yes'
+      ? [
+          '-c',
+          'shell_environment_policy.set.BASH_ENV="/usr/local/lib/personal-fleet-agent-tool/agent-tool.bash"',
+        ]
+      : []
+  );
+});

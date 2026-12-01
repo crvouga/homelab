@@ -72,7 +72,9 @@ import argparse
 import json
 import os
 import re
+import resource
 import shutil
+import signal
 import socket
 import stat
 import subprocess
@@ -92,10 +94,20 @@ REGENERABLE = frozenset({
 REGENERABLE_BESIDE = {'target': 'Cargo.toml'}
 # Hidden directories under the home directory that still hold checkouts.
 HIDDEN_ROOTS = frozenset({'.t3'})
-GIT = ['git', '-c', 'safe.directory=*']
+# Command-scoped settings survive runuser and do not depend on either user's
+# global Git config. A collector owns its maintenance until it completes.
+GIT = ['git', '-c', 'safe.directory=*',
+       '-c', 'maintenance.autoDetach=false', '-c', 'gc.autoDetach=false',
+       '-c', 'pack.threads=1', '-c', 'pack.windowMemory=64m']
+
+
+OPERATION_FAILURES = 0
 
 
 def log(**event):
+    global OPERATION_FAILURES
+    if event.get('ok') is False or event.get('event') in ('fetch_failed', 'fetch_reserve_refused', 'git_temp_unobserved'):
+        OPERATION_FAILURES += 1
     print(json.dumps(event, sort_keys=True), flush=True)
 
 
@@ -191,10 +203,36 @@ def git_dir(checkout):
     return target if is_real_dir(target) else None
 
 
+def managed_git(argv, timeout, input=None, **kwargs):
+    """Keep Git and its helpers together, including when a fetch times out."""
+    with subprocess.Popen(argv, stdin=subprocess.PIPE if input is not None else None,
+                          stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                          start_new_session=True, **kwargs) as process:
+        try:
+            stdout, stderr = process.communicate(input=input, timeout=timeout)
+            return subprocess.CompletedProcess(argv, process.returncode, stdout, stderr)
+        finally:
+            # communicate() only kills the immediate process on timeout in
+            # subprocess.run; runuser, transports and pack writers can survive.
+            try:
+                os.killpg(process.pid, signal.SIGTERM)
+            except ProcessLookupError:
+                pass
+            try:
+                process.communicate(timeout=5)
+            except subprocess.TimeoutExpired:
+                pass
+            finally:
+                try:
+                    os.killpg(process.pid, signal.SIGKILL)
+                except ProcessLookupError:
+                    pass
+                process.wait()
+
+
 def run_git(checkout, args, data=None):
     try:
-        out = subprocess.run(GIT + ['-C', checkout] + args, input=data,
-                             capture_output=True, timeout=600)
+        out = managed_git(GIT + ['-C', checkout] + args, input=data, timeout=600)
     except (OSError, subprocess.TimeoutExpired):
         return None
     return out
@@ -453,7 +491,7 @@ def as_user(argv, user, home):
     return argv
 
 
-def refresh_remotes(worktrees, user, home):
+def refresh_remotes(worktrees, user, home, reserve=0, max_fetch_mib=None):
     """Fetches each repository's remotes once, pruning deleted branches.
 
     Run as the development user: the objects it writes belong to that user,
@@ -461,21 +499,49 @@ def refresh_remotes(worktrees, user, home):
     remote-tracking refs as they were.
     """
     done = set()
+    success = True
     for worktree in worktrees:
         common = git_line(worktree, ['rev-parse', '--path-format=absolute', '--git-common-dir'])
         if not common or common in done:
             continue
         done.add(common)
+        if free_bytes(common) < reserve:
+            log(event='fetch_reserve_refused')
+            success = False
+            continue
+        stage = 'fetch'
         try:
-            out = subprocess.run(
-                as_user(GIT + ['--git-dir', common, 'fetch', '--all', '--prune', '--quiet'], user, home),
-                capture_output=True, timeout=300,
+            out = managed_git(
+                as_user(GIT + ['--git-dir', common, 'fetch', '--all', '--prune',
+                               '--quiet', '--no-auto-maintenance'], user, home),
+                timeout=300,
+                preexec_fn=(lambda: resource.setrlimit(resource.RLIMIT_FSIZE,
+                    (max_fetch_mib * MIB, max_fetch_mib * MIB))) if max_fetch_mib else None,
                 env={**os.environ, 'GIT_TERMINAL_PROMPT': '0'})
+            if out.returncode == 0:
+                # The fetch's per-file write bound must not also cap a repack
+                # of existing history. Maintenance retains the service's
+                # memory budget and the disk guard, and is supervised here.
+                stage = 'maintenance'
+                out = managed_git(
+                    as_user(GIT + ['--git-dir', common, 'maintenance', 'run',
+                                   '--auto', '--quiet', '--no-detach'], user, home),
+                    timeout=600, env={**os.environ, 'GIT_TERMINAL_PROMPT': '0'})
             ok = out.returncode == 0
-        except (OSError, subprocess.TimeoutExpired):
+            failure = {'reason': 'signal' if out.returncode < 0 else 'exit',
+                       'exit_code': out.returncode}
+        except subprocess.TimeoutExpired:
             ok = False
+            failure = {'reason': 'timeout'}
+        except OSError as exc:
+            ok = False
+            failure = {'reason': 'os_error', 'errno': exc.errno}
         if not ok:
-            log(event='fetch_failed', repository=common)
+            # Do not serialize stderr: remotes can include credentials and
+            # arbitrary server output. Status fields are actionable and safe.
+            log(event='fetch_failed', stage=stage, **failure)
+            success = False
+    return success
 
 
 def retired(worktree):
@@ -510,7 +576,7 @@ def retired(worktree):
 
 
 def collect_worktrees(root, idle_seconds, busy, now, dry_run, disposable=False,
-                      node=None, user=None, home=None):
+                      node=None, user=None, home=None, reserve=0, max_fetch_mib=None):
     worktrees = linked_worktrees(root)
     # What each branch's remote branch held before the fetch: once it is
     # deleted, that is the only proof every commit of the worktree was pushed.
@@ -518,7 +584,8 @@ def collect_worktrees(root, idle_seconds, busy, now, dry_run, disposable=False,
     if disposable and worktrees:
         pushed = {w: git_line(w, ['rev-parse', '--verify', '--quiet', '@{upstream}'])
                   for w in worktrees}
-        refresh_remotes(worktrees, user, home)
+        if not refresh_remotes(worktrees, user, home, reserve, max_fetch_mib):
+            return 0
     roots = busy()
     if roots is None:
         if worktrees:
@@ -555,9 +622,9 @@ def collect_worktrees(root, idle_seconds, busy, now, dry_run, disposable=False,
             common = run_git(worktree, ['rev-parse', '--path-format=absolute', '--git-common-dir'])
             if common is None or common.returncode != 0:
                 continue
-            out = subprocess.run(
+            out = managed_git(
                 GIT + ['--git-dir', common.stdout.decode().strip(), 'worktree', 'remove', '--force', worktree],
-                capture_output=True, timeout=600)
+                timeout=600)
             if out.returncode != 0 or os.path.lexists(worktree):
                 log(event='worktree_kept', worktree=worktree, reason='git_worktree_remove_failed')
                 continue
@@ -709,29 +776,71 @@ def expire_entries(directory, hours, busy, now, dry_run):
     return freed
 
 
-def footprint(paths):
-    """What the files under paths hold: their bytes, the bytes of the ones
-    that have more than one link, and their share of the disk, where a file
-    with N links is charged a 1/N share to each of them. Nothing is
-    remembered per file: a node may hold millions."""
+# Inventory is optional. Keep the deadline well below the service timeout.
+INVENTORY_SECONDS = 60
+INVENTORY_IO_FULL_PERCENT = 20
+
+
+class InventoryDeferred(Exception):
+    pass
+
+
+def inventory_checkpoint(proc):
+    deadline = time.monotonic() + INVENTORY_SECONDS
+    next_sample = 0
+
+    def check():
+        nonlocal next_sample
+        now = time.monotonic()
+        if now >= deadline:
+            raise InventoryDeferred('deadline')
+        if proc is None or now < next_sample:
+            return
+        next_sample = now + 1
+        try:
+            for line in (Path(proc) / 'pressure/io').read_text().splitlines():
+                if line.startswith('full '):
+                    fields = dict(field.split('=', 1) for field in line.split()[1:])
+                    if float(fields['avg10']) >= INVENTORY_IO_FULL_PERCENT:
+                        raise InventoryDeferred('io-pressure')
+                    break
+        except (OSError, ValueError, KeyError):
+            pass  # The monotonic budget also applies without PSI.
+
+    return check
+
+
+def footprint(paths, check):
+    """Measure allocated blocks, charging each hardlink its share."""
     total = linked = charged = 0
+
+    def files(path):
+        check()
+        try:
+            with os.scandir(path) as entries:
+                for entry in entries:
+                    check()
+                    try:
+                        metadata = entry.stat(follow_symlinks=False)
+                    except FileNotFoundError:
+                        continue
+                    if stat.S_ISDIR(metadata.st_mode):
+                        yield from files(entry.path)
+                    elif stat.S_ISREG(metadata.st_mode):
+                        yield metadata
+        except FileNotFoundError:
+            return  # A build may remove a path during inventory.
+
     for top in paths:
+        check()
         if not is_real_dir(top):
             continue
-        for current, dirs, files in os.walk(top):
-            dirs[:] = [d for d in dirs if not os.path.islink(os.path.join(current, d))]
-            for name in files:
-                try:
-                    st = os.lstat(os.path.join(current, name))
-                except OSError:
-                    continue
-                if not stat.S_ISREG(st.st_mode):
-                    continue
-                size = st.st_blocks * 512
-                total += size
-                charged += size / max(1, st.st_nlink)
-                if st.st_nlink > 1:
-                    linked += size
+        for st in files(top):
+            size = st.st_blocks * 512
+            total += size
+            charged += size / max(1, st.st_nlink)
+            if st.st_nlink > 1:
+                linked += size
     return total, linked, int(charged)
 
 
@@ -739,7 +848,7 @@ def footprint(paths):
 LINKED_STORES = ('pnpm', 'bun')
 
 
-def measure(home, worktree_roots):
+def measure(home, worktree_roots, check):
     """What the worktrees, the package stores and the tool installs take on
     disk, the share of the worktrees' and stores' bytes that is hardlinked,
     and whether every store is on the filesystem of every worktree root:
@@ -747,12 +856,13 @@ def measure(home, worktree_roots):
     worktrees = [os.path.join(home, root) for root in worktree_roots]
     stores = [os.path.join(home, STORES[name][0]) for name in LINKED_STORES]
     tools = [os.path.join(home, '.local', 'share', 'mise', 'installs')]
-    worktree_total, worktree_linked, worktree_bytes = footprint(worktrees)
-    store_total, store_linked, store_bytes = footprint(stores)
-    _, _, tool_bytes = footprint(tools)
+    worktree_total, worktree_linked, worktree_bytes = footprint(worktrees, check)
+    store_total, store_linked, store_bytes = footprint(stores, check)
+    _, _, tool_bytes = footprint(tools, check)
     total = worktree_total + store_total
     devices = {}
     for path in worktrees + stores:
+        check()
         try:
             devices[path] = os.stat(path).st_dev
         except OSError:
@@ -780,6 +890,28 @@ def write_report(path, report):
         json.dump(report, out, sort_keys=True)
     os.chmod(temporary, 0o644)
     os.replace(temporary, path)
+
+
+def report_collection(path, outcome, home, roots, proc):
+    started = int(time.time())
+    inventory = {'status': 'pending', 'started': started}
+    write_report(path, {**outcome, 'inventory': inventory})
+    check = inventory_checkpoint(proc)
+    measured = {}
+    try:
+        check()
+        measured = measure(home, roots, check)
+        check()
+    except InventoryDeferred as error:
+        inventory.update(status='deferred', reason=str(error))
+        measured = {}
+    except OSError:
+        inventory.update(status='deferred', reason='unavailable')
+        measured = {}
+    else:
+        inventory.update(status='complete')
+    inventory['finished'] = int(time.time())
+    write_report(path, {**outcome, **measured, 'inventory': inventory})
 
 
 def pair(text, kind):
@@ -1079,9 +1211,78 @@ def base36(value):
     return result or '0'
 
 
+def open_files(proc, lsof=False):
+    """Fail closed when the process/open-file inventory is incomplete."""
+    if lsof:
+        try:
+            out = subprocess.run(['lsof', '-n', '-w', '-F', 'n'], capture_output=True, timeout=300)
+            if out.returncode != 0:
+                return None
+            return {os.path.realpath(line[1:]) for line in out.stdout.decode().splitlines() if line.startswith('n/')}
+        except (OSError, subprocess.TimeoutExpired, UnicodeError):
+            return None
+    opened = set()
+    try:
+        for pid in os.listdir(proc):
+            if not pid.isdigit():
+                continue
+            try:
+                for fd in os.scandir(os.path.join(proc, pid, 'fd')):
+                    try:
+                        opened.add(os.path.realpath(os.readlink(fd.path)))
+                    except FileNotFoundError:
+                        continue
+            except FileNotFoundError:
+                continue
+    except OSError:
+        return None
+    return opened
+
+
+def collect_git_temps(checkouts, opened, cutoff, dry_run):
+    """Only stale, unopened regular tmp_pack files in real Git object stores.
+
+    A repository with an open temporary pack or a Git lock is active: keep
+    all its packs. Never follow a symlink or touch completed packs/metadata.
+    """
+    if opened is None:
+        log(event='git_temp_unobserved')
+        return 0
+    freed = 0
+    seen = set()
+    for checkout in checkouts:
+        common = git_line(checkout, ['rev-parse', '--path-format=absolute', '--git-common-dir'])
+        if not common or common in seen or not is_real_dir(common):
+            continue
+        seen.add(common)
+        directory = os.path.join(common, 'objects', 'pack')
+        if not is_real_dir(os.path.join(common, 'objects')) or not is_real_dir(directory):
+            continue
+        try:
+            entries = list(os.scandir(directory))
+            if any(Path(common).glob('*.lock')):
+                continue
+            if any(p.startswith(os.path.realpath(directory) + '/') for p in opened):
+                continue
+            for entry in entries:
+                if not entry.name.startswith('tmp_pack_') or not entry.is_file(follow_symlinks=False):
+                    continue
+                info = entry.stat(follow_symlinks=False)
+                if info.st_mtime >= cutoff:
+                    continue
+                freed += info.st_size
+                if not dry_run:
+                    os.unlink(entry.path)
+        except OSError:
+            log(event='git_temp_unobserved')
+    return freed
+
+
 def main(argv):
     parser = argparse.ArgumentParser()
     parser.add_argument('--home', required=True)
+    parser.add_argument('--git-temp-hours', type=float)
+    parser.add_argument('--fetch-max-mib', type=int)
     parser.add_argument('--path', action='append', default=[])
     parser.add_argument('--idle-days', type=float, default=7)
     parser.add_argument('--pressure-mib', type=int, default=15360)
@@ -1176,6 +1377,16 @@ def main(argv):
             mise_cache_bytes=mise_bytes)
         return
     categories = {}
+    if args.git_temp_hours is not None:
+        checkouts = find_checkouts(home, args.max_depth)
+        for root in args.worktree_root:
+            checkouts.extend(linked_worktrees(os.path.join(home, root)))
+        for root, _ in args.keep_checkouts:
+            checkouts.extend(find_checkouts(os.path.join(home, root), args.max_depth))
+        for current in args.current:
+            checkouts.extend(find_checkouts(os.path.realpath(os.path.join(home, current)), args.max_depth))
+        categories['git_temps'] = collect_git_temps(checkouts, open_files(args.proc, args.lsof),
+                                                    now - args.git_temp_hours * HOUR, args.dry_run)
     generations = {}
     freed = collect_checkouts(home, idle, args.max_depth, busy, now, args.dry_run)
     categories['checkouts'] = freed
@@ -1190,7 +1401,7 @@ def main(argv):
                                        min(idle, args.worktree_idle_days * 24 * HOUR)
                                        if pressure else args.worktree_idle_days * 24 * HOUR,
                                        busy, now, args.dry_run, args.disposable,
-                                       args.recovery_node, args.user, home)
+                                       args.recovery_node, args.user, home, args.pressure_mib * MIB, args.fetch_max_mib)
     categories['worktrees'] = reclaimed
     reclaimed = 0
     protected = {os.path.realpath(os.path.join(home, link)) for link in args.current}
@@ -1267,8 +1478,9 @@ def main(argv):
         free_mib={p: v // MIB for p, v in after.items()})
     if args.report and not args.dry_run:
         final_used = max(used_percent(p) for p in paths) if target else None
-        write_report(os.path.join(home, args.report), {
+        report_collection(os.path.join(home, args.report), {
             'version': 1,
+            'operationFailures': OPERATION_FAILURES,
             'finished': int(time.time()),
             'pressure': pressure,
             'disposable': args.disposable,
@@ -1277,8 +1489,7 @@ def main(argv):
             'pnpmStores': generations,
             **({'targetUsedPercent': target, 'usedPercentBefore': initial_used,
                 'usedPercentAfter': final_used, 'targetReached': final_used <= target} if target else {}),
-            **measure(home, args.worktree_root),
-        })
+        }, home, args.worktree_root, None if args.lsof else args.proc)
 
 
 if __name__ == '__main__':

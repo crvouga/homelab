@@ -77,6 +77,24 @@ Feature: converge --dry-run says what a sync would change, and changes nothing
           Restarts t3: T3 is upgraded on every worker and restarted at once, ending running agent turns.
         """
 
+    Scenario: A rollout from inside T3 can preserve running turns
+      Given the revision "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb" pins, in its mise.toml:
+        """
+        [tools]
+        node = "26.13.0"
+        claude = "2.1.314"
+        gemini = { version = "0.66.0", allow_builds = ["@lydell/node-pty"] }
+
+        [vars]
+        t3_version = "0.1.8-nightly.20261106.4262"
+        """
+      Given between "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa" and "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb" these files change:
+        | agents/managed-proxy.ts |
+      When the plan from "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa" to "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb" is made for the machines "worker-one", keeping running turns
+      Then the plan restarts exactly:
+        | service | ends running turns |
+        | t3      | no                 |
+
     Scenario: With --restart-busy, the plan says that running agent turns end
       Given the revision "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb" pins, in its mise.toml:
         """

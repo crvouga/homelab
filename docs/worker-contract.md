@@ -279,3 +279,27 @@ The normal manager apply flow reports configuration application separately
 from readiness and advances the applied-revision receipt only after required
 acceptance succeeds. Read the remaining release gates in [ubuntu-sync.md](ubuntu-sync.md)
 before treating any release as complete fleet certification.
+
+## Manager resource coverage
+
+The macOS manager has scheduled disk collection, bounded scheduled-job logs,
+and background CPU and I/O priority for its collection and notification jobs.
+These persist as user LaunchAgents at login. Converge installs and reloads
+the jobs; `manager:job-logs`, `manager:disk-gc` and `manager:legacy-agents`
+measure their configuration and loaded state.
+
+macOS does not provide the Ubuntu workers' cgroup CPU/memory/I/O admission,
+pressure guard or low-disk writer guard. `manager:resource-coverage` always
+warns with `MANAGER_RESOURCE_GUARD_UNSUPPORTED` and enumerates those gaps.
+The collector's target is a cleanup goal, not a disk reserve. Check
+`manager:disk` and `manager:disk-gc` for early capacity warnings, retain room
+for the manager's services, and run agent workloads on protected Ubuntu
+workers. A missed target or a failed collection operation remains a warning.
+
+On Ubuntu workers the low-disk guard covers user leaf cgroups and the managed
+collector's cgroup, including slow writers and newly appearing groups. It
+does not stop unrelated system services. The collector refuses remote fetches
+below its declared pressure reserve and caps each fetch process’s output file
+size using the policy’s `diskGcFetchMaxMiB`; a failed/refused fetch keeps worktrees.
+Stale unopened Git temporary packs are collected independently of fetching.
+An incomplete open-file inventory keeps all temporary packs.

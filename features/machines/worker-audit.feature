@@ -87,7 +87,7 @@ Feature: A worker is audited without changing or revealing anything
     And the browser library "<library>" is pinned at "<libraryVersion>"
 
     Examples:
-      | release | package      | version            | library | libraryVersion    |
-      | 26.04   | ansible-core | 2.20.1-1           | libnss3 | 2:3.120-1ubuntu2.2 |
-      | 24.04   | ansible-core | 2.16.3-0ubuntu2    | libnss3 | 2:3.98-1ubuntu0.3  |
-      | 24.04   | curl         | 8.5.0-2ubuntu10.16 | libgbm1 | 25.2.8-0ubuntu0.24.04.4 |
+      | release | package      | version            | library | libraryVersion          |
+      | 26.04   | ansible-core | 2.20.1-1           | libnss3 | 2:3.120-1ubuntu2.2      |
+      | 24.04   | ansible-core | 2.16.3-0ubuntu2    | libnss3 | 2:3.98-1ubuntu0.3       |
+      | 24.04   | curl         | 8.5.0-2ubuntu10.16 | libgbm1 | 25.2.8-0ubuntu0.24.04.5 |
