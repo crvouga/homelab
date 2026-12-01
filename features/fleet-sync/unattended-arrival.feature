@@ -203,6 +203,33 @@ Feature: A new worker reaches ready in one converge, with no hands on it
         | --maintenance-reboot         | false |
         | --maintenance-reboot --force | true  |
 
+    Scenario: A worker enrolled with a workspace outside its home is rebooted from the home it reports
+      Given the roster entry "worker-one", with the workspace "/srv/workspace" and the Tailscale ID "nWorkerOne"
+      And the worker reports its account home as "/home/dev"
+      And the first converge reports:
+        | check                 | status | summary                                                      |
+        | worker:reboot-pending | warn   | REBOOT_PENDING: installed updates apply only after a reboot. |
+      And each converge after it reports:
+        | check                 | status | summary               |
+        | worker:reboot-pending | pass   | No reboot is pending. |
+      And the playbook "ubuntu/reboot.yml" succeeds
+      When the worker is deployed with --maintenance-reboot
+      Then the playbook "ubuntu/reboot.yml" was applied with:
+        | variable | value       |
+        | home     | /home/dev   |
+        | reason   | maintenance |
+      And the deployment reports "worker:reboot" as "pass"
+
+    Scenario: A worker whose home is not known is not rebooted, and the remedy names the workspace to set
+      Given the roster entry "worker-one", with the workspace "/srv/workspace" and the Tailscale ID "nWorkerOne"
+      And each converge reports:
+        | check                 | status | summary                                                      |
+        | worker:reboot-pending | warn   | REBOOT_PENDING: installed updates apply only after a reboot. |
+      When the worker is deployed with --maintenance-reboot
+      Then the manager applied no playbook to the worker
+      And the deployment reports "worker:reboot" as "fail", saying "WORKER_REBOOT_FAILED"
+      And the remedy of "worker:reboot" names "<home>/.local/share/personal/fleet"
+
     Scenario: --maintenance-reboot reboots a ready worker whose T3 io reserve waits for the user manager
       The user manager takes the io controller converge declares on its
       next start, and nothing but a reboot starts it again: the remedy of the
@@ -221,6 +248,38 @@ Feature: A new worker reaches ready in one converge, with no hands on it
         | force    | false       |
       And the worker was converged 2 times
       And the deployment reports "worker:reboot" as "pass"
+
+    Scenario Outline: Explicit maintenance settles boot policy without pending package updates
+      Given the first converge reports:
+        | check | status | summary |
+        | ubuntu:boot-policy | fail | <pending> |
+        | worker:reboot-pending | pass | No reboot is pending. |
+      And each converge after it reports:
+        | check | status | summary |
+        | ubuntu:boot-policy | pass | Files predate this boot |
+      And the playbook "ubuntu/reboot.yml" succeeds
+      When the worker is deployed with --maintenance-reboot
+      Then the playbook "ubuntu/reboot.yml" was applied with:
+        | variable | value |
+        | reason | maintenance |
+        | force | false |
+      And the worker was converged 2 times
+      And the deployment reports "ubuntu:boot-policy" as "pass"
+
+      Examples:
+        | pending |
+        | UBUNTU_MAINTENANCE_REBOOT_PENDING |
+        | UBUNTU_SESSION_POLICY_PENDING |
+
+    Scenario: Explicit boot policy maintenance leaves an active agent turn alone
+      Given each converge reports:
+        | check | status | summary |
+        | ubuntu:boot-policy | fail | UBUNTU_MAINTENANCE_REBOOT_PENDING |
+      And the playbook "ubuntu/reboot.yml" fails, printing "WORKER_REBOOT_BUSY"
+      When the worker is deployed with --maintenance-reboot
+      Then the worker was converged 1 time
+      And the deployment reports "worker:reboot" as "warn", saying "WORKER_REBOOT_BUSY"
+      And the deployment reports "ubuntu:boot-policy" as "fail"
 
     Scenario: Without --maintenance-reboot, pending updates only warn
       Given each converge reports:

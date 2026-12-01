@@ -98,8 +98,7 @@ async function runningDesktop(
   // (Dock copy, a previous digest directory) without there being an update.
   // Quitting that process kills a converge started in its terminal.
   const update = observed !== null && observed[2] !== version;
-  if (context.apply && installed && update)
-    return switchDesktop(context, pin, observed[2]!);
+  if (context.apply && installed && update) return switchDesktop(context, pin);
   const action = installed
     ? `When manager sessions have finished, quit T3 Code, then run open ${shellQuote(app)}. Pin that copy in the Dock.`
     : 'Stage the verified desktop with converge before opening it.';
@@ -123,37 +122,44 @@ async function runningDesktop(
   return running;
 }
 
-/** Quit the running release and open the verified bundle. A converge that is
- * itself a child of that desktop only warns: quitting it would end the run. */
 async function switchDesktop(
   context: MachineContext,
-  pin: { app: string; version: string; installed: boolean },
-  runningVersion: string
+  pin: { app: string; version: string; installed: boolean }
 ): Promise<Check> {
-  if (await convergeRunsInsideDesktop(context.run))
-    return {
-      id: 't3:version',
-      status: 'warn',
-      summary: 'T3_DESKTOP_SWITCH_DEFERRED',
-      remedy: {
-        action: `The verified desktop for ${pin.version} is staged at ${pin.app}. This converge is running inside T3 ${runningVersion}, so the switch waits. Run homelab converge from Terminal or another session once this one has finished.`,
-      },
-    };
+  const waitFor = (await convergeRunsInsideDesktop(context.run))
+    ? process.pid
+    : 0;
   const switched = await runAnsible(
     context.run,
     join(context.workspace, 'ansible/macos/t3-activate.yml'),
     {
-      input: JSON.stringify({ bundle_id: BUNDLE_ID, desktop_path: pin.app }),
+      input: JSON.stringify({
+        bundle_id: BUNDLE_ID,
+        desktop_path: pin.app,
+        desktop_version: pin.version,
+        converge_pid: String(waitFor),
+      }),
       timeoutMs: 90_000,
     }
   );
-  if (!switched.ok)
+  const job = /T3 activation job (j[0-9]+\.[0-9]+)/.exec(switched.stdout)?.[1];
+  if (!switched.ok || (waitFor && !job))
     return {
       id: 't3:version',
       status: 'fail',
       summary: 'T3_DESKTOP_ACTIVATION_FAILED',
       remedy: {
         action: `Open the verified desktop with open ${shellQuote(pin.app)} and rerun converge.`,
+      },
+    };
+  if (waitFor)
+    return {
+      id: 't3:version',
+      status: 'warn',
+      summary: 'T3_DESKTOP_ACTIVATION_SCHEDULED',
+      remedy: {
+        action:
+          'T3 will restart after this converge exits. Check the manager desktop version after it relaunches.',
       },
     };
   return runningDesktop({ ...context, apply: false }, pin);

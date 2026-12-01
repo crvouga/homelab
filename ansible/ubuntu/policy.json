@@ -23,7 +23,7 @@
         "docker-compose-v2": "2.40.3+ds1-0ubuntu1~24.04.1",
         "docker-buildx": "0.30.1-0ubuntu1~24.04.1",
         "build-essential": "12.10ubuntu1",
-        "ca-certificates": "20260816ubuntu0.24.04.2",
+        "ca-certificates": "20261130ubuntu0.24.04.1",
         "curl": "8.5.0-2ubuntu10.16",
         "git": "1:2.43.0-1ubuntu7.4",
         "python3": "3.12.3-0ubuntu2.1",
@@ -31,13 +31,13 @@
         "xz-utils": "5.6.1+really5.4.5-1ubuntu0.4",
         "ansible-core": "2.16.3-0ubuntu2",
         "systemd-zram-generator": "1.1.2-3",
-        "systemd-oomd": "255.4-1ubuntu8.18",
+        "systemd-oomd": "255.4-1ubuntu8.19",
         "nftables": "1.0.9-1ubuntu0.1",
         "fwupd": "2.0.20-1ubuntu2~24.04.2"
       },
       "browserPackages": {
         "fonts-liberation": "1:2.1.5-3",
-        "libasound2t64": "1.2.11-1ubuntu0.3",
+        "libasound2t64": "1.2.11-1ubuntu0.5",
         "libatk-bridge2.0-0t64": "2.52.0-1build1",
         "libatk1.0-0t64": "2.52.0-1build1",
         "libatspi2.0-0t64": "2.52.0-1build1",
@@ -45,7 +45,7 @@
         "libcups2t64": "2.4.7-1.2ubuntu7.14",
         "libdbus-1-3": "1.14.10-4ubuntu4.1",
         "libdrm2": "2.4.125-1ubuntu0.1~24.04.2",
-        "libgbm1": "25.2.8-0ubuntu0.24.04.4",
+        "libgbm1": "25.2.8-0ubuntu0.24.04.5",
         "libglib2.0-0t64": "2.80.0-6ubuntu3.10",
         "libnspr4": "2:4.35-1.1build1",
         "libnss3": "2:3.98-1ubuntu0.3",
@@ -66,7 +66,7 @@
       }
     }
   ],
-  "snapshot": "20261108T000000Z",
+  "snapshot": "20261201T000000Z",
   "packages": {
     "sudo": "1.9.17p2-1ubuntu3.2",
     "openssh-server": "1:10.2p1-2ubuntu3.8",
@@ -75,7 +75,7 @@
     "docker-compose-v2": "2.40.3+ds1-0ubuntu1",
     "docker-buildx": "0.30.1-0ubuntu1",
     "build-essential": "12.12ubuntu2.26.04.2",
-    "ca-certificates": "20260816ubuntu0.26.04.2",
+    "ca-certificates": "20261130ubuntu0.26.04.1",
     "curl": "8.18.0-1ubuntu2.8",
     "git": "1:2.53.0-1ubuntu1.1",
     "python3": "3.14.3-0ubuntu2",
@@ -85,7 +85,7 @@
     "systemd-zram-generator": "1.2.1-2",
     "systemd-oomd": "259.9-0ubuntu0.1",
     "nftables": "1.1.6-1",
-    "fwupd": "2.1.1-1ubuntu3.1"
+    "fwupd": "2.1.6-3ubuntu4~26.04.1"
   },
   "tailscale": {
     "version": "1.104.7",
@@ -139,7 +139,12 @@
     "footprintMiB": {
       "baseTools": 5120,
       "checkouts": 1024,
-      "profiles": { "web": 256, "go": 1024, "rust": 2048, "jvm": 640 }
+      "profiles": {
+        "web": 256,
+        "go": 1024,
+        "rust": 2048,
+        "jvm": 640
+      }
     },
     "agentSessionMiB": 512,
     "agentBuildMiB": 4096,
@@ -203,8 +208,7 @@
       "threadMaxPercent": 55,
       "swapMiB": 4096,
       "tasks": 3000,
-      "weight": 50,
-      "oomPressurePercent": 60
+      "weight": 50
     },
     "journalMaxUse": "1G",
     "journalKeepFree": "4G",
@@ -223,6 +227,7 @@
       "intervalSeconds": 2,
       "refusedExitCode": 75
     },
+    "diskGuardScript": "/usr/local/lib/personal-fleet-disk-guard.py",
     "diskGuardWriteMiB": 32,
     "diskGuardIntervalSeconds": 5,
     "diskGcIdleDays": 7,
@@ -241,7 +246,9 @@
     },
     "diskGcWorktreeRoots": [".t3/worktrees"],
     "diskGcWorktreeIdleDays": 30,
-    "diskGcCacheCapsMiB": { ".cache/pip": 1024 },
+    "diskGcCacheCapsMiB": {
+      ".cache/pip": 1024
+    },
     "diskGcPackagesKept": 2,
     "diskGcCheckoutsKept": 2,
     "diskGcCheckoutRoots": [
@@ -249,7 +256,9 @@
       ".local/share/personal/fleet/manager-runs"
     ],
     "diskGcCurrentCheckout": ".local/share/personal/fleet/current",
-    "diskGcExpireHours": { ".t3/scratch": 24 },
+    "diskGcExpireHours": {
+      ".t3/scratch": 24
+    },
     "diskGcReport": "/var/lib/personal-fleet-disk-gc/report.json",
     "diskGcIntervalMinutes": 60,
     "diskGcDisposable": {
@@ -261,7 +270,25 @@
     "dockerLogMaxSize": "50m",
     "dockerLogMaxFiles": "3",
     "inodeWarnFreePercent": 10,
-    "inodeFailFreePercent": 2
+    "inodeFailFreePercent": 2,
+    "diskGcScript": "/usr/local/lib/personal-fleet-disk-gc.py",
+    "diskGcMemoryMaxMiB": 2048,
+    "diskGcGitTempHours": 1,
+    "diskGcFetchMaxMiB": 256,
+    "wipGuard": {
+      "memoryHighMiB": 256,
+      "memoryMaxMiB": 1024,
+      "tasks": 64,
+      "budgetSeconds": 240,
+      "randomizedDelaySeconds": 120
+    },
+    "agentTool": {
+      "memoryMiB": 4096,
+      "minimumMemoryMiB": 256,
+      "reserveMiB": 2048,
+      "swapMiB": 512,
+      "providerReserveMiB": 1024
+    }
   },
   "clock": {
     "warnOffsetSeconds": 2,
@@ -273,11 +300,26 @@
     "tailscalePort": 41641,
     "containerInterfaces": ["docker0", "br-*"],
     "systemListeners": [
-      { "protocol": "udp", "port": 68 },
-      { "protocol": "udp", "port": 546 },
-      { "protocol": "udp", "port": 5353 },
-      { "protocol": "udp", "port": 5355 },
-      { "protocol": "tcp", "port": 5355 }
+      {
+        "protocol": "udp",
+        "port": 68
+      },
+      {
+        "protocol": "udp",
+        "port": 546
+      },
+      {
+        "protocol": "udp",
+        "port": 5353
+      },
+      {
+        "protocol": "udp",
+        "port": 5355
+      },
+      {
+        "protocol": "tcp",
+        "port": 5355
+      }
     ]
   },
   "dockerSmokeTest": {
@@ -287,7 +329,7 @@
   "browser": {
     "packages": {
       "fonts-liberation": "1:2.1.5-3build1",
-      "libasound2t64": "1.2.15.3-1ubuntu1.1",
+      "libasound2t64": "1.2.15.3-1ubuntu1.2",
       "libatk-bridge2.0-0t64": "2.60.4-0ubuntu0.1",
       "libatk1.0-0t64": "2.60.4-0ubuntu0.1",
       "libatspi2.0-0t64": "2.60.4-0ubuntu0.1",

@@ -1,4 +1,5 @@
 import { record } from '../config';
+import policy from '../../ansible/ubuntu/policy.json';
 import { join } from 'node:path';
 import type { Standing } from '../state/sync';
 import type { Runner } from '../types';
@@ -95,14 +96,24 @@ export function toolChanges(
     }));
 }
 
-export function restarts(tools: ToolChange[], files: string[]): Restart[] {
+export function restarts(
+  tools: ToolChange[],
+  files: string[],
+  restartBusy = true
+): Restart[] {
   const found: Restart[] = [];
-  const when = 'at once, ending running agent turns.';
+  const when = restartBusy
+    ? 'at once, ending running agent turns.'
+    : `when idle, or after the ${policy.t3RestartMaxDeferralHours} hour recovery deadline.`;
+  const deferred = restartBusy
+    ? {}
+    : { deadlineHours: policy.t3RestartMaxDeferralHours };
   if (tools.some((change) => change.tool === 't3'))
     found.push({
       service: 't3',
       reason: `T3 is upgraded on every worker and restarted ${when}`,
-      endsRunningTurns: true,
+      endsRunningTurns: restartBusy,
+      ...deferred,
     });
   else if (
     files.some((file) =>
@@ -112,7 +123,8 @@ export function restarts(tools: ToolChange[], files: string[]): Restart[] {
     found.push({
       service: 't3',
       reason: `The managed T3 policy may change: a T3 that has not loaded it is restarted ${when}`,
-      endsRunningTurns: true,
+      endsRunningTurns: restartBusy,
+      ...deferred,
     });
   const agents = tools.filter((change) => AGENT_TOOLS.includes(change.tool));
   if (agents.length)
@@ -145,6 +157,7 @@ export async function syncPlan(
     nodes: string[];
     sources: string[];
     desktopPreferences?: boolean;
+    restartBusy?: boolean;
     /** The fleet configuration last applied (from the fleet state), when
      * there is one, and the one this sync applies. */
     definitions?: { applied: unknown; selected: unknown };
@@ -175,7 +188,9 @@ export async function syncPlan(
     revision: { from: input.from, to: input.to },
     known: changes !== null,
     tools: changes?.tools ?? [],
-    restarts: changes ? restarts(changes.tools, changes.files) : [],
+    restarts: changes
+      ? restarts(changes.tools, changes.files, input.restartBusy)
+      : [],
     nodes: input.nodes.map((node) => ({
       node,
       from: input.from,

@@ -6,6 +6,7 @@ import { pwsh } from './steps/windows';
 // What a tagged scenario needs and this machine may not have.
 const missing: Record<string, boolean> = {
   '@linux': process.platform !== 'linux',
+  '@systemd': !process.env['HOMELAB_TEST_SYSTEMD'],
   '@bash': !existsSync('/bin/bash'),
   '@zsh': !existsSync('/bin/zsh'),
   // Skipped where no PowerShell is on PATH, unless HOMELAB_TEST_PWSH=required

@@ -53,6 +53,7 @@ import { inRunCheckout, managerRunScript, rehome } from './fleet-sync-checkout';
 import { syncAccounts } from './fleet-sync-accounts';
 import { workerCopyRefusal } from './fleet-sync-worker-copy';
 import { packageInfo } from '../package-info';
+import { retireLegacyMonitoring } from './legacy-monitoring';
 import {
   asksAncestry,
   asksMise,
@@ -178,7 +179,7 @@ export async function fleetSync(
       home: undefined,
     });
   if (options.schedule === 'status') return scheduleStatus(settings, run);
-  if (options.only === 'accounts') return onlyAccounts(options, settings, run);
+  if (options.only) return onlyScope(options, settings, run);
   const sync = (request = options): Promise<CommandOutcome> =>
     managerSync(request, settings, {
       run,
@@ -648,6 +649,9 @@ async function preview(
         .map((node) => node.node)
         .filter((node): node is string => typeof node === 'string'),
       sources: planSources(settings.workspace, context.root),
+      ...(options.restartBusy === undefined
+        ? {}
+        : { restartBusy: options.restartBusy }),
       desktopPreferences: (canonicalDefinition.ides ?? ['t3']).includes('t3'),
       definitions: {
         applied: appliedDefinition(),
@@ -950,12 +954,30 @@ function validateRollback(options: FleetSyncOptions): void {
 }
 
 function validateOnly(options: FleetSyncOptions): void {
-  if (options.only !== undefined && options.only !== 'accounts')
-    throw new FleetUsageError('--only takes one scope: accounts.');
-  if (options.only && (options.dryRun || options.schedule))
+  if (
+    options.only !== undefined &&
+    !['accounts', 'legacy-monitoring'].includes(options.only)
+  )
+    throw new FleetUsageError(
+      '--only takes one scope: accounts or legacy-monitoring.'
+    );
+  if (
+    (options.only === 'accounts' && options.dryRun) ||
+    (options.only && options.schedule)
+  )
     throw new FleetUsageError(
       '--only accounts applies at once; it takes neither --dry-run nor --schedule.'
     );
+}
+
+function onlyScope(
+  options: FleetSyncOptions,
+  settings: Settings,
+  run: Runner
+): Promise<CommandOutcome> {
+  return options.only === 'legacy-monitoring'
+    ? retireLegacyMonitoring(options, run)
+    : onlyAccounts(options, settings, run);
 }
 
 /** `--only accounts`: workers keep the revision they run; only their

@@ -368,7 +368,9 @@ export function forwardedFlags(
   for (const [option, flag] of Object.entries(HAND_OFF)) {
     if (typeof flag !== 'string') continue;
     const value: unknown = options[option as keyof FleetSyncOptions];
-    if (value === true) flags.push(flag);
+    if (option === 'restartBusy' && value === false)
+      flags.push('--no-restart-busy');
+    else if (value === true) flags.push(flag);
     else if (typeof value === 'string' && value) flags.push(flag, value);
     else if (Array.isArray(value))
       for (const entry of value) flags.push(flag, String(entry));

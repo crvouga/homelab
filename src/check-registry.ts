@@ -314,6 +314,10 @@ export const CHECK_MEANINGS: Record<string, string> = {
   'manager:identity': 'This machine is the declared fleet manager.',
   'manager:disk-gc':
     "The manager's disk GC runs on a schedule; its last report names what it reclaimed and what the worktrees, package stores and tool installs hold.",
+  'manager:resource-coverage':
+    'The manager reports which resource admission and pressure guards its platform supports.',
+  'manager:legacy-agents':
+    'No legacy manager LaunchAgent with a supported replacement remains installed or loaded.',
   'manager:job-logs':
     "newsyslog keeps the logs of the manager's scheduled jobs under the size the macOS policy names.",
   'manager:playbook':
@@ -380,6 +384,17 @@ export const CHECK_MEANINGS: Record<string, string> = {
   'source:bootstrap':
     'The approved bootstrap source is available on the manager.',
   'ssh:agent': 'The SSH agent exposes at least one identity.',
+  'ssh:configuration':
+    'The effective SSH alias reaches the declared native SSH destination, user and port without a proxy.',
+  'ssh:client':
+    'SSH connectivity was measured from the declared authenticated manager.',
+  'ssh:service': 'The destination native SSH preference is enabled.',
+  'ssh:policy':
+    'The effective destination SSH policy durably accepts the declared source and account with local forwarding.',
+  'ssh:policy-return':
+    'The effective manager SSH policy durably accepts the declared worker and account with local forwarding.',
+  'ssh:forwarding':
+    'A fresh strict SSH direct-tcpip channel reached the declared editor endpoint.',
   'ssh:auth': 'SSH key or agent authentication succeeded.',
   'ssh:disconnected': 'The SSH session was not lost while an operation ran.',
   'ssh:dns': 'The SSH host name resolved.',
@@ -588,6 +603,8 @@ export const ADVISORY_CHECKS = [
   'github:rate-limit',
   'manager:docker',
   'manager:job-logs',
+  'manager:resource-coverage',
+  'manager:legacy-agents',
   'manager:updates',
   'orca:app',
   'orca:host',

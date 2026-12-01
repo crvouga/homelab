@@ -1,5 +1,5 @@
 #!/usr/bin/python3
-"""Shed one T3 agent or transient user job after sustained CPU, I/O or memory pressure."""
+"""Shed an attributed CPU or I/O offender; report memory pressure without killing sessions."""
 import argparse
 import json
 from pathlib import Path
@@ -44,7 +44,10 @@ def io_delta(previous, current):
 
 
 def workloads(args):
-    yield from args.agent_tree.rglob('t3code-*.scope')
+    # Never kill a shared Codex provider to shed one shell tool.
+    yield from (group for group in args.agent_tree.rglob('t3code-*.scope')
+                if not group.name.startswith('t3code-codex-'))
+    yield from args.agent_tree.glob('homelab-tool-*.scope')
     # The drop-ins place new transient units in the shared slice. Jobs that
     # predate the policy can still be direct children of app.slice.
     for tree in (args.agent_tree, args.app_tree):
@@ -88,16 +91,13 @@ class Guard:
             except (OSError, ValueError, KeyError):
                 pass
         host_delta = io_delta(self.previous.get('host', {}), counters.get('host', {}))
-        if memory_due or io >= args.threshold or cpu >= args.cpu_threshold:
+        if io >= args.threshold or cpu >= args.cpu_threshold:
             for scope in workloads(args):
                 try:
                     if any(child.is_dir() for child in scope.iterdir()):
                         continue
                     size = int((scope / 'memory.current').read_text())
                     size += int((scope / 'memory.swap.current').read_text())
-                    if memory_due:
-                        candidates.append((size, scope, dict(reason='memory', bytes=size)))
-                        continue
                     if cpu >= args.cpu_threshold:
                         used = cpu_use(scope)
                         cpu_use_now[scope] = used

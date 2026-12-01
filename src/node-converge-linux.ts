@@ -6,6 +6,7 @@ import ubuntuPolicy from '../ansible/ubuntu/policy.json';
 import { workerReadiness } from './worker-readiness';
 import { runAnsible } from './platform/ansible';
 import { runAnsibleWithReceipt } from './platform/ansible-receipt';
+import { ubuntuBaseline } from './platform/ubuntu-baseline';
 import {
   loadedT3Policy,
   stageT3Policy,
@@ -247,12 +248,11 @@ async function applyBaseline(
   const user = userInfo();
   const features = workerFeatures(fleet, node);
   const ubuntu = resolve(root, 'ansible/ubuntu');
-  const result = await runAnsibleWithReceipt(
+  return ubuntuBaseline(
     run,
     resolve(ubuntu, 'baseline.yml'),
     {
       cwd: ubuntu,
-      timeoutMs: 900_000,
       input: JSON.stringify({
         development_source: stablePath(root),
         development_user: user.username,
@@ -285,21 +285,6 @@ async function applyBaseline(
         ),
     }
   );
-  return {
-    cached: result.cached,
-    checks: [
-      {
-        id: 'ubuntu:baseline',
-        status: result.ok ? 'pass' : 'fail',
-        summary: result.ok
-          ? result.cached
-            ? 'Ubuntu baseline unchanged since its last successful apply and its services are active (re-applied in full at least daily).'
-            : 'Ubuntu baseline tasks completed, including always-on service recovery; effective boot/session policies require separate verification.'
-          : 'UBUNTU_BASELINE_INCOMPLETE',
-        ...(result.ok && result.cached ? { reused: 'receipt' as const } : {}),
-      },
-    ],
-  };
 }
 
 /** Cheap probe for what the baseline owns: system services and user timers. */

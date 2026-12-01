@@ -6,7 +6,7 @@
 name = "homelab-ansible"
 version = "0"
 requires-python = "==3.15.2"
-dependencies = ["ansible-core==2.22.0"]
+dependencies = ["ansible-core==2.22.1"]
 
 [tool.uv]
 package = false

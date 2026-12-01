@@ -3,12 +3,14 @@
 
 Managed by personal converge (tasks/resources.yml) as
 personal-fleet-disk-guard.service. Every interval it measures free space on the
-watched filesystems (bytes and inodes) and the bytes each leaf cgroup under user.slice wrote. When
-any watched filesystem is below the floor of free bytes or of free inodes, it
-kills only the single cgroup that
-wrote the most during the last interval, and only if that is at least the write
-threshold. It never deletes files, never touches system services and never
-kills idle work. Free space must be recovered by a person.
+watched filesystems (bytes and inodes) and the bytes each leaf cgroup under
+user.slice wrote. Below either free-space floor, it stops the single live
+cgroup that wrote the most since the last sample, even a slow writer or a
+new cgroup. Explicitly named managed cgroups are included; unrelated system
+services are excluded. It never deletes files or kills idle work. Free space
+must be recovered by the collector or a person. Short-lived groups that exit
+between samples cannot be stopped; managed fetches also have admission and
+per-file limits.
 
 Usage: disk-guard.py --path / --path /home/me [--floor-mib N]
                      [--inode-floor-percent N] [--write-mib N] [--interval S] [--cgroup-root DIR] [--dry-run]
@@ -44,15 +46,15 @@ def leaf_writes(root):
 
 
 def choose_victim(previous, current, low, threshold):
-    """The leaf that wrote the most since the previous sample, if it is a runaway."""
-    if not low:
+    """The top active writer below the reserve; threshold is a legacy argument."""
+    if not low or not previous:
         return None
     best, best_delta = None, 0
     for path, total in current.items():
-        delta = total - previous.get(path, total)
+        delta = total - previous.get(path, 0)
         if delta > best_delta:
             best, best_delta = path, delta
-    if best is None or best_delta < threshold:
+    if best is None or best_delta <= 0:
         return None
     return best, best_delta
 
@@ -89,17 +91,24 @@ def main(argv):
     parser.add_argument('--write-mib', type=int, default=32)
     parser.add_argument('--interval', type=float, default=5.0)
     parser.add_argument('--cgroup-root', default='/sys/fs/cgroup/user.slice')
+    parser.add_argument('--managed-cgroup', action='append', default=[])
     parser.add_argument('--dry-run', action='store_true')
     args = parser.parse_args(argv)
     floor, threshold = args.floor_mib * MIB, args.write_mib * MIB
     log(event='started', paths=args.path, floor_mib=args.floor_mib,
         inode_floor_percent=args.inode_floor_percent,
         write_mib=args.write_mib, interval=args.interval, dry_run=args.dry_run)
-    previous = leaf_writes(args.cgroup_root)
+    def writes():
+        current = leaf_writes(args.cgroup_root)
+        for managed in args.managed_cgroup:
+            current.update(leaf_writes(managed))
+        return current
+
+    previous = writes()
     while True:
         time.sleep(args.interval)
         try:
-            current = leaf_writes(args.cgroup_root)
+            current = writes()
             free = {path: free_bytes(path) for path in args.path}
             inodes = {path: free_inodes_percent(path) for path in args.path}
             low = low_paths(free, inodes, floor, args.inode_floor_percent)

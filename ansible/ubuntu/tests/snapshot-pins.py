@@ -11,6 +11,7 @@ Reads the Packages indexes of snapshot.ubuntu.com; changes nothing.
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
 import hashlib
+import importlib.util
 import os
 import subprocess
 import gzip
@@ -21,9 +22,21 @@ import time
 import urllib.error
 import urllib.request
 
+# CI uses Python isolated mode, which deliberately omits the script directory
+# from sys.path. Load only this tracked sibling rather than adding search paths.
+_spec = importlib.util.spec_from_file_location('pin_examples', Path(__file__).with_name('pin_examples.py'))
+_examples = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(_examples)
+synchronize_snapshot_examples = _examples.synchronize_snapshot_examples
+
 POLICY = Path(__file__).resolve().parents[1] / 'policy.json'
+AUDIT_FEATURE = Path(__file__).resolve().parents[3] / 'features/machines/worker-audit.feature'
 COMPONENTS = ('main', 'universe', 'restricted', 'multiverse')
-ATTEMPTS = 5
+ATTEMPTS = 6
+# The snapshot service answers 503 for minutes at a time when it is degraded:
+# back off exponentially (about four minutes in all) and honour Retry-After.
+BACKOFF_SECONDS = 10
+MAX_DELAY_SECONDS = 90
 # Few enough parallel fetches to stay polite to a mirror that is struggling.
 WORKERS = 4
 
@@ -49,19 +62,34 @@ def fetch(url):
     return body
 
 
-def fetch_remote(url):
+def retry_delay(attempt, retry_after=None):
+    """Seconds to wait after a failed attempt (1-based): the server's
+    Retry-After when it names a number of seconds, otherwise an exponential
+    backoff; either way never more than MAX_DELAY_SECONDS."""
+    try:
+        requested = float(retry_after) if retry_after is not None else None
+    except ValueError:
+        requested = None
+    if requested is not None and requested >= 0:
+        return min(requested, MAX_DELAY_SECONDS)
+    return min(BACKOFF_SECONDS * 2 ** (attempt - 1), MAX_DELAY_SECONDS)
+
+
+def fetch_remote(url, opener=urllib.request.urlopen, sleep=time.sleep):
     """The body at url, retrying the mirror's transient 5xx and timeouts."""
     for attempt in range(1, ATTEMPTS + 1):
+        retry_after = None
         try:
-            with urllib.request.urlopen(url, timeout=120) as response:
+            with opener(url, timeout=120) as response:
                 return response.read()
         except urllib.error.HTTPError as error:
             if error.code < 500 or attempt == ATTEMPTS:
                 raise
+            retry_after = error.headers.get('Retry-After') if error.headers else None
         except (urllib.error.URLError, TimeoutError):
             if attempt == ATTEMPTS:
                 raise
-        time.sleep(5 * attempt)
+        sleep(retry_delay(attempt, retry_after))
 
 
 def versions(snapshot, codename, architecture):
@@ -107,15 +135,23 @@ def advance(policy):
                 if newest != previous:
                     group[name] = newest
                     changed += 1
+    examples = AUDIT_FEATURE.read_text()
+    updated_examples = synchronize_snapshot_examples(examples, policy)
     if changed:
         policy['snapshot'] = snapshot
         POLICY.write_text(json.dumps(policy, indent=2) + '\n')
+    if updated_examples != examples:
+        AUDIT_FEATURE.write_text(updated_examples)
     print(f'Ubuntu snapshot: {changed} pins advanced')
     return 0
 
 
 def main():
     policy = json.loads(POLICY.read_text())
+    if sys.argv[1:] == ['--sync-examples']:
+        AUDIT_FEATURE.write_text(synchronize_snapshot_examples(AUDIT_FEATURE.read_text(), policy))
+        print('Ubuntu snapshot examples synchronized')
+        return 0
     if sys.argv[1:] == ['--advance']:
         return advance(policy)
     missing = []

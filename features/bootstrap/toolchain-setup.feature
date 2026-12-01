@@ -207,6 +207,30 @@ Feature: The shared toolchain is published as the global mise configuration
       And the bootstrap says "TOOLCHAIN_DOWNGRADE"
       And the bootstrap says "replacing mise 2026.11.11 with the older 2026.10.24"
 
+  Rule: A download that fails once does not fail the toolchain
+    The pinned tools and the frozen dependencies come from release hosts and
+    a registry. One refused or dropped connection used to fail a whole
+    bootstrap; the install is tried again after a pause, a few times, and
+    the last failure is the one reported.
+
+    Scenario: An install that fails twice is tried again and succeeds
+      Given an installer that fails 2 times and then succeeds
+      When the toolchain runs it, allowing 2 further tries
+      Then the toolchain finishes
+      And the installer was run 3 times
+
+    Scenario: An install that keeps failing is reported after its last try
+      Given an installer that fails 5 times and then succeeds
+      When the toolchain runs it, allowing 2 further tries
+      Then it is refused with "failed (7)"
+      And the installer was run 3 times
+
+    Scenario: A command that is not given further tries is run once
+      Given an installer that fails 1 times and then succeeds
+      When the toolchain runs it, allowing 0 further tries
+      Then it is refused with "failed (7)"
+      And the installer was run 1 times
+
   Rule: Every base tool has locked artifacts for every supported OS and architecture
 
     Scenario: The lock holds what every machine installs

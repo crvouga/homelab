@@ -1,4 +1,5 @@
 import { join } from 'node:path';
+import { existsSync } from 'node:fs';
 import { mkdirSync } from 'node:fs';
 import { AgentConfigurationError } from './errors';
 import { registry, type Selection } from './registry';
@@ -74,6 +75,7 @@ async function spawnAgent(
       : selection.tool;
   const command = [
     executable,
+    ...codexToolIsolation(selection.tool),
     ...pinned,
     ...launchArgs(selection, directory, args, env),
   ];
@@ -343,4 +345,17 @@ function configureGatewayEnvironment(
     for (const family of ['OPUS', 'SONNET', 'HAIKU'])
       env[`ANTHROPIC_DEFAULT_${family}_MODEL`] = selection.model;
   }
+}
+
+/** Bash commands from a Linux Codex provider enter worker-wide admitted scopes.
+ * Install policy before enabling it; other platforms retain their native shell. */
+export function codexToolIsolation(
+  tool: string,
+  platform: string = process.platform,
+  installed: (path: string) => boolean = existsSync
+): string[] {
+  const hook = '/usr/local/lib/personal-fleet-agent-tool/agent-tool.bash';
+  return tool === 'codex' && platform === 'linux' && installed(hook)
+    ? ['-c', `shell_environment_policy.set.BASH_ENV=${JSON.stringify(hook)}`]
+    : [];
 }

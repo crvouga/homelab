@@ -125,6 +125,7 @@ const guard = part((world) => ({
   /** How much each service wrote since the guard last looked, if it did. */
   wrote: undefined as ((service: string) => number) | undefined,
   look: undefined as Look | undefined,
+  newService: undefined as string | undefined,
 }));
 
 /** The guard's own selection, from its own reading of a cgroup tree. */
@@ -213,14 +214,20 @@ When(/^the guard looks(?: for the first time)?$/, (world) => {
   // What the guard recorded last time: each total, less what was written since.
   const previous = wrote
     ? Object.fromEntries(
-        Object.entries(decide(world, {}).current).map(([path, total]) => [
-          path,
-          total - wrote(path),
-        ])
+        Object.entries(decide(world, {}).current)
+          .filter(([path]) => !path.endsWith(guard(world).newService ?? '\0'))
+          .map(([path, total]) => [path, total - wrote(path)])
       )
     : {};
   guard(world).look = decide(world, previous);
 });
+
+Given(
+  'the service {string} appeared since the last look',
+  (world, service: string) => {
+    guard(world).newService = service;
+  }
+);
 
 Then('no service is chosen', (world) => {
   expect(guard(world).look!.victim).toBeNull();
