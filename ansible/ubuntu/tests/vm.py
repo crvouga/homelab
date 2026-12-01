@@ -608,7 +608,7 @@ def test_headless_agents(ssh, server):
     the server leaves it running; the web profile's headless browser launches
     from that environment; the pinned CLI mints a pairing code; and the idle
     probe reads the server's state."""
-    run(ssh + ['cat > in-server-environment.py'], input=IN_SERVER_ENVIRONMENT.encode())
+    run(ssh + ['cat > in-server-environment.py'], input=IN_SERVER_ENVIRONMENT)
     pid = main_pid(ssh, SERVER)
     unit_group = user(ssh, f'systemctl --user show {SERVER} -p ControlGroup --value').stdout.strip()
     assert unit_group.endswith('/app.slice/' + SERVER), unit_group
