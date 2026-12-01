@@ -140,13 +140,14 @@ Every failure code is in [the runbooks](runbooks.md).
 
 <!-- generated: timers -->
 
-| Timer                            | Declared in                            | Schedule                                      |
-| -------------------------------- | -------------------------------------- | --------------------------------------------- |
-| `personal-fleet-disk-gc.timer`   | `ansible/ubuntu/tasks/resources.yml`   | OnBootSec=10min, OnCalendar={{ gc_calendar }} |
-| `personal-worker-auth.timer`     | `ansible/ubuntu/tasks/credentials.yml` | OnBootSec=2min, OnUnitActiveSec=10min         |
-| `personal-worker-github.timer`   | `ansible/ubuntu/tasks/github.yml`      | OnBootSec=2min, OnUnitActiveSec=10min         |
-| `personal-worker-recovery.timer` | `ansible/ubuntu/tasks/recovery.yml`    | OnBootSec=1min, OnUnitActiveSec=1min          |
-| `personal-worker-recovery.timer` | `ansible/ubuntu/tasks/recovery.yml`    | OnBootSec=5min, OnUnitActiveSec=15min         |
+| Timer                              | Declared in                            | Schedule                                                                                                            |
+| ---------------------------------- | -------------------------------------- | ------------------------------------------------------------------------------------------------------------------- |
+| `personal-fleet-disk-gc.timer`     | `ansible/ubuntu/tasks/resources.yml`   | OnBootSec=10min, OnCalendar={{ gc_calendar }}                                                                       |
+| `personal-fleet-idle-reboot.timer` | `ansible/ubuntu/tasks/updates.yml`     | OnBootSec={{ updates.idleReboot.minUptimeMinutes }}min, OnUnitActiveSec={{ updates.idleReboot.intervalMinutes }}min |
+| `personal-worker-auth.timer`       | `ansible/ubuntu/tasks/credentials.yml` | OnBootSec=2min, OnUnitActiveSec=10min                                                                               |
+| `personal-worker-github.timer`     | `ansible/ubuntu/tasks/github.yml`      | OnBootSec=2min, OnUnitActiveSec=10min                                                                               |
+| `personal-worker-recovery.timer`   | `ansible/ubuntu/tasks/recovery.yml`    | OnBootSec=1min, OnUnitActiveSec=1min                                                                                |
+| `personal-worker-recovery.timer`   | `ansible/ubuntu/tasks/recovery.yml`    | OnBootSec=5min, OnUnitActiveSec=15min                                                                               |
 
 <!-- end: timers -->
 

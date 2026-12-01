@@ -1,0 +1,59 @@
+---
+# Kernel and library updates apply only after a reboot. An idle worker reboots
+# itself (ansible/ubuntu/idle-reboot.py), so nobody has to: it waits while an
+# agent turn runs or ran recently, and an upgrade is never cut off. The script
+# and the idle probe it asks run from a copy outside every revision, because a
+# synced revision is pruned and the unit must not name a file that is gone.
+- name: Create the directory of the installed worker scripts
+  ansible.builtin.file:
+    path: /usr/local/lib/personal-fleet
+    state: directory
+    owner: root
+    group: root
+    mode: '0755'
+- name: Install the idle reboot and the probe it asks outside the revision
+  ansible.builtin.copy:
+    src: '{{ playbook_dir }}/{{ item }}'
+    dest: '/usr/local/lib/personal-fleet/{{ item }}'
+    owner: root
+    group: root
+    mode: '0755'
+  loop:
+    - idle-reboot.py
+    - t3-idle.py
+- name: Declare the idle reboot service and its timer
+  ansible.builtin.copy:
+    dest: '{{ item.dest }}'
+    owner: root
+    group: root
+    mode: '0644'
+    content: '{{ item.content }}'
+  loop:
+    - dest: /etc/systemd/system/personal-fleet-idle-reboot.service
+      content: |
+        # Managed by personal converge: ansible/ubuntu/idle-reboot.py
+        [Unit]
+        Description=Reboot the worker to finish updates while it runs no agent turn
+        [Service]
+        Type=oneshot
+        ExecStart=/usr/bin/python3 -I -B /usr/local/lib/personal-fleet/idle-reboot.py --t3-idle /usr/local/lib/personal-fleet/t3-idle.py --state {{ development_home }}/.t3/userdata/statev2.sqlite --idle-minutes {{ updates.idleReboot.idleMinutes }} --min-uptime-minutes {{ updates.idleReboot.minUptimeMinutes }}
+        TimeoutStartSec=5min
+    - dest: /etc/systemd/system/personal-fleet-idle-reboot.timer
+      content: |
+        # Managed by personal converge: ansible/ubuntu/idle-reboot.py
+        [Unit]
+        Description=Look every {{ updates.idleReboot.intervalMinutes }} minutes for an idle worker that needs a reboot
+        [Timer]
+        OnBootSec={{ updates.idleReboot.minUptimeMinutes }}min
+        OnUnitActiveSec={{ updates.idleReboot.intervalMinutes }}min
+        [Install]
+        WantedBy=timers.target
+  loop_control:
+    label: '{{ item.dest }}'
+  register: idle_reboot_units
+- name: Schedule the idle reboot
+  ansible.builtin.systemd_service:
+    name: personal-fleet-idle-reboot.timer
+    daemon_reload: '{{ idle_reboot_units.changed }}'
+    enabled: true
+    state: started

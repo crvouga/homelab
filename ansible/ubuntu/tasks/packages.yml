@@ -5,3 +5,5 @@
     install_pins: '{{ packages }}'
 - name: Configure unattended upgrades
   ansible.builtin.import_tasks: unattended-upgrades.yml
+- name: Reboot an idle worker to finish its updates
+  ansible.builtin.import_tasks: updates.yml
