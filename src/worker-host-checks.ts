@@ -7,6 +7,8 @@ import { userInfo } from 'node:os';
 import {
   T3_HEALTH_SCRIPT,
   deadlineRestartsCheck,
+  hangEvidence,
+  t3StabilityCheck,
   runningVersionCheck,
   t3Unit,
 } from './platform/t3-service';
@@ -201,6 +203,7 @@ async function recoveryChecks(
     )
   );
   checks.push(await t3HealthCheck(run));
+  checks.push(await t3StabilityCheck(run, userInfo().homedir));
   checks.push(
     await runningVersionCheck(run, userInfo().uid, Date.now(), features.session)
   );
@@ -289,7 +292,7 @@ async function t3HealthCheck(run: Runner): Promise<Check> {
   return check(
     'worker:t3-health',
     probe.ok && identified,
-    'T3 local API answers with its environment identity within 10 seconds.'
+    `T3 local API answers with its environment identity within 10 seconds.${await hangEvidence(run, userInfo().homedir)}`
   );
 }
 

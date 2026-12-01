@@ -2712,6 +2712,14 @@
       }
     },
     {
+      "id": "worker:t3-stability",
+      "meaning": "The watchdog restarted T3 no more than the policy allows in the last 24 hours, and the T3 local API answered quickly.",
+      "severity": "required",
+      "repair": {
+        "manual": "Re-converge the worker with converge: it applies the whole worker policy at the approved revision."
+      }
+    },
+    {
       "id": "worker:tailscale-upgrade",
       "meaning": "A maintenance run upgraded Tailscale to its pin in a detached unit; the worker answered again and was converged once more.",
       "severity": "required",

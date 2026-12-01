@@ -308,6 +308,123 @@ export async function deadlineRestartsCheck(run: Runner): Promise<Check> {
   };
 }
 
+/** Where the watchdog (`t3-health.sh`) appends one JSON line per decision. */
+export const T3_WATCHDOG_LOG = '.local/state/personal/t3-watchdog.ndjson';
+
+interface WatchdogRecord {
+  t: number;
+  event: string;
+  cause?: string;
+  ok?: boolean;
+  ms?: number;
+  snapshot?: string;
+}
+
+/** The last 24 hours of the watchdog's log. `undefined` when it cannot be
+ * read; an absent file is an empty log. */
+export async function watchdogRecords(
+  run: Runner,
+  home: string,
+  now: number
+): Promise<WatchdogRecord[] | undefined> {
+  const logged = await run([
+    'tail',
+    '-n',
+    String(policy.t3Service.watchdogLogLines),
+    `${home}/${T3_WATCHDOG_LOG}`,
+  ]);
+  if (!logged.ok) return /No such file/.test(logged.stderr) ? [] : undefined;
+  const since = now / 1000 - 86_400;
+  const records: WatchdogRecord[] = [];
+  for (const line of logged.stdout.split('\n')) {
+    try {
+      const value = JSON.parse(line) as WatchdogRecord;
+      if (typeof value.t === 'number' && value.t >= since && value.event)
+        records.push(value);
+    } catch {
+      /* A line cut by the bound of the log is not a record. */
+    }
+  }
+  return records;
+}
+
+const unresponsiveRestarts = (records: WatchdogRecord[]): WatchdogRecord[] =>
+  records.filter(
+    (record) => record.event === 'restarted' && record.cause === 'unresponsive'
+  );
+
+/** What the health check adds when the watchdog restarted T3: how often, and
+ * where the newest snapshot of why is. Empty when it did not. */
+export async function hangEvidence(
+  run: Runner,
+  home: string,
+  now: number = Date.now()
+): Promise<string> {
+  const restarts = unresponsiveRestarts(
+    (await watchdogRecords(run, home, now)) ?? []
+  );
+  if (!restarts.length) return '';
+  const snapshot = restarts.at(-1)?.snapshot;
+  return ` The watchdog restarted T3 ${restarts.length} ${restarts.length === 1 ? 'time' : 'times'} in the last 24 hours${snapshot ? `; the newest snapshot of why is ${snapshot}` : ''}.`;
+}
+
+/** A T3 that is restarted again and again passes every other check, because
+ * each restart leaves a server that answers. The watchdog logs what it did;
+ * this fails when it restarted T3 for being unresponsive too often in the
+ * last 24 hours, or when too many of its probes were slow. */
+export async function t3StabilityCheck(
+  run: Runner,
+  home: string,
+  now: number = Date.now()
+): Promise<Check> {
+  const id = 'worker:t3-stability';
+  const records = await watchdogRecords(run, home, now);
+  if (!records)
+    return {
+      id,
+      status: 'warn',
+      summary: 'The watchdog log of T3 could not be read.',
+    };
+  const limits = policy.t3Stability;
+  const restarts = unresponsiveRestarts(records);
+  const probes = records.filter(
+    (record) => record.event === 'probe' && record.ok && record.ms !== undefined
+  );
+  const slow = probes.filter((record) => (record.ms ?? 0) > limits.slowProbeMs);
+  if (restarts.length > limits.maxRestarts24h) {
+    const snapshots = restarts
+      .map((record) => record.snapshot)
+      .filter(Boolean)
+      .slice(-3);
+    return {
+      id,
+      status: 'fail',
+      summary: `T3_RESTARTS_FREQUENT: the watchdog restarted T3 ${restarts.length} times in the last 24 hours because it did not answer (at most ${limits.maxRestarts24h} are expected).`,
+      remedy: {
+        action: `Read the snapshots of why T3 hung${snapshots.length ? ` (${snapshots.join(', ')})` : ' under ~/.local/state/personal/t3-hangs on the worker'}: the threads' wchan, the pressure and the busiest processes. Look for agents or recovery jobs running heavy work at the time (worker:pressure-events), then see docs/runbooks.md.`,
+      },
+    };
+  }
+  if (
+    probes.length >= limits.minProbes &&
+    slow.length / probes.length > limits.slowProbeFraction
+  )
+    return {
+      id,
+      status: 'fail',
+      summary: `T3_API_SLOW: ${slow.length} of the last ${probes.length} answers of the T3 local API took more than ${limits.slowProbeMs} ms.`,
+      remedy: {
+        action:
+          'T3 answers but slowly: the worker is overloaded or T3 stalls. Check worker:pressure-events and the load of the worker before T3 starts failing its probes.',
+      },
+    };
+  return {
+    id,
+    status: 'pass',
+    summary: `The watchdog restarted T3 ${restarts.length} times in the last 24 hours and ${slow.length} of ${probes.length} probes were slow.`,
+  };
+}
+
 /** The release installed for the session: the desktop package the app was
  * unpacked from, or the versioned directory the server unit runs. */
 async function installedRelease(
