@@ -623,7 +623,6 @@ export const ADVISORY_CHECKS = [
   'super:ssh',
   'super:workspace',
   't3:models',
-  't3:updates',
   'tailscale:device',
   'tailscale:leftover',
   'ubuntu:disk-gc',

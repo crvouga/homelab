@@ -84,6 +84,7 @@ copilot = "1.0.117"
 DISABLE_AUTOUPDATER = "1"
 COPILOT_AUTO_UPDATE = "false"
 GROK_DISABLE_AUTOUPDATER = "1"
+OPENCODE_DISABLE_AUTOUPDATE = "true"
 # One package store per machine that every checkout links from instead of
 # copying (docs/ubuntu-sync.md, Shared package stores). pnpm: one store-dir,
 # auto import (hardlinks on ext4, clones on APFS), offline first. Bun keeps one

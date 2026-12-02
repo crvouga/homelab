@@ -1883,7 +1883,7 @@
     {
       "id": "t3:updates",
       "meaning": "T3's own updater is off, as the fleet's policy declares.",
-      "severity": "advisory",
+      "severity": "required",
       "repair": {
         "manual": "Approve first T3 pairing in interactive converge or with t3.pairOnEnrollment; a replaced worker is paired by replace or the next converge, and converge applies the rest."
       }

@@ -109,7 +109,7 @@ The repository runs Renovate hourly with its tracked configuration; it opens at 
 | Docker Desktop on the manager            | A person, because a person installs it and homelab only measures the version                                                          |
 | The Ubuntu snapshot and package versions | The Pins workflow compares the supported architectures in each Ubuntu release and advances the snapshot and package versions together |
 
-Set `"softwarePolicy": "latest-supported"` in fleet.json to require fleet-wide version verification. The consumer's package revision fixes the rollout target. Pins and Renovate check upstream channels before publication. During sync, `versionParity.nodes[].pending` lists missing or mismatched checks, including workers omitted from this run. A later sync of the same revision measures them again. A newer Ubuntu security package stays installed and counts as pending until its release pin catches up.
+Fleet-wide version verification is always on; `"softwarePolicy": "latest-supported"` in fleet.json is still accepted and changes nothing. The consumer's package revision fixes the rollout target. Pins and Renovate check upstream channels before publication. During sync, `versionParity.nodes[].pending` lists missing or mismatched checks, including workers omitted from this run. A later sync of the same revision measures them again. A newer Ubuntu security package stays installed and counts as pending until its release pin catches up.
 
 Tailscale's pin is a minimum that workers pass by themselves: a worker takes a
 newer Tailscale through its own updates and keeps it, and `worker:package:tailscale`

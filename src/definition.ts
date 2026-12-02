@@ -820,15 +820,16 @@ function operations(
   'github' | 'parking' | 'tailnet' | 'storage' | 'nativeSsh' | 'softwarePolicy'
 > {
   return {
-    ...(fields['softwarePolicy'] === undefined
-      ? {}
-      : {
-          softwarePolicy: constant(
+    // Version parity is not optional: a fleet that sets the field gets the
+    // one value it ever had, and a fleet that does not gets it too.
+    softwarePolicy:
+      fields['softwarePolicy'] === undefined
+        ? ('latest-supported' as const)
+        : constant(
             fields['softwarePolicy'],
             'latest-supported' as const,
             '$.softwarePolicy'
           ),
-        }),
     ...(fields['nativeSsh'] === undefined
       ? {}
       : {

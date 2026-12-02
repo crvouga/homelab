@@ -221,8 +221,10 @@ function toolEnvironment(
 ): void {
   if (selection.tool === 'claude') env['DISABLE_AUTOUPDATER'] = '1';
   if (selection.tool === 'codex') env['CODEX_HOME'] = directory;
-  if (selection.tool === 'opencode')
+  if (selection.tool === 'opencode') {
     env['OPENCODE_CONFIG'] = join(directory, 'opencode.json');
+    env['OPENCODE_DISABLE_AUTOUPDATE'] = 'true';
+  }
   if (selection.tool === 'gemini') env['GEMINI_CLI_HOME'] = directory;
   if (selection.tool === 'grok') {
     env['GROK_HOME'] = directory;

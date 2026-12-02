@@ -147,10 +147,17 @@ Feature: The manager's schedule changes only when that is authorized
       When the schedule is checked at "2026-11-01T11:00:01Z"
       Then the check "manager:schedule" fails
 
-    Scenario: A schedule that is off, or was never turned on, is not checked
+    Scenario: A schedule that is off fails, and says how to turn it on
       Given the schedule was turned off at "2026-11-01T08:00:00Z", every 30 minutes
       When the schedule is checked at "2026-11-02T08:00:00Z"
-      Then there is no schedule check
+      Then the check "manager:schedule" fails
+      And the check's summary starts with "MANAGER_SCHEDULE_OFF"
+
+    Scenario: A schedule that was never turned on fails as well
+      Given no schedule was ever turned on
+      When the schedule is checked at "2026-11-02T08:00:00Z"
+      Then the check "manager:schedule" fails
+      And the check's summary starts with "MANAGER_SCHEDULE_OFF"
 
   Rule: How often the schedule runs is set in the fleet configuration
 

@@ -18,7 +18,10 @@ export function render(s: Selection): Record<string, string> {
           JSON.stringify(registry.proxy.endpoint + '/v1') +
           '\nenv_key = "CLIPROXY_API_KEY"\nwire_api = "responses"\nrequires_openai_auth = false\nsupports_websockets = false\n'
         : '\n';
-    return { 'config.toml': `model = ${model}${provider}` };
+    // The version is the fleet's pin: the CLI never offers or runs an update.
+    return {
+      'config.toml': `model = ${model}\ncheck_for_update_on_startup = false${provider}`,
+    };
   }
   if (s.tool === 'claude')
     return {
