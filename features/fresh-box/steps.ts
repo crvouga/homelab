@@ -243,10 +243,10 @@ Then(
   'the pinned tools resolve there without anyone trusting it',
   async (world) => {
     const resolved = await world.remote(
-      `cd "${world.worktree}" && "$HOME/.local/bin/mise" which claude`
+      `cd "${world.worktree}" && "$HOME/.local/bin/mise" which jq`
     );
     expect(resolved.ok).toBe(true);
-    expect(resolved.stdout).toContain('claude');
+    expect(resolved.stdout).toContain('jq');
   }
 );
 
