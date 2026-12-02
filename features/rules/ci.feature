@@ -21,7 +21,6 @@ Feature: Every pull request is checked the way machines run
       | state     | state     |
       | fresh-box | fresh     |
       | agent-box | agent     |
-      | proxy-box | proxy     |
       | workflows | workflows |
       | ansible   | ansible   |
       | manager   | manager   |
@@ -44,12 +43,6 @@ Feature: Every pull request is checked the way machines run
     And its "agent-box" job runs when the affected job selects "agent"
     And its "agent-box" job runs "bun test features/monitoring"
     And its "agent-box" job sets "HOMELAB_TEST_AGENT_BOX" to "required"
-
-  Scenario: The pinned CLI proxy is asked about an account it holds back when the diff affects it
-    Then the "CI" workflow runs on "pull_request"
-    And its "proxy-box" job runs when the affected job selects "proxy"
-    And its "proxy-box" job runs "bun test features/accounts"
-    And its "proxy-box" job sets "HOMELAB_TEST_PROXY_BOX" to "required"
 
   Scenario: The agents play renders every CLI's configuration when the diff affects it and cannot skip
     Then the "CI" workflow runs on "pull_request"

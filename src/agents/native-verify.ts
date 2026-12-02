@@ -8,25 +8,19 @@ import type { Check, Runner } from '../types';
 import { pinnedPath } from './toolchain';
 import { registry } from './registry';
 import type { Account } from './accounts';
-import { accountSlug } from './accounts';
-import {
-  accountSessionChecks,
-  namesCondition,
-  printedClears,
-  sessionResult,
-  type Instance,
-  type SessionOutcome,
-  type SessionResult,
-} from '../accounts/sessions';
+import { accountSessionChecks, type Instance } from '../accounts/sessions';
 import {
   cacheKey,
   cachedCheck,
-  lastFailure,
   sourceKey,
   type VerifyCache,
 } from './verify-cache';
 
-const PROMPT = 'Reply with exactly: OK';
+/** A session check starts the tracked launcher and asks the pinned CLI only
+ * for its version. That proves the launcher, the node's Vault session, the
+ * rendered profile and the binary without one request to a provider.
+ */
+const PROBE = ['--version'];
 
 /** Every agent T3 offers on every node, launched exactly as T3 launches it:
  * through the tracked wrapper that injects the shared credential. `pin` names
@@ -40,7 +34,7 @@ export const NATIVE_AGENTS = [
     wrapper: 'claude-proxy.ts',
     // T3's binaryPath: the Claude Agent SDK runs a `.ts` path with node.
     launcher: 'claude-proxy',
-    args: ['-p', PROMPT],
+    args: PROBE,
   },
   {
     name: 'codex',
@@ -48,7 +42,7 @@ export const NATIVE_AGENTS = [
     pin: 'codex',
     wrapper: 'codex-proxy.ts',
     launcher: 'codex-proxy.ts',
-    args: ['exec', '--skip-git-repo-check', PROMPT],
+    args: PROBE,
   },
   {
     name: 'grok',
@@ -56,7 +50,7 @@ export const NATIVE_AGENTS = [
     pin: 'http:grok',
     wrapper: 'grok-proxy.ts',
     launcher: 'grok-proxy.ts',
-    args: ['-p', PROMPT],
+    args: PROBE,
   },
   {
     name: 'muse',
@@ -64,7 +58,7 @@ export const NATIVE_AGENTS = [
     pin: 'aqua:anomalyco/opencode',
     wrapper: 'opencode-proxy.ts',
     launcher: 'opencode-proxy.ts',
-    args: ['run', '--model', 'personal_proxy/devin/muse-wonder-1-0', PROMPT],
+    args: PROBE,
   },
 ] as const;
 
@@ -202,20 +196,7 @@ export async function verifyNativeAgents(
     );
     const accounts =
       options.accounts && launch.kind !== 'incomplete'
-        ? await accountSessionChecks(
-            options.accounts.live,
-            options.accounts.exposed,
-            (instance) =>
-              accountSession(instance, options.accounts!, {
-                node,
-                workspace,
-                cwd,
-                launch,
-                cache,
-                run,
-                launcherKey: keys.get(instance.tool)!,
-              })
-          )
+        ? accountSessionChecks(options.accounts.live, options.accounts.exposed)
         : [];
     const extraVersions = await Promise.all(
       ADDITIONAL_PROVIDER_CLIS.map((binary) =>
@@ -243,184 +224,6 @@ export interface AccountContext {
   exposed: Instance[];
   rosterVersion: string;
   keyVersion: string;
-  /** Asks the proxy what holds one account back, after its session timed
-   * out (`proxyVerdict`). Without it a timed-out session stays `timed-out`.
-   */
-  consult?: (account: Account) => Promise<SessionOutcome>;
-  /** The clock a cooldown a session printed is read against. */
-  now?: () => number;
-}
-
-/** How a per-account instance is launched: its tool's launcher, pinned to
- * the account as T3 pins it. The proxy is asked when a session ran into the
- * deadline without a word.
- */
-export const ACCOUNT_LAUNCH: Record<
-  string,
-  { wrapper: string; launcher: string; args: string[] }
-> = {
-  claude: {
-    wrapper: 'claude-proxy.ts',
-    launcher: 'claude-proxy',
-    args: ['-p', PROMPT],
-  },
-  codex: {
-    wrapper: 'codex-proxy.ts',
-    launcher: 'codex-proxy.ts',
-    args: ['exec', '--skip-git-repo-check', PROMPT],
-  },
-};
-
-/** How long a session that did not pass is taken as found, before it is
- * run again: back-to-back syncs do not pay for the same dead session twice.
- * Any change to the roster, the client key or the profile runs it at once.
- */
-export const SESSION_FAILURE_REUSE_MS = 10 * 60 * 1000;
-
-/** A session's deadline, and the one of a session that ran into it or found
- * its account cooling down the last time: long enough to answer, short
- * enough not to hold a sync up again.
- */
-export const SESSION_DEADLINE_MS = 150_000;
-export const SESSION_RETRY_DEADLINE_MS = 30_000;
-
-interface SessionContext {
-  node: string;
-  workspace: string;
-  cwd: string;
-  launch: Exclude<Launch, { kind: 'incomplete' }>;
-  cache: VerifyCache;
-  run: Runner;
-  launcherKey: string;
-}
-
-/** An outcome as the cache keeps it: `cooling-down 2027-01-15T09:30:00Z`. */
-const kept = ({ result, clears }: SessionOutcome): string =>
-  clears ? `${result} ${clears}` : result;
-
-function outcomeOf(summary: string): SessionOutcome {
-  const [result, clears] = summary.split(' ');
-  return { result: result as SessionResult, ...(clears ? { clears } : {}) };
-}
-
-/** One account's session, at the least cost that still proves it.
- *
- * - A pass is reused for six hours.
- * - What a session found when it did not pass is taken as found for ten
- *   minutes, and says so.
- * - Before a session is launched the proxy is asked for the account's model:
- *   an account it holds back, wants verified or refuses is reported at once,
- *   with no session. OpenCode would retry such an account quietly until the
- *   deadline.
- * - A session ends as soon as what it printed names a condition of its
- *   account: OpenCode prints a refused request within a second, then retries
- *   it quietly until the deadline.
- * - A session that ran into its deadline or found its account cooling down
- *   the last time gets a short one.
- */
-function accountLaunch(instance: Instance) {
-  return ACCOUNT_LAUNCH[instance.tool];
-}
-
-async function accountSession(
-  instance: Instance,
-  accounts: AccountContext,
-  context: SessionContext
-): Promise<SessionOutcome> {
-  const spec = accountLaunch(instance);
-  if (!spec) return { result: 'failed' };
-  const name = `account-${context.node}-${instance.tool}-${accountSlug(instance.account)}`;
-  const key = cacheKey(
-    context.node,
-    instance,
-    spec,
-    accounts.rosterVersion,
-    accounts.keyVersion,
-    context.launcherKey
-  );
-  const last = await lastFailure(name, key, context.cache);
-  if (last && last.ageMs < SESSION_FAILURE_REUSE_MS)
-    return {
-      ...outcomeOf(last.check.summary),
-      foundMinutesAgo: Math.round(last.ageMs / 60_000),
-    };
-  const hung =
-    last !== null &&
-    ['timed-out', 'cooling-down'].includes(
-      outcomeOf(last.check.summary).result
-    );
-  let found: SessionOutcome | undefined;
-  const check = await cachedCheck(
-    name,
-    key,
-    async () => {
-      found = await runSession(instance, spec, accounts, {
-        ...context,
-        timeoutMs: hung ? SESSION_RETRY_DEADLINE_MS : SESSION_DEADLINE_MS,
-      });
-      // A pass is read back as one; anything else as what was found.
-      return {
-        id: 'account-session',
-        status: found.result === 'ok' ? 'pass' : 'fail',
-        summary: kept(found),
-      };
-    },
-    { ...context.cache, keepFailure: true }
-  );
-  if (check.status === 'pass') return { result: 'ok' };
-  return found ?? outcomeOf(check.summary);
-}
-
-/** Asks the proxy, then launches the session unless the proxy already said
- * what holds the account back. `timed-out` from the proxy means it named
- * nothing: the account answered, or nothing said why it does not.
- */
-async function runSession(
-  instance: Instance,
-  spec: (typeof ACCOUNT_LAUNCH)[string],
-  accounts: AccountContext,
-  context: SessionContext & { timeoutMs: number }
-): Promise<SessionOutcome> {
-  const live = accounts.live.find(
-    (account) =>
-      account.tool === instance.tool && account.email === instance.account
-  );
-  const consult = async (): Promise<SessionOutcome> =>
-    live && accounts.consult ? accounts.consult(live) : { result: 'timed-out' };
-  const before = await consult();
-  if (before.result !== 'timed-out') return before;
-  const agents = join(context.workspace, 'agents');
-  const service = context.launch.kind === 'service';
-  const result = await context.run(
-    service
-      ? [join(agents, spec.launcher), ...spec.args]
-      : ['bun', join(agents, spec.wrapper), ...spec.args],
-    {
-      cwd: context.cwd,
-      env: {
-        ...context.launch.env,
-        WS_AGENT_NODE: context.node,
-        WS_AGENT_ACCOUNT: instance.account,
-      },
-      isolatedEnv: true,
-      input: '',
-      timeoutMs: context.timeoutMs,
-      // A refusal, a limit or a demand to verify is printed long before the
-      // session would end; nothing after it changes what it says.
-      stopWhen: namesCondition,
-    }
-  );
-  const output = result.stdout + result.stderr;
-  const said = sessionResult(result.ok, output, result.reason === 'timeout');
-  // A session that ran into its deadline printed nothing telling. The
-  // proxy is asked again: the session may have used another model of the
-  // account than the one asked for before, and found that one held back.
-  if (said === 'timed-out') return consult();
-  const clears =
-    said === 'cooling-down'
-      ? printedClears(output, (accounts.now ?? Date.now)())
-      : undefined;
-  return { result: said, ...(clears ? { clears } : {}) };
 }
 
 /** Reads `tool = "x"` and `"tool" = { version = "x", ... }` pins. */
@@ -514,19 +317,18 @@ async function sessionCheck(
       input: '',
       timeoutMs: 150_000,
     });
-  const expected = /\bOK\b/;
   let result = await launch();
   // One retry: a CLI's first launch on a node may still be initializing.
-  if (!(result.ok && expected.test(result.stdout))) result = await launch();
-  const ok = result.ok && expected.test(result.stdout);
+  if (!result.ok) result = await launch();
+  const ok = result.ok;
   const summary = ok
-    ? `${agent.name} runs signed in through its T3 launcher with the shared account.`
+    ? `${agent.name} starts through its T3 launcher with the shared key. No request was made to a provider.`
     : sessionFailure(result.stderr + result.stdout);
   return {
     id: `agent:${agent.name}:session`,
     status: ok ? 'pass' : 'fail',
     summary,
-    ...(ok ? {} : { remedy: { action: sessionRemedy(agent, summary) } }),
+    ...(ok ? {} : { remedy: { action: sessionRemedy(agent) } }),
   };
 }
 
@@ -646,23 +448,11 @@ function sessionFailure(output: string): string {
   if (/missing or out of date/.test(output)) return 'AGENT_PROFILE_STALE';
   if (/Required secret unavailable/.test(output))
     return 'AGENT_VAULT_UNAVAILABLE';
-  if (/model_not_found|unknown provider for model/.test(output))
-    return 'AGENT_MODEL_UNSERVED';
   return 'AGENT_SESSION_UNVERIFIED';
 }
 
-function sessionRemedy(agent: Agent, summary: string): string {
-  if (summary === 'AGENT_MODEL_UNSERVED')
-    return `The shared proxy does not serve ${modelOf(agent)}: it answered the launcher that no such model exists, so the fault is not this node's. Read provider:${agent.name}:inference: PROVIDER_MODEL_UNAVAILABLE confirms the proxy's model list lacks it, which means the shared account has no access to it (account or billing) or the model was withdrawn. Restore the account's access, or declare a model the proxy serves in agents/registry.json. A Vault session failure would say AGENT_VAULT_UNAVAILABLE instead.`;
-  return `Run the ${agent.name} launcher on this node to inspect it: WS_AGENT_NODE=<node> bun agents/${agent.wrapper}. Check this node's Vault session and the shared proxy.`;
-}
-
-/** The model the launcher is asked for, or the tool's declared one. */
-function modelOf(agent: Agent): string {
-  const args: readonly string[] = agent.args;
-  const at = args.indexOf('--model');
-  const given = at >= 0 ? args[at + 1] : undefined;
-  return given?.replace(/^personal_proxy\//, '') ?? 'the declared model';
+function sessionRemedy(agent: Agent): string {
+  return `Run the ${agent.name} launcher on this node to inspect it: WS_AGENT_NODE=<node> bun agents/${agent.wrapper} --version. Check this node's Vault session and the shared proxy.`;
 }
 
 /** The launcher and profile code a session depends on. */

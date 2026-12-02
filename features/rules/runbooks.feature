@@ -55,11 +55,6 @@ Feature: Every failure code has a runbook, and the documents quote real commands
 
     Examples:
       | code                                |
-      | AGENT_ACCOUNT_SESSION_FAILED        |
-      | AGENT_ACCOUNT_COOLING_DOWN          |
-      | AGENT_ACCOUNT_VERIFICATION_REQUIRED |
-      | AGENT_ACCOUNT_AUTH_REJECTED         |
-      | AGENT_ACCOUNT_SESSION_TIMED_OUT     |
       | AGENT_ACCOUNT_REMOVED               |
 
   Scenario Outline: A code is collected whatever word it ends with: <code>

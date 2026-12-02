@@ -1,5 +1,4 @@
 import { providerFailureCode } from './provider-errors';
-import { verifyRoundTrip } from './round-trip';
 import { proxyKey } from './secrets';
 import type { Check } from '../types';
 import { fleet, secret } from '../fleet-config';
@@ -26,7 +25,6 @@ import {
 const VERIFIER_SOURCES = [
   'fleet-verify.ts',
   'verify.ts',
-  'round-trip.ts',
   'provider-errors.ts',
 ].map((name) => fileURLToPath(new URL(name, import.meta.url)));
 
@@ -121,13 +119,13 @@ async function verifyRoute(
     model: route.model,
   };
   try {
-    const evidence = await verifyProvider(selection, true, key);
-    await verifyRoundTrip(route.model, key);
+    // The model list only: no request is made to the provider's account.
+    const evidence = await verifyProvider(selection, false, key);
     return {
       id: `provider:${provider}:inference`,
-      status: evidence.inference === 'pass' ? 'pass' : 'fail',
+      status: evidence.authenticatedModels === 'pass' ? 'pass' : 'fail',
       summary:
-        'Gateway authentication, bounded inference, completed streaming and safe echo tool round trip verified from node environment. Native CLI/T3 execution is separate.',
+        'Gateway authentication and the declared model verified from this node by listing the gateway’s models. No model request was made, so no provider account was touched.',
     };
   } catch (error) {
     return inferenceFailure(provider, providerFailureCode(error));

@@ -86,7 +86,6 @@ const JOB_FLAGS = [
   ['manager', 'manager'],
   ['fresh', 'fresh-box'],
   ['agent', 'agent-box'],
-  ['proxy', 'proxy-box'],
 ] as const;
 
 export function decideTier(
