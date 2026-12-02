@@ -121,7 +121,6 @@ const session =
   (command: string[]): boolean =>
     command[0] === 'ssh' && command.at(-2) === target;
 
-
 /** What the session prints: each command it finds and where. */
 function finds(
   world: IdeWorld,
@@ -152,12 +151,7 @@ Given(
     finds(
       world,
       target,
-      commands
-        .split(', ')
-        .map((name) => [
-          name,
-          `/usr/bin/${name}`,
-        ])
+      commands.split(', ').map((name) => [name, `/usr/bin/${name}`])
     );
   }
 );

@@ -131,10 +131,7 @@ export async function execute(
     .command('commands')
     .description('Search the command catalog and agent contract')
     .option('--search <text>', 'Filter names, descriptions and keywords')
-    .option(
-      '--group <name>',
-      'Filter group: Fleet, Services, Reference'
-    )
+    .option('--group <name>', 'Filter group: Fleet, Services, Reference')
     .action((_options, command: Command) => {
       outcome = catalog(command.optsWithGlobals<CliOptions>(), release);
     });

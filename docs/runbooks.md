@@ -14,7 +14,7 @@ It reads a code by where it stands, never by the word it ends with. The CLI
 proxy documents the codes of its own commands in
 [its README](../cliproxy/README.md); the ones converge reports are here.
 
-There are 460 codes; 105 need a person.
+There are 462 codes; 106 need a person.
 
 ## Bootstrap of a new or returning worker
 
@@ -321,6 +321,8 @@ runaway, write `1` to that agent scope’s `cgroup.kill`.
 - **Fix:** Run `homelab converge`. A MIGRATION or MAINTENANCE code names a one-time step in its remedy.
 - **Escalate:** Set `t3.pairOnEnrollment` to true in fleet.json to authorize first pairing during sync for enrolled workers. When omitted, interactive sync asks once for the worker and carries out the approved pairing. False keeps first pairing in T3 Settings (Connections). Relinking a previously recorded peer still requires an explicit replacement or manual pairing. A replaced worker is paired by `homelab replace` or the next `homelab converge` (`t3:link`).
 
+- `T3_LEGACY_PROVIDERS_PENDING`: a warning of `t3:legacy-providers` on a preview: T3 still holds provider instances an earlier release of the fleet added, which run launchers that no longer exist. `homelab converge` removes them once and the warning goes.
+- `T3_LEGACY_PROVIDERS_UNREADABLE`: `t3:legacy-providers` could not read or rewrite T3's settings. Remove the provider instances the fleet once added from `~/.t3/userdata/settings.json` by hand, then delete `~/.t3/userdata/personal-managed.json`. **Needs a person.**
 - `MANAGER_T3_LINK_UNVERIFIED`: manager t3 link unverified.
 - `T3_BASELINE_PREREQUISITES_REQUIRED`: t3 baseline prerequisites required.
 - `T3_CACHE_DRIFT`: t3 cache drift.

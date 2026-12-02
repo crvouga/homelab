@@ -62,7 +62,6 @@ await main().catch(() => {
 
 function validRequest(raw: unknown): raw is Record<string, unknown> {
   return (
-    record(raw) &&
-    ['probe', 'sync', 'repair'].includes(String(raw['action']))
+    record(raw) && ['probe', 'sync', 'repair'].includes(String(raw['action']))
   );
 }

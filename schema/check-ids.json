@@ -1344,6 +1344,14 @@
       }
     },
     {
+      "id": "t3:legacy-providers",
+      "meaning": "T3 holds no provider instance an earlier release of the fleet added.",
+      "severity": "required",
+      "repair": {
+        "manual": "Approve first T3 pairing in interactive converge or with t3.pairOnEnrollment; a replaced worker is paired by replace or the next converge, and converge applies the rest."
+      }
+    },
+    {
       "id": "t3:link",
       "meaning": "The manager's T3 link to a replaced or retired worker's old environment is gone, and the manager's T3 is paired with a replacement's new environment.",
       "severity": "required",

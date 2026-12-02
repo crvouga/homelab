@@ -12,9 +12,7 @@ const COLUMNS: { title: string; matches: (id: string) => boolean }[] = [
   { title: 'SSH', matches: (id) => id.startsWith('ssh:') },
   {
     title: 'OS',
-    matches: (id) =>
-      id === 'ubuntu:baseline' ||
-      id.startsWith('manager:'),
+    matches: (id) => id === 'ubuntu:baseline' || id.startsWith('manager:'),
   },
   {
     title: 'T3',

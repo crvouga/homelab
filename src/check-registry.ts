@@ -388,6 +388,8 @@ export const CHECK_MEANINGS: Record<string, string> = {
   't3:manager-endpoint':
     "The manager reaches the worker's private T3 endpoint.",
   't3:manager-origin': "The manager's T3 origin is configured.",
+  't3:legacy-providers':
+    'T3 holds no provider instance an earlier release of the fleet added.',
   't3:mesh-member': 'Enrolled mesh member identity and availability.',
   't3:mesh-link': 'Directed T3 access to an enrolled environment.',
   't3:paired-access': "The manager's T3 is linked to this worker.",

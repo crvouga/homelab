@@ -43,10 +43,7 @@ import { convergeGitIdentity } from './git-identity';
 import { workerSelection } from '../bootstrap/worker-tools';
 import { workerExposure } from './exposure';
 import { agentSessionLimit } from './agent-session-limit';
-import {
-  attempt,
-  configureWorkstation,
-} from './node-converge-shared';
+import { attempt, configureWorkstation } from './node-converge-shared';
 import { loginServer } from './tailnet-control';
 import { tailscaleConfiguration } from './tailscale-configuration';
 import type { Check, Runner } from './types';

@@ -407,4 +407,3 @@ All commands are in the `homelab` entry point.
 `homelab converge --revision FULL_SHA` rolls a reviewed revision out to the
 enrolled fleet. It delegates installation to mise and `bootstrap/setup.ts`,
 never resets the developer checkout and transfers no credentials.
-

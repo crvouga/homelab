@@ -53,17 +53,10 @@ export function parseT3(value: unknown): T3Definition {
   if (
     !record(value) ||
     Object.keys(value).some(
-      (key) =>
-        ![
-          'profile',
-          'pairOnEnrollment',
-          'meshAccess',
-        ].includes(key)
+      (key) => !['profile', 'pairOnEnrollment', 'meshAccess'].includes(key)
     )
   )
-    invalid(
-      't3 holds only profile, pairOnEnrollment and meshAccess.'
-    );
+    invalid('t3 holds only profile, pairOnEnrollment and meshAccess.');
   const result = meshPolicy(value['meshAccess']);
   if (value['pairOnEnrollment'] !== undefined) {
     if (typeof value['pairOnEnrollment'] !== 'boolean')

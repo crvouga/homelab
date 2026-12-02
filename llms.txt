@@ -34,6 +34,5 @@ Rules for an agent working in a project that uses homelab:
 - [Operations](https://github.com/crvouga/homelab/blob/main/docs/operations.md): roster, diagnostics and repairs
 - [Runbooks](https://github.com/crvouga/homelab/blob/main/docs/runbooks.md): every failure code, how to confirm it, the fix and when to escalate
 - [Authentication and accounts](https://github.com/crvouga/homelab/blob/main/docs/authentication.md): where each credential lives, how it reaches each node and how it rotates
-- [Coding agents on every node](https://github.com/crvouga/homelab/blob/main/agents/setup.md): agent launchers and the T3 providers
 - [Releasing](https://github.com/crvouga/homelab/blob/main/docs/releasing.md): how a version is published from one commit (for homelab developers)
 - [Features](https://github.com/crvouga/homelab/blob/main/features/README.md): the behaviour specified in Gherkin (for homelab developers)

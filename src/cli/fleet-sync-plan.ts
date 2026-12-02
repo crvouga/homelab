@@ -102,9 +102,7 @@ export function restarts(
       ...deferred,
     });
   else if (
-    files.some((file) =>
-      /^ansible\/ubuntu\/(t3-policy\.yml|t3\/)/.test(file)
-    )
+    files.some((file) => /^ansible\/ubuntu\/(t3-policy\.yml|t3\/)/.test(file))
   )
     found.push({
       service: 't3',

@@ -39,7 +39,7 @@ Feature: repair previews repairs and applies only what was reviewed
       And no command that was run has the argument "bootstrap/setup.ts"
       And no command that was run starts with "gh auth login"
       And nothing it answers contains "private-secret"
-      And the repair step "login:codex" is not automatic
+      And the repair step "login:github" is not automatic
       And the script contains "# cd --"
       But the script does not contain "auth.json"
       And the script is valid POSIX shell
@@ -93,7 +93,7 @@ Feature: repair previews repairs and applies only what was reviewed
       Examples:
         | command                                                          |
         | homelab repair --local --apply                            |
-        | homelab repair --local --repair login:codex --apply --yes |
+        | homelab repair --local --repair login:github --apply --yes |
         | homelab repair --local --repair arbitrary-secret-command  |
         | homelab repair --local --require invalid-capability       |
         | homelab repair --local --script --apply --yes             |
@@ -111,9 +111,9 @@ Feature: repair previews repairs and applies only what was reviewed
         """
         {"ok":true,"private":"private-secret"}
         """
-      When the operator runs "homelab repair --local --require codex,workstation --repair providers --apply --yes"
+      When the operator runs "homelab repair --local --require vault,workstation --repair providers --apply --yes"
       Then a command with the argument "bootstrap/worker-auth.ts" was run 1 time
-      And the program "codex" was run 2 times
+      And the program "vault" was run 2 times
       And it exits with 1
       And it answers with at least:
         """
@@ -211,7 +211,7 @@ Feature: repair previews repairs and applies only what was reviewed
     Scenario: A login the operator has to do stays a comment
       Given the machine "local", probed in this workspace at the commit "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", has these checks:
         | id         | status | summary |
-        | auth:codex | fail   | Sign in |
+        | auth:github | fail  | Sign in |
       When the repair script is written
-      Then every line of the script that contains "'codex'" is a comment
+      Then every line of the script that contains "'github'" is a comment
       And the script is valid POSIX shell

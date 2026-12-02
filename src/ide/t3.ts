@@ -5,6 +5,7 @@ import type { Check, FleetNode } from '../types';
 import type { Ide, MachineContext, WorkerContext } from './ide';
 import { fleet } from '../fleet-config';
 import { profileCheck } from '../t3/profile';
+import { retireManagedProviders } from '../t3/retire-providers';
 import { MACOS_POLICY, updatesCheck, workerVersion } from '../t3/version';
 import { verifyT3Endpoint } from '../t3-endpoint';
 import { observedIdentity, verifyT3Linked } from '../t3-linked-check';
@@ -29,6 +30,7 @@ export interface T3Inputs {
 export function t3Ide(inputs: T3Inputs = {}): Ide {
   const home = () => inputs.t3Home ?? t3Home();
   const settings = async (context: MachineContext): Promise<Check[]> => [
+    await retireManagedProviders(home(), context.apply),
     await profileCheck(
       join(home(), 'userdata/settings.json'),
       inputs.profile ?? fleet.t3?.profile ?? {},

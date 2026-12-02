@@ -98,28 +98,11 @@ def wait():
 DECLARED = [("oauth", "model-alias"), ("upstream", "claude")]
 
 
-def claude_version():
-    """`--claude-version X.Y.Z`: the Claude Code version every node runs."""
-    import re
-
-    for index, argument in enumerate(sys.argv):
-        if argument == "--claude-version":
-            version = sys.argv[index + 1] if index + 1 < len(sys.argv) else ""
-            if not re.fullmatch(r"\d+\.\d+\.\d+", version):
-                raise ValueError("Invalid Claude Code version")
-            return version
-    return None
-
-
 def declared_template():
-    """The tracked template; its Claude client version follows the fleet pin."""
-    import re, yaml
+    """The tracked template."""
+    import yaml
 
-    text = (root / "config.template.yaml").read_text()
-    version = claude_version()
-    if version:
-        text = re.sub(r"claude-cli/\d+\.\d+\.\d+", "claude-cli/" + version, text)
-    return yaml.safe_load(text)
+    return yaml.safe_load((root / "config.template.yaml").read_text())
 
 
 def declared_candidate():

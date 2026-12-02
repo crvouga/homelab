@@ -14,7 +14,7 @@ export async function attempt(
     const checks = await operation();
     const phaseDurationMs = Date.now() - started;
     return checks.map((check) => ({ ...check, phaseDurationMs }));
-  } catch (error) {
+  } catch {
     return [
       {
         id,

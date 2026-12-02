@@ -14,7 +14,7 @@ rewrites them).
 | The bucket's two keys               | The environment of the `homelab` command; `~/.config/homelab/bucket.json` (0600) on the manager after `state --init`           | The manager only                                 |
 | A node's Vault token                | That node's own Vault session (`~/.vault-token`)                                                                               | That node only; never copied                     |
 | A node's GitHub login               | `gh`'s own store on that node                                                                                                  | `gh`, and git through its credential helper      |
-| Provider accounts (Claude, Codex …) | Each machine, signed in by T3 Code; the CLI proxy on the manager holds accounts only to gather usage | T3 Code, on that machine |
+| Provider accounts (Claude, Codex …) | Each machine, signed in by T3 Code; the CLI proxy on the manager holds accounts only to gather usage                           | T3 Code, on that machine                         |
 | Tailscale and T3 pairing            | Each machine, signed in by a person; a replaced worker's T3 is paired by the manager with a one-time code it never writes down | That machine                                     |
 
 ## How they reach each node
@@ -29,11 +29,6 @@ rewrites them).
   (`bootstrap/worker-github.ts`, on standard input, never argv). `sync`
   makes `gh` git's credential helper and writes the declared identity
   (`git` in `fleet.json`, `ansible/github/git.yml`) on every node.
-- **The proxy client key** is read by each node from its own secrets provider
-  whenever a launcher starts an agent. The node keeps the last key it read in
-  `~/.cache/homelab/proxy-client-key` (0600) and uses it only while the
-  provider cannot answer, so an unreachable Vault or an expired session leaves
-  that node's agents working until the Vault checks below are fixed.
 - **The monitoring hub's backup storage keys** are read on the manager by
   `sync` and handed to the hub's playbook in a private variables file.
 

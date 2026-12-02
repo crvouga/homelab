@@ -54,9 +54,15 @@
 - Diagnostics are read-only. Use stable check IDs and structured remedies;
   never serialize raw subprocess output, environment, SSH config or auth
   responses.
-- Keep the CLI flat: short names such as `converge`, `check`, `t3`,
-  `t3-reconcile`, and `proxy`. Add flags, not aliases or nested groups.
-  Old names (`fleet-*`, `sync`, `t3-apply`, `cliproxy`) are not commands.
+- Keep the CLI flat: short names such as `converge`, `check` and `proxy`.
+  Add flags, not aliases or nested groups. Old names (`fleet-*`, `sync`,
+  `t3-apply`, `t3-reconcile`, `converge-local`, `accounts`, `cliproxy`) are not
+  commands.
+- **Coding agents are not homelab's.** T3 Code installs, updates and signs in
+  every agent CLI on the machine it runs on. homelab pins none, renders no
+  agent profile, starts none through a launcher and writes no provider
+  instance into T3's settings. The CLI proxy only gathers the usage of the
+  accounts added to it; nothing authenticates through it.
 - **Behaviour is specified in Gherkin.** Every test of the TypeScript is a
   scenario under `features/` (read `features/README.md` first): the feature
   says what is true in the product's words and carries its inputs and expected

@@ -953,13 +953,8 @@ function validateRollback(options: FleetSyncOptions): void {
 }
 
 function validateOnly(options: FleetSyncOptions): void {
-  if (
-    options.only !== undefined &&
-    options.only !== 'legacy-monitoring'
-  )
-    throw new FleetUsageError(
-      '--only takes one scope: legacy-monitoring.'
-    );
+  if (options.only !== undefined && options.only !== 'legacy-monitoring')
+    throw new FleetUsageError('--only takes one scope: legacy-monitoring.');
   if (options.only && options.schedule)
     throw new FleetUsageError('--only takes no --schedule.');
 }
