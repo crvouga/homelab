@@ -1087,10 +1087,10 @@ checksum = "sha256:f011188d735a63ee5278ce41e6f1a9388dbd17232238be31a1c2cfc39933b
 url = "https://storage.googleapis.com/cloud-sdk-release/google-cloud-sdk-591.0.0-windows-x86_64-bundled-python.zip"
 
 [[tools.gemini]]
-version = "0.71.1"
-aube = { path = ".mise/locks/gemini/0.71.1~84aac8e6", digest = "sha256:576399ff17436a2aece4ac67858284511d95c751192238acb1e6a2c246e57497" }
+version = "0.72.0"
+aube = { path = ".mise/locks/gemini/0.72.0~84aac8e6", digest = "sha256:c717c7bebf1ac23ec2cbe076536536d08899fcbe2c959945111b71d3ebc5337a" }
 backend = "npm:@google/gemini-cli"
-specifiers = ["0.71.1"]
+specifiers = ["0.72.0"]
 
 [tools.gemini.options]
 allow_builds = '["@lydell/node-pty"]'
