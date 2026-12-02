@@ -14,7 +14,6 @@ export interface WorkerPolicy {
   vaultUser: string;
   toolchain: 'mise.lock';
   unattendedSudo: true;
-  persistentT3: true;
   neverSleep: true;
   /** Tool profiles every worker installs on top of the base tools. */
   toolProfiles?: ToolProfile[];
@@ -52,7 +51,6 @@ const FIELDS: Record<string, (value: unknown) => boolean> = {
     typeof value === 'string' && /^[a-zA-Z0-9_.-]{1,64}$/.test(value),
   toolchain: (value) => value === 'mise.lock',
   unattendedSudo: (value) => value === true,
-  persistentT3: (value) => value === true,
   neverSleep: (value) => value === true,
   toolProfiles: (value) => value === undefined || toolProfiles(value) !== null,
   tools: (value) => value === undefined || toolNames(value),
@@ -89,7 +87,7 @@ function toolNames(value: unknown): boolean {
 export function parseWorkerPolicy(value: unknown): WorkerPolicy {
   if (!record(value) || policyFault(value) !== null)
     throw new FleetUsageError(
-      'Invalid mandatory worker policy. Workers require the locked toolchain, common services, unattended sudo, persistent T3 and no sleep.'
+      'Invalid mandatory worker policy. Workers require the locked toolchain, common services, unattended sudo and no sleep.'
     );
   const exposure =
     value['exposure'] === undefined

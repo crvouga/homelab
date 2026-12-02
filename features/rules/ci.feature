@@ -116,6 +116,7 @@ Feature: Every pull request is checked the way machines run
     package names, so a release that does not name one cannot move a fleet.
     When the "Pack the release" step of the "Release" workflow is read
     Then it runs "npm pkg set gitHead=\"$(git rev-parse HEAD)\"" before "npm pack"
+    And it runs "npm pkg set gitCommittedAt=\"$(git log -1 --format=%cs HEAD)\"" before "npm pack"
 
   Scenario: Nothing is published until the packed release ran
     A broken bin path or a file missing from the package fails the run before

@@ -470,7 +470,6 @@
         "vaultUser",
         "toolchain",
         "unattendedSudo",
-        "persistentT3",
         "neverSleep"
       ],
       "properties": {
@@ -503,9 +502,6 @@
           "const": "mise.lock"
         },
         "unattendedSudo": {
-          "const": true
-        },
-        "persistentT3": {
           "const": true
         },
         "neverSleep": {

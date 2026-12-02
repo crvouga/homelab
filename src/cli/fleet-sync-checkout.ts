@@ -3,7 +3,13 @@ import { readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { prepareSource } from '../machine/source';
-import { PACKAGE_ROOT, packageInfo } from '../package-info';
+import {
+  encodeRelease,
+  PACKAGE_ROOT,
+  packageInfo,
+  RELEASE_ENV,
+  releaseIdentity,
+} from '../package-info';
 import {
   encodeSelection,
   SELECTED_BY_ENV,
@@ -89,6 +95,9 @@ export async function runFromCheckout(
   if (!repository || !script) return null;
   // The run script makes its checkout from this repository.
   process.env['HOMELAB_REPO'] = repository;
+  // The checkout's own package stays at the development version, so the
+  // process that starts it says which release this run is.
+  process.env[RELEASE_ENV] = encodeRelease(releaseIdentity());
   // It is given --revision, which does not say what selected the revision.
   if (source.selection)
     process.env[SELECTED_BY_ENV] = encodeSelection(revision, source.selection);
