@@ -60,7 +60,7 @@ Feature: Every pull request is checked the way machines run
     And its "agent-box" job runs "bun test features/monitoring"
     And its "agent-box" job sets "HOMELAB_TEST_AGENT_BOX" to "required"
 
-  Scenario: The agents play renders every CLI's configuration when the diff affects it and cannot skip
+  Scenario: The Ansible scenarios of the features cannot skip when the diff affects them
     Then the "CI" workflow runs on "pull_request"
     And its "features" job runs when the affected job selects "check"
     And its "features" job sets "HOMELAB_TEST_ANSIBLE" to "required"

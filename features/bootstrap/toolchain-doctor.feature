@@ -80,7 +80,7 @@ Feature: The doctor checks a machine's toolchain
     Scenario Outline: On <platform> the doctor checks <checked>
       Given the toolchain pins:
         | tool      | version | os           |
-        | http:grok | 1.0.77  | linux, macos |
+        | tmux      | 3.8     | linux, macos |
         | aws       | 2.39.2  | linux, macos |
       And no command can be run
       When the doctor checks the tools on "<platform>"
@@ -89,8 +89,8 @@ Feature: The doctor checks a machine's toolchain
       Examples:
         | platform | checked            |
         | win32    | "aws"              |
-        | linux    | "http:grok", "aws" |
-        | darwin   | "http:grok", "aws" |
+        | linux    | "tmux", "aws" |
+        | darwin   | "tmux", "aws" |
 
   Rule: Docker is optional unless the machine requires it
 

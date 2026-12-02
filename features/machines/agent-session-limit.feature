@@ -4,8 +4,7 @@ Feature: A worker refuses agent sessions above a limit its fleet declares
   the scopes of a slice. `agentSessionLimit` in the fleet configuration is
   the opt-in for the one thing that does refuse: the kernel's limit on the
   cgroups below the slice T3 starts agents in. A unit of the worker's own
-  user manager holds it, 2 scopes above the declared limit, so that a fleet
-  launcher started above the limit ends first and says why. Without the
+  user manager holds it, 2 scopes above the declared limit. Without the
   setting nothing is installed and nothing is refused.
 
   The same thing against a running T3, a real user manager and the kernel is
@@ -89,50 +88,3 @@ Feature: A worker refuses agent sessions above a limit its fleet declares
     Scenario: It refuses to hold a limit that admits no agent
       When the unit that holds 0 scopes runs once
       Then the unit ends with an error and changes no slice
-
-  Rule: A fleet launcher started above the limit ends and says why
-
-    T3 starts an agent with `systemd-run --user --scope` and reports only how
-    it ended, so the launcher is the one place a refusal can say why. It
-    reads the limit the kernel holds on the slice it was started in, counts
-    the scopes there (its own included) and ends with code 75 when more run
-    than the declared limit. What it prints is in T3's server log, where T3
-    sends the reader.
-
-    Scenario Outline: With the kernel holding <held> scopes, the launcher of scope <scopes> <outcome>
-      Given a launcher started in the scope "t3code-claude-0000000<scopes>.scope" of the slice "app-t3code-agents-18b8ec851b3f.slice"
-      And that slice runs <scopes> agent scopes and its kernel limit reads "<held>"
-      When the launcher asks whether it may start
-      Then the launcher <outcome>
-
-      Examples:
-        | held | scopes | outcome             |
-        | 6    | 1      | starts its agent    |
-        | 6    | 4      | starts its agent    |
-        | 6    | 5      | refuses the session |
-        | 6    | 6      | refuses the session |
-        | max  | 9      | starts its agent    |
-        | 2    | 9      | starts its agent    |
-
-    Scenario: The refusal names the limit, where it is declared and both ways out
-      Given a launcher started in the scope "t3code-claude-00000005.scope" of the slice "app-t3code-agents-18b8ec851b3f.slice"
-      And that slice runs 5 agent scopes and its kernel limit reads "6"
-      When the launcher asks whether it may start
-      Then the launcher refuses the session, saying:
-        """
-        AGENT_SESSION_REFUSED: this worker already runs 4 agent sessions and its limit is 4 (agentSessionLimit in the fleet configuration), so this one was not started. End a session that is no longer needed and send the message again, or raise agentSessionLimit in fleet.json and run homelab converge.
-        """
-
-    Scenario Outline: A launcher started <where> is never refused
-      T3 asks a launcher for its version and its models from its own unit,
-      outside any scope: those must answer whatever runs.
-      Given a launcher started in the cgroup "<cgroup>" of the user manager
-      And the kernel limit beside it reads "1"
-      When the launcher asks whether it may start
-      Then the launcher starts its agent
-
-      Examples:
-        | where                     | cgroup                                                                                   |
-        | by T3's own unit          | app.slice/t3code-headless.service                                                        |
-        | in the slice T3 probes in | app.slice/app-t3code.slice/app-t3code-agents.slice/t3code-opencode-service-00000001.scope |
-        | from a terminal           | app.slice/app-org.gnome.Terminal.slice/vte-spawn-00000001.scope                           |

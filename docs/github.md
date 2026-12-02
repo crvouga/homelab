@@ -81,16 +81,7 @@ A `sync` fails with `github:sync` when the node cannot be signed in.
 | `github:org-access`     | Single sign-on has authorised the token for each declared organisation.                                                                                                 |
 | `github:git-credential` | git asks gh for its GitHub credential.                                                                                                                                  |
 | `worker:github-sync`    | Why a worker is not signed in: `GITHUB_TOKEN_MISSING`, `GITHUB_TOKEN_REJECTED`, `GITHUB_LOGIN_MISMATCH`, `GITHUB_UNREACHABLE`.                                          |
-| `auth:copilot`          | Copilot CLI uses the node's GitHub sign-in; fails `not-signed-in` without one and `COPILOT_TOKEN_UNSUPPORTED` for a classic token.                                      |
 | `github:workflow`       | From `check-github`: the first step of clone, branch, commit, push, pull request, checks and comment that failed.                                                       |
-
-## Copilot CLI
-
-Copilot CLI takes the token gh holds when it has none of its own, so the
-node's GitHub sign-in is its sign-in. It accepts OAuth, GitHub App user and
-fine-grained tokens with the Copilot Requests permission, not classic
-personal access tokens. Whether the account is entitled to Copilot is not
-measured; no prompt is sent.
 
 ## Verifying the whole workflow
 

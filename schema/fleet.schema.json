@@ -363,43 +363,6 @@
               "type": "string",
               "pattern": "^https://[A-Za-z0-9.-]+$",
               "description": "Public HTTPS origin of the CLI proxy every node uses."
-            },
-            "accounts": {
-              "type": "object",
-              "additionalProperties": false,
-              "description": "How provider accounts signed in on the proxy are watched and chosen. See docs/accounts.md.",
-              "properties": {
-                "minimumUsable": {
-                  "type": "integer",
-                  "minimum": 1,
-                  "description": "proxy:account:<provider> warns when a provider has fewer usable accounts than this (default 2) and fails when it has none."
-                },
-                "selection": {
-                  "type": "object",
-                  "description": "Per provider (claude, codex): which account an unpinned request goes to first. Accounts cooling down are always skipped.",
-                  "additionalProperties": {
-                    "type": "object",
-                    "additionalProperties": false,
-                    "required": ["strategy"],
-                    "properties": {
-                      "strategy": {
-                        "enum": [
-                          "fill-first",
-                          "round-robin",
-                          "least-recently-limited"
-                        ]
-                      },
-                      "order": {
-                        "type": "array",
-                        "items": {
-                          "type": "string"
-                        },
-                        "description": "Account labels (sign-in emails) first, in this order; the others follow in the order of their routing prefix."
-                      }
-                    }
-                  }
-                }
-              }
             }
           }
         },
@@ -506,7 +469,6 @@
         "githubLogin",
         "vaultUser",
         "toolchain",
-        "agentProfile",
         "unattendedSudo",
         "persistentT3",
         "neverSleep"
@@ -539,9 +501,6 @@
         },
         "toolchain": {
           "const": "mise.lock"
-        },
-        "agentProfile": {
-          "const": "proxy"
         },
         "unattendedSudo": {
           "const": true
@@ -676,7 +635,11 @@
       "dependentSchemas": {
         "targetUsedPercent": {
           "required": ["disposable"],
-          "properties": { "disposable": { "const": true } }
+          "properties": {
+            "disposable": {
+              "const": true
+            }
+          }
         }
       },
       "description": "How the disk GC of every node, workers and manager, treats what is on its disk (docs/ubuntu-sync.md, Disk GC).",
@@ -725,20 +688,6 @@
         "pairOnEnrollment": {
           "type": "boolean",
           "description": "Allow first T3 pairing for enrolled workers over their verified connection. Omit to ask during interactive sync; false keeps pairing manual."
-        },
-        "requiredModels": {
-          "type": "object",
-          "description": "Models T3 must offer, and the proxy must serve, for every account of a tool, by tool (claude, codex, opencode).",
-          "propertyNames": {
-            "pattern": "^[a-zA-Z][a-zA-Z0-9_-]{0,63}$"
-          },
-          "additionalProperties": {
-            "type": "array",
-            "items": {
-              "type": "string",
-              "pattern": "^[A-Za-z0-9._:-]{1,128}$"
-            }
-          }
         }
       }
     },

@@ -117,11 +117,10 @@ Feature: The policy a worker's T3 has loaded is measured, never assumed
 
   Rule: The staged policy keeps linked environments on
 
-    Scenario: A worker's policy turns linked environments on beside the provider instances it locks
+    Scenario: A worker's policy turns linked environments on and locks nothing else
       The manager pairs with a replaced worker's T3 without a person, which
-      both T3s allow only with linked environments on.
-      When the policy for a worker with the provider instance "codex" is composed
-      Then the policy sets these settings:
-        | setting                   | value              | locked |
-        | linkedEnvironmentsEnabled | true               | true   |
-        | providerInstances.codex   | {"driver":"codex"} | true   |
+      both T3s allow only with linked environments on. The providers a T3
+      offers are its own: the policy names none.
+      Then the managed policy sets these settings:
+        | setting                   | value | locked |
+        | linkedEnvironmentsEnabled | true  | true   |

@@ -245,13 +245,3 @@ class FleetSingleton(unittest.TestCase):
         self.assertFalse([call for call in self.calls if any(word in call for word in restarts)])
         self.assert_within_boundary()
 
-    def test_proxy_claims_the_claude_code_version_the_fleet_runs(self):
-        repository = self.root / 'repo'
-        repository.mkdir()
-        self.assertIsNone(fleet.claude_pin(repository))
-        (repository / 'mise.toml').write_text('[tools]\nclaude = "9.8.7"\ncodex = "1.0.0"\n')
-        self.assertEqual(fleet.claude_pin(repository), '9.8.7')
-        command = fleet.declared(self.root, apply=True)
-        pin = fleet.claude_pin()
-        self.assertRegex(pin, r'^\d+\.\d+\.\d+$')
-        self.assertEqual(command[command.index('declared') + 1:], ['--claude-version', pin, '--apply'])

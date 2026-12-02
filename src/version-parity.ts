@@ -1,7 +1,3 @@
-import {
-  ADDITIONAL_PROVIDER_CLIS,
-  NATIVE_AGENTS,
-} from './agents/native-verify';
 import type { FleetDefinition } from './definition';
 import { idesOf } from './ide/definition';
 import type { ManagerNode, ManagerReport } from './manager-sync';
@@ -42,10 +38,6 @@ export function pendingVersions(
     'beszel:connection',
     'beszel:freshness',
     'beszel:agent-version',
-    ...[
-      ...NATIVE_AGENTS.map((agent) => agent.name),
-      ...ADDITIONAL_PROVIDER_CLIS,
-    ].map((name) => 'agent:' + name + ':version'),
     ...(idesOf(definition).includes('t3')
       ? [
           't3:version',

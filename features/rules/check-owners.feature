@@ -21,7 +21,7 @@ Feature: Every check is repaired by a recipe, or says why only a person can
       | tailscale:online        | network      |
       | state:replica           | state        |
       | tool:node               | workspace    |
-      | auth:codex              | login:codex  |
+      | auth:github             | login:github |
       | tailscale:identity      | a person     |
       | ssh:host-key            | a person     |
       | worker:power-loss-recovery | power     |

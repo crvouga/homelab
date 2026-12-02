@@ -212,8 +212,8 @@ Feature: converge converges every worker on one approved revision
   Scenario: Warnings and skips are reported, and a run in which nothing failed is ready
     Given deploying a worker reports these checks:
       | id                         | status | summary                       |
-      | configuration:apply        | pass   | ok                            |
-      | provider:codex:inference   | warn   | PROVIDER_UPSTREAM_UNAVAILABLE |
+      | workstation:configuration  | pass   | ok                            |
+      | beszel:leftover            | warn   | LEFTOVER_FOUND                |
       | worker:power-loss-recovery | skip   | unobservable                  |
     When converge applies the approved revision
     Then the fleet is ready

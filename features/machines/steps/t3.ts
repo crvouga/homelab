@@ -1,4 +1,5 @@
 import { expect } from 'bun:test';
+import policy from '../../../ansible/ubuntu/t3/policy.json';
 import {
   chmodSync,
   copyFileSync,
@@ -16,7 +17,6 @@ import {
   policyPlayVariables,
   stableWorkspace,
   verifyT3Policy,
-  workerPolicy,
 } from '../../../src/platform/t3-policy';
 import { convergeT3Route } from '../../../src/platform/t3-route';
 import {
@@ -195,17 +195,8 @@ Then(
   }
 );
 
-const composed = new WeakMap<object, ReturnType<typeof workerPolicy>>();
-
-When(
-  'the policy for a worker with the provider instance {string} is composed',
-  (world, instance: string) => {
-    composed.set(world, workerPolicy({ [instance]: { driver: instance } }));
-  }
-);
-
-Then('the policy sets these settings:', (world, table: DataTable) => {
-  const settings = composed.get(world)!.settings as Record<string, unknown>;
+Then('the managed policy sets these settings:', (_world, table: DataTable) => {
+  const settings = policy.settings as Record<string, unknown>;
   expect(settings).toEqual(
     Object.fromEntries(
       table.hashes().map((row) => [

@@ -3,10 +3,8 @@ Feature: A declared limit on agent sessions refuses the next session of a runnin
   The limit of `features/machines/agent-session-limit.feature`, for real: the
   T3 Code server the fleet pins runs in the user manager of a disposable
   Ubuntu machine, the baseline's own tasks declare the limit there, and
-  sessions are started through T3. One provider starts its agents through a
-  stand-in for a fleet launcher that asks the launcher's own question; the
-  other starts them directly, as a provider added by hand does. Agents only
-  wait: this proves what is started and what is refused, not a conversation.
+  sessions are started through T3 by a provider whose agents only wait: this
+  proves what is started and what is refused, not a conversation.
 
   It lives beside the monitoring agent because the disposable systemd machine
   does. Runs only when HOMELAB_TEST_AGENT_BOX is set, because it downloads
@@ -19,22 +17,14 @@ Feature: A declared limit on agent sessions refuses the next session of a runnin
     And no agent session runs
 
   Scenario: The worker's own unit holds the kernel's limit on the slice T3 owns, and no other
-    Given 1 agent sessions were started through the fleet launcher
+    Given 1 agent sessions were started directly
     Then the slice T3 owns admits "4" scopes
     And the slice T3 probes scope support in admits "max" scopes
     And the capacity probe reports "agentlimitunit=4"
     And applying the baseline again changes nothing
 
-  Scenario: The session above the limit is refused by the launcher, which says why
-    Given 2 agent sessions were started through the fleet launcher
-    When another session is started through the fleet launcher
-    Then T3 reports that its provider exited with code 75 before it started
-    And T3's server log says "AGENT_SESSION_REFUSED: this worker already runs 2 agent sessions and its limit is 2 (agentSessionLimit in the fleet configuration), so this one was not started."
-    And 2 agent scopes run
-
-  Scenario: An agent T3 starts with no fleet launcher is refused by the kernel, two scopes higher
-    Nothing asks on its behalf, so it is the kernel that refuses, and T3 can
-    only say that the provider exited.
+  Scenario: The session above the limit is refused by the kernel, two scopes higher
+    The kernel refuses, and T3 can only say that the provider exited.
     Given 4 agent sessions were started directly
     When another session is started directly
     Then T3 reports that its provider exited with code 1 before it started
@@ -42,11 +32,11 @@ Feature: A declared limit on agent sessions refuses the next session of a runnin
     And 4 agent scopes run
 
   Scenario: Ending a session admits the next one
-    Given 2 agent sessions were started through the fleet launcher
+    Given 4 agent sessions were started directly
     And one of them ended
-    When another session is started through the fleet launcher
-    Then 2 agent scopes run
-    And 3 agents were started through the fleet launcher
+    When another session is started directly
+    Then 4 agent scopes run
+    And 5 agents were started directly
 
   Scenario: Stopping the unit lifts the limit without a sync
     The way back for someone at the worker.

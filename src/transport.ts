@@ -1,5 +1,4 @@
 import { managedProbeTarget } from './managed-source';
-import type { ConfigurationRequest } from './configure';
 import { remoteCommand, sshFailure, sshArgs } from './ssh';
 import { cleanCheck, decodeSnapshot, validCheck } from './protocol';
 import { record } from './config';
@@ -21,8 +20,7 @@ export async function bundleProbe(): Promise<string> {
 export interface RemoteOptions {
   source: string;
   timeoutMs: number;
-  action: 'probe' | 'sync' | 'repair' | 'configure' | 'accounts';
-  configuration?: ConfigurationRequest;
+  action: 'probe' | 'sync' | 'repair';
   repairs?: AutomatedRepair[];
   expected?: Fingerprint;
   pull?: boolean;
@@ -41,13 +39,11 @@ export async function inspectRemote(
       return { node: node.id, checks: [sshFailure(preflight)] };
   }
   const target =
-    (options.action === 'probe' || options.action === 'accounts') &&
-    options.expected
+    options.action === 'probe' && options.expected
       ? await managedProbeTarget(node, options.expected.head, run)
       : { node, checks: [] };
   const command = remoteCommand(target.node, {
     action: options.action,
-    configuration: options.configuration,
     node: target.node,
     apply: options.action !== 'probe',
     repairs: options.repairs,

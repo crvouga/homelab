@@ -4,7 +4,6 @@ import './steps/seam';
 import './steps/profile';
 import './steps/client-settings';
 import './steps/customizations';
-import './steps/models';
 import './steps/manager';
 import './steps/pairing';
 import './steps/mesh';

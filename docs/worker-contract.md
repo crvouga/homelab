@@ -98,7 +98,7 @@ it is established:
 | Need                                                  | Desktop app? | Established by                                                                                                                                                                                                                                                                |
 | ----------------------------------------------------- | ------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Agent turns, worktrees, builds                        | no           | T3 starts each agent with `systemd-run --user --scope` into `app-t3code-agents.slice`, a scope of the user manager and never of T3's unit. The VM test starts one with the environment of the headless server's own process and finds it there, under the managed limits      |
-| Provider sign-in                                      | no           | A worker holds no login: every launcher reaches the provider through the CLI proxy (`docs/accounts.md`), and the provider instances are in the staged policy (`t3-policy.yml`), which a headless worker loads the same way                                                    |
+| Provider sign-in                                      | no           | T3 Code signs in each provider on the worker itself; homelab holds no provider login.                                                                                                                                                                                         |
 | Pairing with the manager                              | no           | The manager has the worker mint a code with the pinned `t3 auth pairing create --json` over SSH and links it through its own T3 (`src/t3/peer-link.ts`, `src/t3/mesh.ts`); `~/.t3` and with it the environment identity are kept. The VM test mints a code against the server |
 | The IDE interface (`src/ide/t3.ts`, #98)              | no           | What the manager measures of a worker's T3 is the private route, the environment identity at `/.well-known/t3/environment`, the link and the version: all served by the server on `127.0.0.1:3773`, the same address as the desktop app                                       |
 | Browser tests (Playwright, Storybook)                 | no           | The `web` tool profile installs a pinned headless Chromium (`tasks/browser.yml`), checked by `worker:browser`. The VM test launches it with the server's environment and no display                                                                                           |
@@ -293,16 +293,10 @@ Neither T3 Code nor systemd can count those scopes, so the kernel does. The
 user unit `personal-fleet-agent-session-limit.service` of the worker's own
 user manager writes `cgroup.max.descendants` on that slice, two scopes above
 the declared limit, and looks again every two seconds because the slice
-exists only while an agent runs. Two things then refuse:
-
-| Started                  | Refused by                             | What T3 shows                                                                                              |
-| ------------------------ | -------------------------------------- | ---------------------------------------------------------------------------------------------------------- |
-| Through a fleet launcher | The launcher, above the limit          | The thread failed, "exited with code 75 before it started"; `AGENT_SESSION_REFUSED` in T3's server log     |
-| With no fleet launcher   | The kernel, two scopes above the limit | The thread failed, "exited with code 1 before it started"; `Failed to create cgroup` in the user's journal |
-
-T3 Code reports only how a provider ended, so the launcher is the one place a
-refusal can say why; the text T3 shows is its own. `worker:agent-sessions`
-says when a worker is at its limit, and fails with
+exists only while an agent runs. The kernel then refuses the next agent two
+scopes above the declared limit: the thread fails, "exited with code 1 before
+it started", and `Failed to create cgroup` is in the user's journal.
+`worker:agent-sessions` says when a worker is at its limit, and fails with
 `AGENT_SESSION_LIMIT_INACTIVE` when a declared limit is not held.
 
 Ending a session admits the next one. To lift the limit at once on a worker,

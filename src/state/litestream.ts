@@ -1,7 +1,7 @@
 import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join } from 'node:path';
 import { stringify } from 'yaml';
-import { pinnedPath } from '../agents/toolchain';
+import { pinnedPath } from '../pinned-path';
 import { PACKAGE_ROOT } from '../package-info';
 import type { Runner } from '../types';
 import type { Bucket } from './bucket';

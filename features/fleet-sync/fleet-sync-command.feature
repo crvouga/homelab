@@ -99,12 +99,12 @@ Feature: homelab converge refuses before it changes anything
         | converge --maintenance-reboot --dry-run |
         | fleet-unknown                         |
         | fleet doctor                          |
-        | converge --restart-busy --only accounts |
+        | converge --restart-busy --only legacy-monitoring |
         | converge --restart-busy --schedule enable |
         | converge --allow-unmerged --schedule enable |
-        | converge --allow-unmerged --only accounts |
+        | converge --allow-unmerged --only legacy-monitoring |
         | converge --allow-mise-downgrade --schedule enable |
-        | converge --allow-mise-downgrade --only accounts |
+        | converge --allow-mise-downgrade --only legacy-monitoring |
         | converge --measure-mise |
         | converge --measure-mise --revision aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa --dry-run |
         | converge --measure-mise --revision aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa --allow-mise-downgrade |

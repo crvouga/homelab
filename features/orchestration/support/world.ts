@@ -1,4 +1,3 @@
-import type { ConfigurationRequest } from '../../../src/configure';
 import type { FleetDefinition } from '../../../src/definition';
 import type { ManagerReport } from '../../../src/manager-sync';
 import type { BootstrapPayload } from '../../../src/remote-bootstrap';
@@ -118,11 +117,6 @@ export class OrchestrationWorld extends World {
     /** Every file of the directory as it was before the command ran. */
     before: Map<string, string>;
   } = { before: new Map() };
-
-  configuration: {
-    request?: ConfigurationRequest;
-    receipt?: string | null;
-  } = {};
 }
 
 export const orchestration = steps<OrchestrationWorld>();

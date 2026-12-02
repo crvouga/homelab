@@ -144,7 +144,7 @@ export interface FleetDefinition {
   canary?: string;
   services: {
     /** Public HTTPS origin of the CLI proxy every node uses. */
-    proxy: { endpoint: string; accounts?: AccountPolicy };
+    proxy: { endpoint: string };
     monitoring: {
       hubPort: 8443;
       /** Public dashboard origin. */
@@ -196,22 +196,6 @@ export interface StoragePolicy {
 export const disposableStorage = (
   definition: Pick<FleetDefinition, 'storage'>
 ): boolean => definition.storage?.disposable === true;
-/** How provider accounts are watched and chosen (src/accounts/). */
-export interface AccountPolicy {
-  /** Fewer usable accounts of a provider than this is a warning; none fails. */
-  minimumUsable?: number;
-  /** Per provider (`claude`, `codex`): which account an
-   * unpinned request goes to first. Accounts cooling down are skipped.
-   */
-  selection?: Record<string, AccountSelection>;
-}
-export interface AccountSelection {
-  strategy: 'fill-first' | 'round-robin' | 'least-recently-limited';
-  /** Account labels (sign-in emails) first, in this order; the others
-   * follow in the order of their routing prefix.
-   */
-  order?: string[];
-}
 export interface HubBackups {
   /** Cron expression of the hub's backup schedule. */
   schedule: string;
@@ -877,7 +861,7 @@ function services(value: unknown): FleetDefinition['services'] {
   const fields = object(value, '$.services');
   keys(fields, ['proxy', 'monitoring'], '$.services');
   const proxy = object(fields['proxy'], '$.services.proxy');
-  keys(proxy, ['endpoint', 'accounts'], '$.services.proxy');
+  keys(proxy, ['endpoint'], '$.services.proxy');
   return {
     proxy: {
       endpoint: text(
@@ -886,9 +870,6 @@ function services(value: unknown): FleetDefinition['services'] {
         '$.services.proxy.endpoint',
         'an https origin without a path'
       ),
-      ...(proxy['accounts'] === undefined
-        ? {}
-        : { accounts: accountPolicy(proxy['accounts']) }),
     },
     monitoring: monitoringService(fields['monitoring']),
   };
@@ -902,62 +883,6 @@ function block<T>(path: string, parse: () => T): T {
       throw error;
     return fail(path, error.message, 'something else');
   }
-}
-const STRATEGIES = ['fill-first', 'round-robin', 'least-recently-limited'];
-function accountPolicy(value: unknown): AccountPolicy {
-  const path = '$.services.proxy.accounts';
-  const fields = object(value, path);
-  keys(fields, ['minimumUsable', 'selection'], path);
-  const { minimumUsable, selection } = fields;
-  if (
-    minimumUsable !== undefined &&
-    !(Number.isInteger(minimumUsable) && Number(minimumUsable) >= 1)
-  )
-    fail(`${path}.minimumUsable`, 'an integer of at least 1', minimumUsable);
-  return {
-    ...(minimumUsable === undefined
-      ? {}
-      : { minimumUsable: minimumUsable as number }),
-    ...(selection === undefined
-      ? {}
-      : { selection: selectionPolicies(selection, `${path}.selection`) }),
-  };
-}
-function selectionPolicies(
-  value: unknown,
-  path: string
-): Record<string, AccountSelection> {
-  const fields = object(value, path);
-  const providers: Record<string, AccountSelection> = {};
-  for (const [provider, entry] of Object.entries(fields)) {
-    if (!/^[a-z][a-z0-9-]{0,31}$/.test(provider))
-      fail(`${path}.${provider}`, 'a provider name', provider);
-    providers[provider] = accountSelection(entry, `${path}.${provider}`);
-  }
-  return providers;
-}
-function accountSelection(entry: unknown, path: string): AccountSelection {
-  const fields = object(entry, path);
-  keys(fields, ['strategy', 'order'], path);
-  if (!STRATEGIES.includes(String(fields['strategy'])))
-    fail(
-      `${path}.strategy`,
-      `one of ${STRATEGIES.join(', ')}`,
-      fields['strategy']
-    );
-  const { order } = fields;
-  if (
-    order !== undefined &&
-    !(
-      Array.isArray(order) &&
-      order.every((label) => typeof label === 'string' && ACCOUNT.test(label))
-    )
-  )
-    fail(`${path}.order`, 'a list of account email addresses', order);
-  return {
-    strategy: fields['strategy'] as AccountSelection['strategy'],
-    ...(order ? { order: order as string[] } : {}),
-  };
 }
 function monitoringService(
   value: unknown
@@ -1090,7 +1015,6 @@ const POLICY: Record<string, string> = {
   githubLogin: 'a GitHub login',
   vaultUser: 'a Vault user name',
   toolchain: '"mise.lock"',
-  agentProfile: '"proxy"',
   unattendedSudo: 'true',
   persistentT3: 'true',
   neverSleep: 'true',

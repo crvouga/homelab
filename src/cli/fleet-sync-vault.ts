@@ -265,8 +265,7 @@ function unreachable(node: FleetNode): Check {
  * unreachable (`secretsLogin` in src/secrets.ts tells them the same way). Renewal does not keep every
  * login alive (`loginEndsIn`), so a login about to end warns while a person
  * can still log in again. A lapsed session needs one login by a person, and
- * until then agents on the manager use the proxy client key they last read
- * (src/agents/secrets.ts).
+ * until then the manager keeps the secrets it last read.
  */
 export async function holdManagerVault(
   run: Runner,

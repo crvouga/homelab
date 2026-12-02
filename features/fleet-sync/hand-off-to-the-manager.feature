@@ -59,7 +59,7 @@ Feature: converge started on a worker is handed to the manager
 
   Rule: Every option of the request reaches the manager, or is known not to
     A request that loses an option on the way is another request: an
-    accounts-only one would become a full sync.
+    scoped one would become a full sync.
 
     Scenario: No option of converge is dropped without a reason
       An option added to converge fails here until it is listed with what
@@ -82,7 +82,7 @@ Feature: converge started on a worker is handed to the manager
         | --no-restart-busy      | --no-restart-busy                            | --no-restart-busy                                                       |
         | --node                 | --node w1 --node w2                         | --node w1 --node w2                                                     |
         | --non-interactive      | --non-interactive                           | --non-interactive                                                       |
-        | --only                 | --only accounts                             | --only accounts                                                         |
+        | --only                 | --only legacy-monitoring                             | --only legacy-monitoring                                                         |
         | --restart-busy         | --restart-busy                              | --restart-busy                                                          |
         | --revision             | --revision bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb | nothing: the hand-off names the revision the worker selected     |
         | --rollback             | --rollback                                  | nothing: it is refused on a worker                                      |
@@ -92,7 +92,7 @@ Feature: converge started on a worker is handed to the manager
         | --workspace            | --workspace /checkout                       | nothing: the manager runs from its own checkout of the revision         |
         | --yes                  | --yes                                       | --yes                                                                   |
 
-    Scenario: An accounts-only request stays accounts-only, on the manager's installed launcher
+    Scenario: A scoped request stays scoped, on the manager's installed launcher
       Workers keep the revision they run, and so does the manager: the
       request names no revision, so neither the guard nor the revision's run
       script, which installs that revision's toolchain, has anything to do.
@@ -101,19 +101,19 @@ Feature: converge started on a worker is handed to the manager
         #!/bin/sh
         echo run
         """
-      When a worker prepares to hand "converge --only accounts --node w1 --json" at revision "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa" to the manager
-      Then the manager is asked to run exactly "homelab converge --node w1 --only accounts --json"
+      When a worker prepares to hand "converge --only legacy-monitoring --node w1 --json" at revision "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa" to the manager
+      Then the manager is asked to run exactly "homelab converge --node w1 --only legacy-monitoring --json"
       But what the manager is asked to run does not contain "fleet-revision-guard"
       And what the manager is asked to run does not contain "fleet-manager-run"
 
-    Scenario: converge --only accounts started on a worker runs the accounts-only sync on the manager
+    Scenario: converge --only legacy-monitoring started on a worker runs the scoped run on the manager
       Given this machine is a worker, where no command is found
       And the manager answers the hand-off with exit code 0 and:
         """
         {"ok":true}
         """
-      When converge is started with "--only accounts --json"
-      Then the manager was asked to run exactly "homelab converge --only accounts --json"
+      When converge is started with "--only legacy-monitoring --json"
+      Then the manager was asked to run exactly "homelab converge --only legacy-monitoring --json"
       And the result is exactly exit code 0 and the report:
         """
         {"ok":true}

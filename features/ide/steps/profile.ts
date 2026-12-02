@@ -1,5 +1,11 @@
 import { expect } from 'bun:test';
-import { mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
+import {
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  statSync,
+  writeFileSync,
+} from 'node:fs';
 import { join } from 'node:path';
 import type { DataTable } from '../../support/gherkin';
 import {
@@ -7,6 +13,7 @@ import {
   reconcileProfile,
   type ProfileChange,
 } from '../../../src/t3/profile';
+import { retireManagedProviders } from '../../../src/t3/retire-providers';
 import { ide, type IdeWorld } from './world';
 import { readWith } from './seam';
 
@@ -139,3 +146,38 @@ When(
     readWith(world, 't3', { profile: JSON.parse(profile) });
   }
 );
+
+// ── Provider instances an earlier release added ──────────────────────────
+
+const record = (world: IdeWorld): string =>
+  join(world.t3Home, 'userdata/personal-managed.json');
+
+Given(
+  'the fleet recorded the provider instance {string} as its own',
+  (world, id: string) => {
+    writeFileSync(
+      record(world),
+      JSON.stringify({
+        version: 1,
+        target: settingsPath(world),
+        instances: [id],
+      })
+    );
+  }
+);
+
+When('the legacy provider instances are retired', async (world) => {
+  world.checks = [await retireManagedProviders(world.t3Home, true)];
+});
+
+When('the legacy provider instances are previewed', async (world) => {
+  world.checks = [await retireManagedProviders(world.t3Home, false)];
+});
+
+Then('the fleet no longer holds a record of provider instances', (world) => {
+  expect(existsSync(record(world))).toBe(false);
+});
+
+Then('the fleet still holds a record of provider instances', (world) => {
+  expect(existsSync(record(world))).toBe(true);
+});

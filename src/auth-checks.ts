@@ -2,7 +2,7 @@ import { resolveVaultConfig, usesVault } from './vault-config';
 import { fleet as definition } from './fleet-config';
 import { workerReadiness } from './worker-readiness';
 import { record } from './config';
-import { codingAuth, serviceAuth } from './service-auth';
+import { serviceAuth } from './service-auth';
 import { launcherCheck } from './workstation-checks';
 import { toolchainChecks } from './toolchain-checks';
 import { workerSelection } from '../bootstrap/worker-tools';
@@ -18,8 +18,6 @@ export async function authCheck(
 ): Promise<Check[]> {
   if (capability === 'worker') return workerReadiness(run, nodeId, root);
   if (capability === 't3') return t3Checks(run, nodeId !== undefined);
-  if (capability === 'codex' || capability === 'claude')
-    return codingAuth(capability, run);
   if (capability === 'services') return serviceAuth(run);
   if (capability === 'workstation') return [await launcherCheck(run)];
   if (capability === 'github')

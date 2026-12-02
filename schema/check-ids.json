@@ -3,243 +3,11 @@
   "version": 1,
   "checks": [
     {
-      "id": "accounts:native-login",
-      "meaning": "This machine holds no provider login of its own outside the proxy.",
-      "severity": "required",
-      "repair": {
-        "manual": "It needs a person: a sign-in, an approval or a choice only the operator can make."
-      }
-    },
-    {
-      "id": "accounts:roster-current",
-      "meaning": "This machine offers exactly the accounts of the proxy's current account roster.",
-      "severity": "required",
-      "repair": {
-        "manual": "The roster reaches every node with homelab converge --only accounts, run from the manager."
-      }
-    },
-    {
-      "id": "accounts:verification",
-      "meaning": "The provider accounts this machine offers were verified; fails when verification could not run.",
-      "severity": "required",
-      "repair": {
-        "manual": "It reports how a command or a run went, not the state of a machine: repeat the command once its remedy is followed."
-      }
-    },
-    {
-      "id": "agent:*:*:*",
-      "meaning": "A coding agent launches with its fleet profile on this machine.",
-      "severity": "required",
-      "repair": {
-        "manual": "Re-converge the machine with converge; an agent that needs a sign-in is a person’s."
-      }
-    },
-    {
-      "id": "agent:*:account-*:session",
-      "meaning": "An agent instance of one proxy account is signed in and usable on this machine.",
-      "severity": "required",
-      "repair": {
-        "manual": "Re-converge the machine with converge; an agent that needs a sign-in is a person’s."
-      }
-    },
-    {
-      "id": "agent:*:removed-*:session",
-      "meaning": "This machine offers no agent instance for an account the proxy no longer holds.",
-      "severity": "required",
-      "repair": {
-        "manual": "Re-converge the machine with converge; an agent that needs a sign-in is a person’s."
-      }
-    },
-    {
-      "id": "agent:claude",
-      "meaning": "A coding agent CLI is installed at its pinned version on this machine.",
-      "severity": "required",
-      "repair": {
-        "manual": "Re-converge the machine with converge; an agent that needs a sign-in is a person’s."
-      }
-    },
-    {
-      "id": "agent:claude:session",
-      "meaning": "The shared account of a coding agent is signed in and usable.",
-      "severity": "required",
-      "repair": {
-        "manual": "Re-converge the machine with converge; an agent that needs a sign-in is a person’s."
-      }
-    },
-    {
-      "id": "agent:claude:version",
-      "meaning": "A coding agent runs the version the fleet pins.",
-      "severity": "required",
-      "repair": {
-        "manual": "Re-converge the machine with converge; an agent that needs a sign-in is a person’s."
-      }
-    },
-    {
-      "id": "agent:codex",
-      "meaning": "A coding agent CLI is installed at its pinned version on this machine.",
-      "severity": "required",
-      "repair": {
-        "manual": "Re-converge the machine with converge; an agent that needs a sign-in is a person’s."
-      }
-    },
-    {
-      "id": "agent:codex:session",
-      "meaning": "The shared account of a coding agent is signed in and usable.",
-      "severity": "required",
-      "repair": {
-        "manual": "Re-converge the machine with converge; an agent that needs a sign-in is a person’s."
-      }
-    },
-    {
-      "id": "agent:codex:version",
-      "meaning": "A coding agent runs the version the fleet pins.",
-      "severity": "required",
-      "repair": {
-        "manual": "Re-converge the machine with converge; an agent that needs a sign-in is a person’s."
-      }
-    },
-    {
-      "id": "agent:commands",
-      "meaning": "A worker's agent commands (claude, codex and the others) are the fleet's launchers, which sign in through the CLI proxy.",
-      "severity": "required",
-      "repair": {
-        "manual": "Re-converge the machine with converge; an agent that needs a sign-in is a person’s."
-      }
-    },
-    {
-      "id": "agent:copilot",
-      "meaning": "A coding agent CLI is installed at its pinned version on this machine.",
-      "severity": "required",
-      "repair": {
-        "manual": "Re-converge the machine with converge; an agent that needs a sign-in is a person’s."
-      }
-    },
-    {
-      "id": "agent:copilot:version",
-      "meaning": "A coding agent runs the version the fleet pins.",
-      "severity": "required",
-      "repair": {
-        "manual": "Re-converge the machine with converge; an agent that needs a sign-in is a person’s."
-      }
-    },
-    {
-      "id": "agent:cursor",
-      "meaning": "A coding agent CLI is installed at its pinned version on this machine.",
-      "severity": "required",
-      "repair": {
-        "manual": "Re-converge the machine with converge; an agent that needs a sign-in is a person’s."
-      }
-    },
-    {
-      "id": "agent:gemini",
-      "meaning": "A coding agent CLI is installed at its pinned version on this machine.",
-      "severity": "required",
-      "repair": {
-        "manual": "Re-converge the machine with converge; an agent that needs a sign-in is a person’s."
-      }
-    },
-    {
-      "id": "agent:gemini:version",
-      "meaning": "A coding agent runs the version the fleet pins.",
-      "severity": "required",
-      "repair": {
-        "manual": "Re-converge the machine with converge; an agent that needs a sign-in is a person’s."
-      }
-    },
-    {
-      "id": "agent:grok",
-      "meaning": "A coding agent CLI is installed at its pinned version on this machine.",
-      "severity": "required",
-      "repair": {
-        "manual": "Re-converge the machine with converge; an agent that needs a sign-in is a person’s."
-      }
-    },
-    {
-      "id": "agent:grok:session",
-      "meaning": "The shared account of a coding agent is signed in and usable.",
-      "severity": "required",
-      "repair": {
-        "manual": "Re-converge the machine with converge; an agent that needs a sign-in is a person’s."
-      }
-    },
-    {
-      "id": "agent:grok:version",
-      "meaning": "A coding agent runs the version the fleet pins.",
-      "severity": "required",
-      "repair": {
-        "manual": "Re-converge the machine with converge; an agent that needs a sign-in is a person’s."
-      }
-    },
-    {
-      "id": "agent:muse:session",
-      "meaning": "The shared account of a coding agent is signed in and usable.",
-      "severity": "required",
-      "repair": {
-        "manual": "Re-converge the machine with converge; an agent that needs a sign-in is a person’s."
-      }
-    },
-    {
-      "id": "agent:muse:version",
-      "meaning": "A coding agent runs the version the fleet pins.",
-      "severity": "required",
-      "repair": {
-        "manual": "Re-converge the machine with converge; an agent that needs a sign-in is a person’s."
-      }
-    },
-    {
-      "id": "agent:opencode",
-      "meaning": "A coding agent CLI is installed at its pinned version on this machine.",
-      "severity": "required",
-      "repair": {
-        "manual": "Re-converge the machine with converge; an agent that needs a sign-in is a person’s."
-      }
-    },
-    {
-      "id": "agent:profiles",
-      "meaning": "The fleet's agent profiles are written on this machine.",
-      "severity": "required",
-      "repair": {
-        "manual": "Re-converge the machine with converge; an agent that needs a sign-in is a person’s."
-      }
-    },
-    {
-      "id": "agent:service-environment",
-      "meaning": "The environment agent services start with is complete.",
-      "severity": "required",
-      "repair": {
-        "manual": "Re-converge the machine with converge; an agent that needs a sign-in is a person’s."
-      }
-    },
-    {
-      "id": "agent:t3",
-      "meaning": "A coding agent CLI is installed at its pinned version on this machine.",
-      "severity": "required",
-      "repair": {
-        "manual": "Re-converge the machine with converge; an agent that needs a sign-in is a person’s."
-      }
-    },
-    {
-      "id": "agent:verification",
-      "meaning": "Every coding agent was verified; fails when verification could not run.",
-      "severity": "required",
-      "repair": {
-        "manual": "Re-converge the machine with converge; an agent that needs a sign-in is a person’s."
-      }
-    },
-    {
       "id": "auth:aws",
       "meaning": "A required login or capability works in this process context.",
       "severity": "required",
       "repair": {
         "recipe": "login:aws"
-      }
-    },
-    {
-      "id": "auth:claude",
-      "meaning": "A required login or capability works in this process context.",
-      "severity": "required",
-      "repair": {
-        "recipe": "login:claude"
       }
     },
     {
@@ -251,30 +19,6 @@
       }
     },
     {
-      "id": "auth:codex",
-      "meaning": "A required login or capability works in this process context.",
-      "severity": "required",
-      "repair": {
-        "recipe": "login:codex"
-      }
-    },
-    {
-      "id": "auth:copilot",
-      "meaning": "Copilot CLI uses the node's GitHub sign-in with a token it accepts.",
-      "severity": "required",
-      "repair": {
-        "recipe": "login:copilot"
-      }
-    },
-    {
-      "id": "auth:gemini",
-      "meaning": "Not applicable: gemini has no sign-in of its own on this machine; its summary names the check that proves its access instead.",
-      "severity": "advisory",
-      "repair": {
-        "recipe": "login:gemini"
-      }
-    },
-    {
       "id": "auth:github",
       "meaning": "gh answers auth status in this context.",
       "severity": "required",
@@ -283,27 +27,11 @@
       }
     },
     {
-      "id": "auth:grok",
-      "meaning": "Not applicable: grok has no sign-in of its own on this machine; its summary names the check that proves its access instead.",
-      "severity": "advisory",
-      "repair": {
-        "manual": "It needs a person: a sign-in, an approval or a choice only the operator can make."
-      }
-    },
-    {
       "id": "auth:npm",
       "meaning": "A required login or capability works in this process context.",
       "severity": "required",
       "repair": {
         "recipe": "login:npm"
-      }
-    },
-    {
-      "id": "auth:opencode",
-      "meaning": "Not applicable: opencode has no sign-in of its own on this machine; its summary names the check that proves its access instead.",
-      "severity": "advisory",
-      "repair": {
-        "recipe": "login:opencode"
       }
     },
     {
@@ -686,14 +414,6 @@
     {
       "id": "bootstrap:toolchain",
       "meaning": "The pinned toolchain converged.",
-      "severity": "required",
-      "repair": {
-        "manual": "It reports how a command or a run went, not the state of a machine: repeat the command once its remedy is followed."
-      }
-    },
-    {
-      "id": "configuration:apply",
-      "meaning": "The node's configuration (agent profiles, launcher) was applied.",
       "severity": "required",
       "repair": {
         "manual": "It reports how a command or a run went, not the state of a machine: repeat the command once its remedy is followed."
@@ -1118,104 +838,8 @@
       "requirement": true
     },
     {
-      "id": "provider:claude:authentication",
-      "meaning": "A proxy provider authenticates unattended.",
-      "severity": "required",
-      "repair": {
-        "manual": "It needs a person: a sign-in, an approval or a choice only the operator can make."
-      }
-    },
-    {
-      "id": "provider:claude:inference",
-      "meaning": "A proxy provider answers a bounded inference round trip.",
-      "severity": "required",
-      "repair": {
-        "manual": "It needs a person: a sign-in, an approval or a choice only the operator can make."
-      }
-    },
-    {
-      "id": "provider:codex:authentication",
-      "meaning": "A proxy provider authenticates unattended.",
-      "severity": "required",
-      "repair": {
-        "manual": "It needs a person: a sign-in, an approval or a choice only the operator can make."
-      }
-    },
-    {
-      "id": "provider:codex:inference",
-      "meaning": "A proxy provider answers a bounded inference round trip.",
-      "severity": "required",
-      "repair": {
-        "manual": "It needs a person: a sign-in, an approval or a choice only the operator can make."
-      }
-    },
-    {
-      "id": "provider:gemini:authentication",
-      "meaning": "A proxy provider authenticates unattended.",
-      "severity": "required",
-      "repair": {
-        "manual": "It needs a person: a sign-in, an approval or a choice only the operator can make."
-      }
-    },
-    {
-      "id": "provider:gemini:inference",
-      "meaning": "A proxy provider answers a bounded inference round trip.",
-      "severity": "required",
-      "repair": {
-        "manual": "It needs a person: a sign-in, an approval or a choice only the operator can make."
-      }
-    },
-    {
-      "id": "provider:grok:authentication",
-      "meaning": "A proxy provider authenticates unattended.",
-      "severity": "required",
-      "repair": {
-        "manual": "It needs a person: a sign-in, an approval or a choice only the operator can make."
-      }
-    },
-    {
-      "id": "provider:grok:inference",
-      "meaning": "A proxy provider answers a bounded inference round trip.",
-      "severity": "required",
-      "repair": {
-        "manual": "It needs a person: a sign-in, an approval or a choice only the operator can make."
-      }
-    },
-    {
-      "id": "provider:muse:authentication",
-      "meaning": "A proxy provider authenticates unattended.",
-      "severity": "required",
-      "repair": {
-        "manual": "It needs a person: a sign-in, an approval or a choice only the operator can make."
-      }
-    },
-    {
-      "id": "provider:muse:inference",
-      "meaning": "A proxy provider answers a bounded inference round trip.",
-      "severity": "required",
-      "repair": {
-        "manual": "It needs a person: a sign-in, an approval or a choice only the operator can make."
-      }
-    },
-    {
-      "id": "provider:verification",
-      "meaning": "Every proxy provider was verified; fails when verification could not run.",
-      "severity": "required",
-      "repair": {
-        "manual": "It needs a person: a sign-in, an approval or a choice only the operator can make."
-      }
-    },
-    {
       "id": "proxy:*",
       "meaning": "A phase of the CLI proxy's reconciliation completed.",
-      "severity": "required",
-      "repair": {
-        "manual": "The CLI proxy is installed with homelab proxy install and its accounts are signed in by a person."
-      }
-    },
-    {
-      "id": "proxy:account:*",
-      "meaning": "A provider has at least one usable account signed in on the CLI proxy.",
       "severity": "required",
       "repair": {
         "manual": "The CLI proxy is installed with homelab proxy install and its accounts are signed in by a person."
@@ -1228,15 +852,6 @@
       "repair": {
         "manual": "The CLI proxy is installed with homelab proxy install and its accounts are signed in by a person."
       }
-    },
-    {
-      "id": "proxy:reachable-from",
-      "meaning": "This machine reaches the CLI proxy, and how fast.",
-      "severity": "required",
-      "repair": {
-        "manual": "The CLI proxy is installed with homelab proxy install and its accounts are signed in by a person."
-      },
-      "requirement": true
     },
     {
       "id": "repair:inputs",
@@ -1697,14 +1312,6 @@
       }
     },
     {
-      "id": "t3:account-roster",
-      "meaning": "The proxy account roster can be read without changing providers.",
-      "severity": "required",
-      "repair": {
-        "manual": "Approve first T3 pairing in interactive converge or with t3.pairOnEnrollment; a replaced worker is paired by replace or the next converge, and converge applies the rest."
-      }
-    },
-    {
       "id": "t3:api",
       "meaning": "The local T3 API answers.",
       "severity": "required",
@@ -1731,6 +1338,14 @@
     {
       "id": "t3:end-to-end",
       "meaning": "T3 relay and peer access, which need an operator test.",
+      "severity": "required",
+      "repair": {
+        "manual": "Approve first T3 pairing in interactive converge or with t3.pairOnEnrollment; a replaced worker is paired by replace or the next converge, and converge applies the rest."
+      }
+    },
+    {
+      "id": "t3:legacy-providers",
+      "meaning": "T3 holds no provider instance an earlier release of the fleet added.",
       "severity": "required",
       "repair": {
         "manual": "Approve first T3 pairing in interactive converge or with t3.pairOnEnrollment; a replaced worker is paired by replace or the next converge, and converge applies the rest."
@@ -1777,14 +1392,6 @@
       }
     },
     {
-      "id": "t3:models",
-      "meaning": "T3 offers only the declared models for every account instance the fleet manages.",
-      "severity": "advisory",
-      "repair": {
-        "manual": "Approve first T3 pairing in interactive converge or with t3.pairOnEnrollment; a replaced worker is paired by replace or the next converge, and converge applies the rest."
-      }
-    },
-    {
       "id": "t3:paired-access",
       "meaning": "The manager's T3 is linked to this worker.",
       "severity": "required",
@@ -1827,30 +1434,6 @@
     {
       "id": "t3:profile",
       "meaning": "The declared T3 settings are in place on this machine.",
-      "severity": "required",
-      "repair": {
-        "manual": "Approve first T3 pairing in interactive converge or with t3.pairOnEnrollment; a replaced worker is paired by replace or the next converge, and converge applies the rest."
-      }
-    },
-    {
-      "id": "t3:provider-names",
-      "meaning": "T3 lists the fleet's provider names.",
-      "severity": "required",
-      "repair": {
-        "manual": "Approve first T3 pairing in interactive converge or with t3.pairOnEnrollment; a replaced worker is paired by replace or the next converge, and converge applies the rest."
-      }
-    },
-    {
-      "id": "t3:providers",
-      "meaning": "T3's provider instances are the declared ones.",
-      "severity": "required",
-      "repair": {
-        "manual": "Approve first T3 pairing in interactive converge or with t3.pairOnEnrollment; a replaced worker is paired by replace or the next converge, and converge applies the rest."
-      }
-    },
-    {
-      "id": "t3:reconciliation",
-      "meaning": "T3 reconciliation can read and validate its local inputs.",
       "severity": "required",
       "repair": {
         "manual": "Approve first T3 pairing in interactive converge or with t3.pairOnEnrollment; a replaced worker is paired by replace or the next converge, and converge applies the rest."
@@ -2472,14 +2055,6 @@
     {
       "id": "worker:pressure-events",
       "meaning": "The pressure guard reports recent CPU, I/O and memory stops of agents.",
-      "severity": "required",
-      "repair": {
-        "manual": "Re-converge the worker with converge: it applies the whole worker policy at the approved revision."
-      }
-    },
-    {
-      "id": "worker:proxy-authentication",
-      "meaning": "The worker authenticates to the shared proxy.",
       "severity": "required",
       "repair": {
         "manual": "Re-converge the worker with converge: it applies the whole worker policy at the approved revision."

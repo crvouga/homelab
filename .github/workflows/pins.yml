@@ -25,20 +25,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        pin:
-          [
-            mise,
-            t3,
-            beszel,
-            ubuntu,
-            codex,
-            claude,
-            gemini,
-            copilot,
-            opencode,
-            grok,
-            cursor,
-          ]
+        pin: [mise, t3, beszel, ubuntu]
     runs-on: ubuntu-latest
     timeout-minutes: 20
     env:
@@ -64,7 +51,6 @@ jobs:
             ubuntu) summary=$(python3 ansible/ubuntu/tests/snapshot-pins.py --advance); bun install --frozen-lockfile; bunx --no-install prettier --write ansible/ubuntu/policy.json ;;
             beszel) summary=$(python3 .github/scripts/beszel-pin.py) ;;
             mise|t3) summary=$(bun bootstrap/pins.ts "$PIN") ;;
-            *) summary=$(python3 .github/scripts/provider-pin.py "$PIN") ;;
           esac
           echo "summary=$summary" >> "$GITHUB_OUTPUT"
       - name: Open the pull request

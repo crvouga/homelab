@@ -2,8 +2,6 @@ import { SOURCE_OPERATIONS } from './source-operations';
 import { commandCatalog } from './registry';
 import type { CommandSpec } from './contracts';
 
-const APPLIES = new Set(['converge-local', 't3-reconcile', 't3-remove']);
-
 /** Additive machine-readable discovery; the registry also drives the menu. */
 export function indexedCommands(search = '', group?: string) {
   return commandCatalog(search, group).map((entry) => ({
@@ -36,16 +34,6 @@ function execution(entry: CommandSpec) {
       authorization: 'command-invocation',
       preview: 'homelab state --json',
       note: 'Each flag is one explicit action on this manager’s fleet state. JSON selects output format; it does not prevent writes.',
-    };
-  if (APPLIES.has(entry.id))
-    return {
-      default: 'apply',
-      authorization: 'command-invocation',
-      preview: `homelab ${entry.id} --dry-run --json`,
-      note:
-        entry.id === 't3-reconcile'
-          ? '--import ID adopts an existing instance without reconciling. JSON selects output format; it does not prevent writes.'
-          : 'JSON selects output format; it does not prevent writes.',
     };
   if (entry.mutation)
     return {
