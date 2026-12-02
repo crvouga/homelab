@@ -416,7 +416,7 @@ and start the app on the manager and enable Remote workspaces under Settings →
 Experimental; it updates itself. Every `converge` then asks the app, through
 its own CLI, for a remote workspace for each worker that has none, named after
 the worker and pointed at the SSH alias `fleet.json` gives it, and measures
-that the manager's own SSH finds Git, `flock` and the fleet's coding agents
+that the manager's own SSH finds Git and `flock`
 there (`super:ssh`, `super:workspace`). The app connects with your SSH
 configuration, so a worker needs an `ssh` alias that works from a terminal on
 the manager. The `super:*` checks only warn, so an app that is closed never
