@@ -4,17 +4,14 @@ name: Load soak
 # worktrees while wip-guard, the disk GC and the recovery timer run, and probes
 # the T3 local API every second (ansible/ubuntu/tests/soak_fixture.py). It fails
 # on a probe above two seconds, a restart by the watchdog or a stop that needed
-# SIGKILL, for the headless and the desktop worker. It runs every night, by
-# hand, and for a change to the Ubuntu playbooks and scripts. It is not part of
-# the release gate: a pull request merges on the one required check of ci.yml.
+# SIGKILL, for the headless and the desktop worker. It runs every week and by
+# hand: the machine's boot and baseline take twenty minutes and the load
+# twenty more, which is longer than a night (thirty minutes). It never holds
+# a pull request or a release, and a failure queues an issue.
 on:
   schedule:
-    - cron: '47 3 * * *'
+    - cron: '47 3 * * 0'
   workflow_dispatch: {}
-  pull_request:
-    paths:
-      - 'ansible/ubuntu/**'
-      - '.github/workflows/soak.yml'
 permissions:
   contents: read
 concurrency:
@@ -28,7 +25,7 @@ jobs:
       matrix:
         kind: [headless, desktop]
     runs-on: ubuntu-latest
-    timeout-minutes: 150
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
@@ -44,7 +41,7 @@ jobs:
       - name: Run the soak
         env:
           FLEET_TEST_DESKTOP: ${{ matrix.kind == 'desktop' && '1' || '0' }}
-          FLEET_SOAK_SECONDS: ${{ github.event_name == 'pull_request' && '600' || '1200' }}
+          FLEET_SOAK_SECONDS: '1200'
         run: bun ansible/ubuntu/tests/run-vm.ts baseline
       # The probe series and the pressure of the soak, for whoever reads a
       # failure and for a slow trend, kept whether it passed or not.
@@ -61,3 +58,27 @@ jobs:
           include-hidden-files: true
           if-no-files-found: warn
           retention-days: 30
+  # A failed job is work to queue: one open issue, closed by the next green
+  # run of that same job.
+  queue:
+    name: Queue a failure
+    if: always()
+    needs: [soak]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version-file: package.json
+      - name: Queue a failure or close it
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TIER: soak
+          RESULTS: ${{ toJSON(needs) }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          HEAD_SHA: ${{ github.sha }}
+        run: bun .github/scripts/ci-issues.ts
