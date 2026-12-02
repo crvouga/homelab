@@ -6,7 +6,8 @@ import type { Check } from '../types';
  * launcher of the fleet, and recorded their ids in `personal-managed.json`.
  * The launchers are gone and T3 manages its own providers, so those
  * instances are removed once, and the record with them. An instance the
- * record does not name is never touched.
+ * record does not name is never touched. Once no machine holds a record the
+ * step can be deleted.
  */
 export async function retireManagedProviders(
   home: string,
