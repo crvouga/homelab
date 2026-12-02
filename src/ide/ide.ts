@@ -2,15 +2,14 @@ import type { Check, FleetNode, Runner } from '../types';
 
 /** What every supported IDE is asked for. An implementation owns its own
  * install, service and policy (an Ansible role per IDE, with the common
- * variable contract: version, checksum, policy, instances, profile) and is
+ * variable contract: version, checksum, policy, instances) and is
  * reached only through these calls, so the orchestration never names one.
  */
 export interface Ide {
   /** The name the fleet configuration enables it by, under `ides`. */
   readonly id: string;
-  /** The IDE's settings on this machine: provider instances from the account
-   * roster, the declared profile and the models it offers. Run on the manager
-   * and on every worker by the machine itself.
+  /** The IDE's settings on this machine. Run on the manager and on every
+   * worker by the machine itself.
    */
   settings(context: MachineContext): Promise<Check[]>;
   /** The manager's own IDE: its settings, its pinned version and its policy. */
