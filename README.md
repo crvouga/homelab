@@ -376,17 +376,17 @@ hand, on the manager or on a worker it is about to converge, before anything
 is changed. [docs/state.md](docs/state.md#day-to-day) says how to keep or discard
 one.
 
-| Block      | What it declares                                                    |
-| ---------- | ------------------------------------------------------------------- |
-| `source`   | The Git repository nodes accept code from (this one, or your fork)  |
-| `state`    | The bucket that holds the fleet state; never its credentials        |
-| `secrets`  | Where secrets are kept: `env`, `file`, `sops` or `vault`            |
-| `manager`  | The one macOS manager                                               |
-| `workers`  | The Ubuntu workers                                                  |
-| `services` | The proxy's public origin and the monitoring dashboard and accounts |
-| `worker`   | Policy every worker must meet                                       |
-| `ides`     | The IDEs the fleet runs; `["t3"]` when absent                       |
-| `t3`       | T3 settings every machine holds (`profile`) and `requiredModels`    |
+| Block      | What it declares                                                          |
+| ---------- | ------------------------------------------------------------------------- |
+| `source`   | The Git repository nodes accept code from (this one, or your fork)        |
+| `state`    | The bucket that holds the fleet state; never its credentials              |
+| `secrets`  | Where secrets are kept: `env`, `file`, `sops` or `vault`                  |
+| `manager`  | The one macOS manager                                                     |
+| `workers`  | The Ubuntu workers                                                        |
+| `services` | The proxy's public origin and the monitoring dashboard and accounts       |
+| `worker`   | Policy every worker must meet                                             |
+| `ides`     | The IDEs the fleet runs; `["t3"]` when absent                             |
+| `t3`       | T3 mesh access between enrolled machines, and shared settings (`profile`) |
 
 ### Supported IDEs
 

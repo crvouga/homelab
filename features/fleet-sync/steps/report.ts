@@ -83,6 +83,23 @@ Given('the report says the revision replaces {string}', (world, revision) => {
   state(world).report!.replacedRevision = revision as string;
 });
 
+Given(
+  'the report says the release is {string} from {string} on {string}',
+  (world, version: string, revision: string, committedAt: string) => {
+    state(world).report!.homelab = { version, revision, committedAt };
+  }
+);
+
+Given(
+  'the worker {string} runs the release {string} from {string}',
+  (world, node: string, revision: string, committedAt: string) => {
+    const found = state(world).report!.nodes.find(
+      (entry) => entry.node === node
+    );
+    found!.homelab = { version: null, revision, committedAt };
+  }
+);
+
 When(
   'the report is printed in plain text, for a run of {int} ms saved at {string}',
   (world, durationMs: number, reportPath: string) => {

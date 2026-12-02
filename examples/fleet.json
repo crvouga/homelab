@@ -112,7 +112,6 @@
     "toolProfiles": ["go"],
     "features": { "containers": true, "session": "desktop" },
     "unattendedSudo": true,
-    "persistentT3": true,
     "neverSleep": true
   }
 }

@@ -95,6 +95,7 @@ jobs:
           # The package says which commit it is: converge run from it
           # converges every machine to exactly this revision.
           npm pkg set gitHead="$(git rev-parse HEAD)"
+          npm pkg set gitCommittedAt="$(git log -1 --format=%cs HEAD)"
           mkdir -p "$RUNNER_TEMP/release"
           tarball=$(npm pack --silent --pack-destination "$RUNNER_TEMP/release" | tail -n 1)
           bun bootstrap/release-notes.ts > "$RUNNER_TEMP/release/notes.md"

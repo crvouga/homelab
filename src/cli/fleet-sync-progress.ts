@@ -3,12 +3,15 @@ import ora, { type Ora } from 'ora';
 import type { ManagerNode } from '../manager-sync';
 import { blocking } from '../types';
 import { duration } from './fleet-sync-output';
+import { releaseLine, type ReleaseIdentity } from '../package-info';
 
 /** Live progress on stderr. A terminal gets one spinner with an elapsed timer
  * and a persisted line per finished step; anything else (pipes, CI, agents)
- * gets timestamped lines plus a heartbeat each minute, never color.
+ * gets timestamped lines plus a heartbeat each minute, never color. Every
+ * sync opens with the homelab release it runs, before the first machine.
  */
 export interface SyncProgress {
+  open(release: ReleaseIdentity): void;
   step(node: string, phase: string): void;
   finished(node: ManagerNode): void;
   stop(): void;
@@ -18,7 +21,7 @@ export function syncProgress(
   enabled: boolean,
   stream: NodeJS.WriteStream = process.stderr
 ): SyncProgress {
-  if (!enabled) return { step() {}, finished() {}, stop() {} };
+  if (!enabled) return { open() {}, step() {}, finished() {}, stop() {} };
   const live =
     Boolean(stream.isTTY) &&
     process.env['NO_COLOR'] === undefined &&
@@ -45,6 +48,9 @@ function spinnerProgress(stream: NodeJS.WriteStream): SyncProgress {
     spinner = null;
   };
   return {
+    open(release) {
+      stream.write(`${c.dim(releaseLine(release))}\n`);
+    },
     step(node, phase) {
       settle();
       label = `${c.bold(node)}  ${phase}`;
@@ -85,6 +91,9 @@ function lineProgress(stream: NodeJS.WriteStream): SyncProgress {
     timer = null;
   };
   return {
+    open(release) {
+      stream.write(`${releaseLine(release)}\n`);
+    },
     step(node, phase) {
       clear();
       const started = Date.now();
