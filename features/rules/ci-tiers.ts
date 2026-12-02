@@ -7,6 +7,7 @@ import {
   decideTier,
   jobs,
   planTier,
+  shardWeight,
   type Plan,
 } from '../../.github/scripts/affected';
 import { issueTitle, queueAction } from '../../.github/scripts/ci-issues';
@@ -165,42 +166,78 @@ Then(
   }
 );
 
-Then(
-  'its {string} job queues unless a caller said not to',
-  (world, name: string) => {
-    expect(jobOf(world, name).if).toBe('always() && inputs.queue != false');
-  }
-);
-
 Then('its {string} job may write issues', (world, name: string) => {
   expect(jobOf(world, name).permissions?.['issues']).toBe('write');
 });
 
 Then(
-  'its {string} job passes {string} as {string}',
-  (world, name: string, input: string, value: string) => {
-    expect(String(jobOf(world, name).with?.[input])).toBe(value);
-  }
-);
-
-Then('no job of it times out', (world) => {
-  const jobs = jobsOf(world);
-  const names = Object.keys(jobs);
-  if (names.length === 0) throw new Error('The workflow has no job.');
-  for (const name of names)
-    expect(jobs[name]?.['timeout-minutes']).toBeUndefined();
-});
-
-Then(
-  'the readme names the {string} goal as {string}',
-  (_world, tier: string, goal: string) => {
+  'the readme names the {string} limit as {string}',
+  (_world, tier: string, limit: string) => {
     const readme = readFileSync(resolve(root, 'README.md'), 'utf8');
     const line = readme.split('\n').find((entry) => {
       const cells = entry.split('|').map((cell) => cell.trim());
       return cells[1] === tier;
     });
     if (!line) throw new Error(`The readme has no ${tier} tier.`);
-    expect(line.split('|').map((cell) => cell.trim())[3]).toBe(goal);
+    expect(line.split('|').map((cell) => cell.trim())[3]).toBe(limit);
+  }
+);
+
+Then(/^the plan's limit is (\d+) minutes$/, (world, minutes: string) => {
+  expect(plan(world).limit).toBe(Number(minutes));
+});
+
+Then(
+  /^the plan splits the features over (\d+) jobs?$/,
+  (world, count: string) => {
+    expect(plan(world).shards).toHaveLength(Number(count));
+  }
+);
+
+Then('every feature runs in exactly one of them', (world) => {
+  const ran = plan(world).shards.flatMap((shard) => shard.features.split(' '));
+  expect(ran.sort()).toEqual([...plan(world).features].sort());
+});
+
+Then(
+  'the heaviest of them is under {int} seconds',
+  (world, seconds: number) => {
+    const heaviest = Math.max(...plan(world).shards.map(shardWeight));
+    expect(heaviest).toBeLessThan(seconds);
+  }
+);
+
+Then(
+  'its {string} job takes its shards from the affected job',
+  (world, name: string) => {
+    expect(String(jobOf(world, name).strategy?.matrix?.shard)).toContain(
+      'needs.affected.outputs.shards'
+    );
+  }
+);
+
+Then(
+  'every job of it is stopped after at most {int} minutes',
+  (world, minutes: number) => {
+    const jobs = jobsOf(world);
+    const names = Object.keys(jobs);
+    if (names.length === 0) throw new Error('The workflow has no job.');
+    for (const name of names) {
+      const limit = jobs[name]?.['timeout-minutes'];
+      // A called workflow has no timeout of its own, and no job here calls one.
+      if (typeof limit === 'string') expect(limit).toBe(PLANNED_LIMIT);
+      else expect(limit).toBeLessThanOrEqual(minutes);
+      if (typeof limit !== 'string') expect(limit).toBeGreaterThan(0);
+    }
+  }
+);
+
+const PLANNED_LIMIT = '${{ fromJSON(needs.affected.outputs.limit) }}';
+
+Then(
+  'its {string} job is stopped at the limit the affected job plans',
+  (world, name: string) => {
+    expect(jobOf(world, name)['timeout-minutes']).toBe(PLANNED_LIMIT);
   }
 );
 
@@ -236,7 +273,7 @@ interface JobShape {
   permissions?: Record<string, string>;
   with?: Record<string, unknown>;
   'timeout-minutes'?: unknown;
-  strategy?: { matrix?: { include?: unknown } };
+  strategy?: { matrix?: { include?: unknown; shard?: unknown } };
 }
 
 function jobOf(world: RulesWorld, name: string): JobShape {

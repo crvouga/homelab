@@ -1,28 +1,19 @@
 name: Ubuntu VM
 # The real Ubuntu machine a container cannot be: systemd, reboot, the user
 # session. ansible/ubuntu/tests/run-vm.ts runs it, and the same command
-# reproduces a failure on any Linux amd64 machine with Docker and KVM. It runs
-# weekly, by hand, and before every release (the Release workflow calls it for
-# the commit it publishes and publishes nothing unless it passed).
+# reproduces a failure on any Linux amd64 machine with Docker and KVM. It is
+# part of the night (nightly.yml names the others): it runs every night and by
+# hand, never before a release, and a failure queues an issue. Each job is
+# stopped after the night's thirty minutes.
 on:
   schedule:
-    - cron: '17 4 * * 1'
+    - cron: '17 4 * * *'
   workflow_dispatch:
     inputs:
       desktop:
         description: Also verify the desktop worker and renderer limits
         type: boolean
         default: false
-  workflow_call:
-    inputs:
-      ref:
-        description: The commit to test
-        type: string
-        required: true
-      queue:
-        description: Queue a failed job. A caller that queues the failure itself passes false.
-        type: boolean
-        default: true
 permissions:
   contents: read
 jobs:
@@ -33,11 +24,9 @@ jobs:
       matrix:
         mode: [baseline, bootstrap]
     runs-on: ubuntu-latest
-    timeout-minutes: 120
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          ref: ${{ inputs.ref || github.sha }}
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
           bun-version-file: package.json
@@ -66,23 +55,19 @@ jobs:
           include-hidden-files: true
           if-no-files-found: warn
           retention-days: 14
-  # A weekly run and a hand run queue a failed job. A caller that queues
-  # the failure itself passes queue: false. The github context inside a
-  # called workflow is the caller's, so the event name cannot say so.
-  # This job still asks to write issues: a called workflow cannot gain a
-  # permission its caller did not grant, skipped or not.
+  # A failed job is work to queue: one open issue, closed by the next green
+  # run of that same job.
   queue:
     name: Queue a failure
-    if: always() && inputs.queue != false
+    if: always()
     needs: [vm]
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     permissions:
       contents: read
       issues: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          ref: ${{ inputs.ref || github.sha }}
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
           bun-version-file: package.json
@@ -92,5 +77,5 @@ jobs:
           TIER: vm
           RESULTS: ${{ toJSON(needs) }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
-          HEAD_SHA: ${{ inputs.ref || github.sha }}
+          HEAD_SHA: ${{ github.sha }}
         run: bun .github/scripts/ci-issues.ts

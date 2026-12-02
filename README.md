@@ -335,8 +335,8 @@ commands stay the pinned CLIs with whatever sign-in you gave them.
    ([a limit on agent sessions](docs/worker-contract.md#a-limit-on-agent-sessions)).
 
 3. Run `converge`. A machine that has only an SSH server and an account
-   with sudo is enough: every pull request proves that against a bare
-   Ubuntu machine, over SSH
+   with sudo is enough: every night proves that against a bare Ubuntu
+   machine, over SSH
    ([`fresh-box.feature`](features/fresh-box/fresh-box.feature)).
 
 A new machine can also join by itself: `npx @crvouga/homelab provision --id ID
@@ -593,32 +593,34 @@ package's Python tests. Features run against `examples/fleet.json` and never
 contact a real machine.
 
 Checks run in three tiers ([`ci.yml`](.github/workflows/ci.yml),
-[`nightly.yml`](.github/workflows/nightly.yml)):
+[`nightly.yml`](.github/workflows/nightly.yml)), each inside a hard time
+limit:
 
-| Tier         | When                                             | Goal       | What runs                                                                                                                                                                                                              |
-| ------------ | ------------------------------------------------ | ---------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Pull request | A pull request, or a dispatch off `main`         | 5 minutes  | Format, typecheck, lint and the features the diff affects. Fleet state, workflows, playbooks, the manager, one fresh worker and the proxy run only when the diff reaches them. The monitoring agent does not run here. |
-| Release      | A push to `main`, or a dispatch on `main`        | 10 minutes | The full feature suite, fleet state, workflows, playbooks, the manager on macOS, the monitoring agent, and a fresh worker of the newest Ubuntu on amd64 and arm64.                                                     |
-| Nightly      | 07:17 UTC, or a dispatch of the Nightly workflow | 45 minutes | Every accepted Ubuntu release and architecture, both fresh-worker features, and the monitoring agent.                                                                                                                  |
+| Tier         | When                                             | Limit      | What runs                                                                                                                                                                                                                   |
+| ------------ | ------------------------------------------------ | ---------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Pull request | A pull request, or a dispatch off `main`         | 2 minutes  | Format, typecheck, lint and the features the diff affects, split over four jobs. Fleet state, workflows, playbooks and the proxy run only when the diff reaches them. No machine is started.                                |
+| Release      | A push to `main`, or a dispatch on `main`        | 5 minutes  | The pull request checks over every feature, then the package packed, installed on Node 22 and 24, published and tagged. No machine is started.                                                                              |
+| Nightly      | 07:17 UTC, or a dispatch of the Nightly workflow | 30 minutes | Every accepted Ubuntu release and architecture, both fresh-worker features, the monitoring agent and the manager on macOS. The Ubuntu VM (04:17) and the tailnet test (04:41) are workflows of their own on the same night. |
 
-The minutes are a goal. A job that runs past its goal is not cancelled, and
-the run fails only when a job fails. A pull request aims at five minutes, a
-release at ten and a night at forty-five.
+The limits are hard. Every job of a workflow is stopped when its tier's limit
+is reached and fails like any failed job, so a check that grows past a limit
+is found the day it does. What does not fit moves to a slower tier, never to
+a longer limit: a bare Ubuntu machine over SSH takes six minutes and the
+Ubuntu VM twenty, so they run at night. A failure at night never holds a pull
+request or a release: it is queued as an issue (below) for whoever picks it up.
+The load soak (`soak.yml`) is longer than a night and runs weekly.
 
-A pull request that changes the bootstrap runs one fresh worker: the newest
-Ubuntu, amd64, and the single-machine feature. The night runs the other
-release, arm64 and the multi-machine feature. A job the diff does not affect
-is skipped.
-
-| Check                 | What it proves                                                                                                                     |
-| --------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
-| Check                 | Format, typecheck, lint, the features the diff affects, and the proxy package when it changes                                      |
-| Fleet state           | The pinned Litestream replicates the fleet state to a directory and to an S3 API, and a second manager restores it                 |
-| Fresh worker over SSH | A new Ubuntu machine with only an SSH server and sudo is bootstrapped by the production code over real SSH                         |
-| Workflows             | The workflow files pass `actionlint`                                                                                               |
-| Playbooks             | Every playbook passes `ansible-lint` (production profile) and `--syntax-check`, and every pinned package is in the pinned snapshot |
-| Manager on macOS      | The macOS features, and the manager playbook converged, then re-run and checked with no change                                     |
-| Monitoring agent      | The agent playbook applied on a machine running systemd, and the pinned T3 server's session limit                                  |
+| Check                 | What it proves                                                                                                                        |
+| --------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
+| Format, types, lint   | Prettier, `tsc` and ESLint pass                                                                                                       |
+| Features              | The features the diff affects pass, in four jobs of about the same length                                                             |
+| Python tests          | The VM setup and snapshot examples, and the proxy package when it changes                                                             |
+| Fleet state           | The pinned Litestream replicates the fleet state to a directory and to an S3 API, and a second manager restores it                    |
+| Fresh worker over SSH | (night) A new Ubuntu machine with only an SSH server and sudo is bootstrapped by the production code over real SSH                    |
+| Workflows             | The workflow files pass `actionlint`                                                                                                  |
+| Playbooks             | Every playbook passes `ansible-lint` (production profile, which syntax-checks it), and every pinned package is in the pinned snapshot |
+| Manager on macOS      | (night) The macOS features, and the manager playbook converged, then re-run and checked with no change                                |
+| Monitoring agent      | (night) The agent playbook applied on a machine running systemd, and the pinned T3 server's session limit                             |
 
 The ruleset of `main` requires one check, **Required checks**, which passes
 when every job passed or was skipped, and fails when one failed. A job that
@@ -627,11 +629,12 @@ A failed job opens or updates one issue, `CI failure: <tier> / <job>`, and
 the next green run of that same job and tier closes it. A pull request is
 `pr`, CI on `main` is `release` and a night is `nightly`. The same queue
 covers the workflows that follow: the publish workflow (`publish`), the
-weekly Ubuntu VM (`vm`), the weekly tailnet test (`tailnet`) and catch-up
-(`catch-up`). A publish run that releases nothing, because CI on `main` did
-not pass, changes no issue. The publish workflow calls the Ubuntu VM and
-the tailnet test and queues those failures itself; their weekly runs queue
-their own. Those tests sit outside the ten-minute limit.
+nightly Ubuntu VM (`vm`), the nightly tailnet test (`tailnet`), the weekly
+load soak (`soak`) and catch-up (`catch-up`). A publish run that releases
+nothing, because CI on `main` did not pass, changes no issue. A job that is
+stopped at its limit fails, so it is queued the same way. A release does not
+wait for the Ubuntu VM or the tailnet test: they run every night and queue
+their own failures.
 
 A pull request needs nobody attending
 ([`pull-requests.feature`](features/rules/pull-requests.feature)):
