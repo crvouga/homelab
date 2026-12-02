@@ -50,7 +50,7 @@ railway = "5.77.1"
 vault = "2.2.2"
 claude = "2.1.332"
 codex = "0.172.0"
-gemini = { version = "0.71.1", allow_builds = ["@lydell/node-pty"] }
+gemini = { version = "0.72.0", allow_builds = ["@lydell/node-pty"] }
 copilot = "1.0.117"
 # Agent CLIs without a registry backend: exact vendor artifacts, checksums in mise.lock.
 "http:grok" = { version = "1.0.92", bin = "grok", platforms = { linux-x64 = { url = "https://x.ai/cli/grok-{{version}}-linux-x86_64" }, linux-arm64 = { url = "https://x.ai/cli/grok-{{version}}-linux-aarch64" }, macos-x64 = { url = "https://x.ai/cli/grok-{{version}}-macos-x86_64" }, macos-arm64 = { url = "https://x.ai/cli/grok-{{version}}-macos-aarch64" } }, os = ["linux", "macos"] }

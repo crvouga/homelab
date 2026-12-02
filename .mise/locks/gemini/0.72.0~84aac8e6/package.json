@@ -7,6 +7,6 @@
     }
   },
   "dependencies": {
-    "@google/gemini-cli": "0.71.1"
+    "@google/gemini-cli": "0.72.0"
   }
 }
