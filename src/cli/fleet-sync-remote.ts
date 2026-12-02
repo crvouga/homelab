@@ -20,6 +20,11 @@ import { authorizePrivilege } from './fleet-sync-privilege';
 import { authorizeVault } from './fleet-sync-vault';
 import { managerFailure } from '../manager-failure';
 import { managerText, stdoutColor } from './fleet-sync-output';
+import {
+  commitDate,
+  releaseIdentity,
+  type ReleaseIdentity,
+} from '../package-info';
 import { syncProgress, type SyncProgress } from './fleet-sync-progress';
 import { saveReport } from './fleet-sync-report';
 import { synchronizeMonitoring } from './fleet-sync-monitoring';
@@ -103,6 +108,8 @@ export async function selected(
   const { nodes, definition: scoped } = active;
   const notes = [...records, ...active.checks];
   const ui = interfaceOptions(options);
+  const release = releaseIdentity();
+  ui.progress.open(release);
   const planFingerprint = createHash('sha256')
     .update(
       JSON.stringify({ revision: options.revision, definition: scoped, nodes })
@@ -193,6 +200,8 @@ export async function selected(
   ).finally(() => ui.progress.stop());
   if (options.enrollment) reportEnrollment(report, options.enrollment);
   reportSelection(report, options);
+  report.homelab = release;
+  recordNodeReleases(report, release, settings.workspace);
   notes.push(
     ...(await meshChecks(canonical, nodes, run, Boolean(options.apply)))
   );
@@ -372,6 +381,29 @@ function enrollmentRequired(
     'Create or migrate private manager connection overrides for the canonical fleet. Resolve conflicting IDs/SSH aliases; discovery cannot authorize membership.'
   );
   return failed(report);
+}
+
+/** Each node records the release it runs. The run's own commit is this
+ * release; an older one keeps its commit and date, with no version.
+ */
+function recordNodeReleases(
+  report: ManagerReport,
+  release: ReleaseIdentity,
+  workspace: string
+): void {
+  for (const node of report.nodes) {
+    const revision = node.appliedRevision ?? node.desiredRevision;
+    const current = revision === release.revision;
+    node.homelab = {
+      version: current ? release.version : null,
+      revision,
+      committedAt: current
+        ? release.committedAt
+        : revision
+          ? commitDate(revision, workspace)
+          : null,
+    };
+  }
 }
 
 function failed(report: ReturnType<typeof managerFailure>): CommandOutcome {

@@ -67,6 +67,7 @@ Feature: The fleet configuration
         | a worker has no setting of its own | workers.0.colour          | "red"         | DEFINITION_UNKNOWN | $.workers[0].colour          |
         | the canary is a declared worker    | canary                    | "worker-nine" | DEFINITION_INVALID | $.canary                     |
         | the GitHub login is a login        | worker.githubLogin        | "has space"   | DEFINITION_INVALID | $.worker.githubLogin         |
+        | persistent T3 is no longer a field | worker.persistentT3       | true          | DEFINITION_UNKNOWN | $.worker.persistentT3        |
 
       Examples: Workers run a release of the support matrix, and notify a known target
         | rule                                        | field          | value                 | code               | path             |
@@ -149,6 +150,7 @@ Feature: The fleet configuration
         | the hub port is another          | refuse  | services.monitoring.hubPort | 8080                                                           |
         | the release is not a version     | refuse  | ubuntu.release              | "latest"                                                       |
         | a capability is unknown          | refuse  | worker.requiredCapabilities | ["github","vault","t3","toolchain","workstation","worker","x"] |
+        | persistent T3 is named           | refuse  | worker.persistentT3         | true                                                           |
         | the toolchain is another         | refuse  | worker.toolchain            | "none"                                                         |
         | the source is not HTTPS          | refuse  | source.repository           | "git@example.org:a/b.git"                                      |
         | secrets name an unknown provider | refuse  | secrets                     | {"provider":"keychain"}                                        |

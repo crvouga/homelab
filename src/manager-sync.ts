@@ -34,6 +34,14 @@ export interface ManagerNode extends NodeReport {
   reachability: 'online' | 'offline' | 'missing' | 'conflict' | 'unknown';
   desiredRevision: string | null;
   appliedRevision: string | null;
+  /** The release this node runs, when it was recorded. A node whose revision
+   * is not the run's has no version: the older commit and its date show it.
+   */
+  homelab?: {
+    version: string | null;
+    revision: string | null;
+    committedAt: string | null;
+  };
   durationMs: number;
   diagnostics?: Diagnostic[];
   /** Observations superseded by a later measurement during this run. */
@@ -56,6 +64,12 @@ export interface ManagerReport {
   selectedBy?: RevisionSelection;
   /** The approved revision this run's revision replaces, when it is another. */
   replacedRevision?: string;
+  /** The homelab release this run is: its version, commit and commit date. */
+  homelab?: {
+    version: string;
+    revision: string | null;
+    committedAt: string | null;
+  };
   /** The worker that proved a revision new to the fleet first, when one did. */
   canary?: string;
   /** The workers this run enrolled (added to the roster, or bound to their

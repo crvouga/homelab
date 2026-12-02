@@ -1016,7 +1016,6 @@ const POLICY: Record<string, string> = {
   vaultUser: 'a Vault user name',
   toolchain: '"mise.lock"',
   unattendedSudo: 'true',
-  persistentT3: 'true',
   neverSleep: 'true',
   toolProfiles: 'a list of known tool profiles, each once',
   tools: 'a list of tool names from homelab’s mise.toml, each once',

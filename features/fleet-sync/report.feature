@@ -73,6 +73,16 @@ Feature: converge prints a short report that is the same every time
       And the printed report contains "/r/last-sync.json"
       And the printed report has no color
 
+    Scenario: The release opens the report, and a node on an older commit is named
+      Given the worker "w1", online and applied at "abc" after 1000 ms, reports:
+        | check             | status | summary |
+        | ssh:fresh-session | pass   | ok      |
+      And the report says the release is "0.23.14" from "952dd2ba7785aaaaaaaaaaaaaaaaaaaaaaaaaaaa" on "2026-12-01"
+      And the worker "w1" runs the release "415e15a190fabbbbbbbbbbbbbbbbbbbbbbbbbbbb" from "2026-11-20"
+      When the report is printed in plain text
+      Then the first line printed is "homelab 0.23.14 (952dd2ba7785, 2026-12-01)  converge  CONVERGED  revision abcdef012345"
+      And the printed report contains "release    w1 415e15a190fa (2026-11-20)"
+
     Scenario: Only stable public addresses are printed, never a tailnet address
       Given the worker "w1", online and applied at "abc" after 1000 ms, reports:
         | check      | status | summary                | remedy                                                            |

@@ -18,8 +18,9 @@ release pins (a dependency of the package), falling back to a Bun on `PATH`.
 
 Machines do not run the package. `sync` rebuilds every machine from one
 git commit of this repository, and the package says which: the Release
-workflow writes the commit it publishes from into the package's `package.json`
-as `gitHead` ([`src/package-info.ts`](../src/package-info.ts) reads it). Run
+workflow writes the commit it publishes from, and that commit's date, into
+the package's `package.json` as `gitHead` and `gitCommittedAt`
+([`src/package-info.ts`](../src/package-info.ts) reads them). Run
 from the package, `sync` fetches that commit from the repository
 `fleet.json` names under `source` into a cache the manager owns, and converges
 the manager and every worker from checkouts of it. So a version of the package
@@ -42,8 +43,9 @@ Release. The commit messages choose the bump:
 | otherwise any `feat:`                          | minor                                |
 | otherwise                                      | patch                                |
 
-`package.json` stays at `0.0.0-development` and carries no `gitHead`; the
-workflow stamps the version and the commit into the package it publishes, so
+`package.json` stays at `0.0.0-development` and carries no `gitHead` or
+`gitCommittedAt`; the workflow stamps the version, the commit and its date
+into the package it publishes, so
 nobody edits a version or runs `npm publish` by hand after the one-time setup
 below. Merges that land while a release runs
 wait, and the newest one releases everything since the last tag. A run that

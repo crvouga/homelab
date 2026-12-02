@@ -4,7 +4,13 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { projectConfig, useProjectConfig } from '../../../src/cli/project';
 import { resolveSettings } from '../../../src/cli/settings';
-import { packageInfo, type PackageInfo } from '../../../src/package-info';
+import {
+  commitDate,
+  decodeRelease,
+  packageInfo,
+  type PackageInfo,
+  type ReleaseIdentity,
+} from '../../../src/package-info';
 import type { DataTable } from '../../support/gherkin';
 import {
   ROOT,
@@ -25,6 +31,9 @@ interface Project {
   package: string | undefined;
   info: PackageInfo | undefined;
   observedRoot: string | undefined;
+  revision: string | undefined;
+  date: string | null | undefined;
+  release: ReleaseIdentity | null | undefined;
 }
 const projects = new WeakMap<FleetSyncWorld, Project>();
 
@@ -34,6 +43,9 @@ function project(world: FleetSyncWorld): Project {
     found = {
       root: temporary(world, 'fleet-project-'),
       env: {},
+      revision: undefined,
+      date: undefined,
+      release: undefined,
       found: undefined,
       workspace: undefined,
       package: undefined,
@@ -146,6 +158,42 @@ Then('it says exactly:', (world, table: DataTable) => {
 
 Then('its issue tracker is {string}', (world, url: string) => {
   expect(project(world).info?.issues).toBe(url);
+});
+
+Then('it names no commit date', (world) => {
+  expect(project(world).info?.committedAt).toBeNull();
+});
+
+Given(
+  'the commit {string} was made on {string}',
+  (world, revision: string, date: string) => {
+    project(world).revision = revision;
+    project(world).date = date;
+  }
+);
+
+When('its commit date is read', (world) => {
+  project(world).info = {
+    name: '',
+    version: '',
+    revision: null,
+    committedAt: commitDate(project(world).revision!),
+    issues: null,
+  };
+});
+
+Then('the commit date is {string}', (world, date: string) => {
+  expect(project(world).info?.committedAt).toBe(date);
+});
+
+When('the release {string} is read', (world, told: string) => {
+  project(world).release = decodeRelease(told);
+});
+
+Then('the release is {word}', (world, release: string) => {
+  expect(project(world).release).toEqual(
+    JSON.parse(release) as ReleaseIdentity | null
+  );
 });
 
 Then('it names no issue tracker', (world) => {

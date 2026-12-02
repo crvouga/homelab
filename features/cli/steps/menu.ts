@@ -76,7 +76,7 @@ class Menu implements Session {
     table: (_headers, rows) => {
       this.screen.push(JSON.stringify(rows));
     },
-    progress: () => ({ stop: () => undefined }),
+    progress: () => ({ open() {}, stop: () => undefined }),
   };
 }
 
