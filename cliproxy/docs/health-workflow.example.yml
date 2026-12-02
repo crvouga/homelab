@@ -54,7 +54,7 @@ jobs:
     uses: crvouga/homelab/.github/workflows/cliproxy-health.yml@RELEASE_TAG
     with:
       # Inference only on the hourly schedule; the 15-minute one is free.
-      profile: ${{ github.event_name == 'workflow_dispatch' && inputs.profile || github.event.schedule == '41 3 * * *' && 'nightly' || github.event.schedule == '17 * * * *' && 'light' || 'readiness' }}
+      profile: ${{ github.event_name == 'workflow_dispatch' && inputs.profile || github.event.schedule == '41 3 * * 0' && 'nightly' || github.event.schedule == '17 3 * * *' && 'light' || 'readiness' }}
       suite: ${{ inputs.suite || 'all' }}
       model: ${{ inputs.model || '' }}
       check: ${{ inputs.check || '' }}
