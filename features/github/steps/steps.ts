@@ -6,7 +6,6 @@ import { authCheck } from '../../../src/auth-checks';
 import { fleet } from '../../../src/fleet-config';
 import { githubChecks } from '../../../src/github/checks';
 import { convergeGithub } from '../../../src/github/converge';
-import { copilotCheck } from '../../../src/github/copilot';
 import { githubCredential } from '../../../src/github/credential';
 import {
   DEFAULT_GITHUB,
@@ -141,10 +140,6 @@ Given('git on {string} has no identity to commit with', (world) => {
   world.github.identityConfigured = false;
 });
 
-Given('Copilot CLI is not installed', (world) => {
-  world.github.copilotInstalled = false;
-});
-
 Given('the sandbox refuses the step {string}', (world, step: string) => {
   world.github.refuse = step;
 });
@@ -230,13 +225,6 @@ When('the GitHub sign-in of the manager is converged', async (world) => {
     }),
   ];
 });
-
-When(
-  'the sign-in of Copilot CLI is checked on {string}',
-  async (world, node: string) => {
-    world.checks = [await copilotCheck(world.runner(node))];
-  }
-);
 
 When(
   'the GitHub workflow is verified from {string}',

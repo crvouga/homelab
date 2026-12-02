@@ -5,9 +5,7 @@ import type { Settings } from './settings';
 import { resolveSettings } from './settings';
 import { executeFleet } from './fleet';
 import { fleetSync, type FleetSyncOptions } from './fleet-sync';
-import { syncNode, type NodeSyncOptions } from './node-sync';
 import { fleetState, type FleetStateOptions } from './fleet-state';
-import { fleetAccounts, type FleetAccountsOptions } from './fleet-accounts';
 import { fleetReport, type FleetReportOptions } from './fleet-report';
 import { fleetWatch, watchServices } from './fleet-watch';
 import type { Check, NodeReport } from '../types';
@@ -288,7 +286,7 @@ function registerSync({ program, defaults, complete }: Registration) {
     )
     .option(
       '--only <scope>',
-      'accounts: account configuration on every node; legacy-monitoring: retire only the replaced manager monitoring job (supports --dry-run)'
+      'legacy-monitoring: retire only the replaced manager monitoring job (supports --dry-run)'
     )
     .action(async (_options, command: Command) => {
       const options = command.optsWithGlobals<
@@ -300,24 +298,6 @@ function registerSync({ program, defaults, complete }: Registration) {
           ...(options.config ? { config: options.config } : {}),
         })
       );
-    });
-  named(
-    program,
-    'converge-local',
-    'Reconcile this node’s locked tools, launcher, Codex proxy profile and T3 instances; applies by default'
-  )
-    .option(
-      '--id <name>',
-      'Stable node name; defaults to this machine hostname'
-    )
-    .option('--revision <sha>', 'Reviewed commit; defaults to checkout HEAD')
-    .option('--dry-run', 'Preview without changing this node')
-    .option('--t3-home <path>', 'T3 base directory')
-    .action(async (_options, command: Command) => {
-      const options = command.optsWithGlobals<
-        NodeSyncOptions & Partial<Settings>
-      >();
-      complete(await syncNode(options, await withSettings(defaults, options)));
     });
 }
 
@@ -663,39 +643,5 @@ export function registerFleet(
   registerManifest(registration);
   registerRepair(registration);
   registerNodes(registration);
-  registerAccounts(registration);
   registerGithubVerify(program, complete);
-}
-
-function registerAccounts({ program, defaults, complete }: Registration) {
-  named(
-    program,
-    'accounts [args...]',
-    'List the provider accounts signed in on the CLI proxy and their state; add, sign in again or remove one'
-  )
-    .option(
-      '--auth-plan',
-      'List the provider accounts that require a sign-in on the manager'
-    )
-    .option('--diff', 'Also compare what this machine offers with the roster')
-    .option('--add', 'Sign a new account in: --add PROVIDER')
-    .option('--relogin', 'Sign one account in again: --relogin PROVIDER INDEX')
-    .option('--remove', 'Remove one account: --remove PROVIDER INDEX')
-    .option(
-      '--remove-native-logins',
-      'Remove provider logins agent CLIs keep outside the proxy on this machine; needs --yes'
-    )
-    .option('--yes', 'Confirm --remove-native-logins')
-    .action(async (args: string[], _options, command: Command) => {
-      const options = command.optsWithGlobals<
-        FleetAccountsOptions & CliOptions
-      >();
-      complete(
-        await fleetAccounts(
-          options,
-          args,
-          await withSettings(defaults, options)
-        )
-      );
-    });
 }

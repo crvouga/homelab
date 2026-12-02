@@ -2,7 +2,6 @@ import type { Check, Runner } from './types';
 import { fleet } from './fleet-config';
 import { secretsProvider, vaultStatus, vaultTokenLookup } from './secrets';
 import { WORKER_SECRETS_LOGIN, unreadSecret } from './secrets-blocked';
-import { registry } from './agents/registry';
 import { resolveVaultConfig, usesVault } from './vault-config';
 import { record } from './config';
 import { githubCredential } from './github/credential';
@@ -17,7 +16,6 @@ export async function workerAccessChecks(
 ): Promise<Check[]> {
   return [
     await githubSync(run, nodeId),
-    await proxyAuthentication(run),
     ...(usesVault() ? [await vaultRenewalCheck(run)] : []),
   ];
 }
@@ -82,79 +80,6 @@ const secrets = (run: Runner) =>
       return result.ok ? result.stdout : null;
     },
   });
-
-/** Vault refuses a read the token's policy does not allow with a 403. */
-const PERMISSION_DENIED = /permission denied|Code: 403/i;
-
-async function proxyAuthentication(run: Runner): Promise<Check> {
-  // Read through the declared provider, remembering only whether Vault said
-  // the policy forbids it: never what it printed.
-  let denied = false;
-  const secret = secretsProvider(fleet.secrets, {
-    run: async (argv) => {
-      const result = await run(argv, { timeoutMs: 20_000 });
-      if (!result.ok && PERMISSION_DENIED.test(result.stderr)) denied = true;
-      return result.ok ? result.stdout : null;
-    },
-  });
-  const forbidden = {
-    id: 'worker:proxy-authentication',
-    status: 'fail' as const,
-    summary: 'VAULT_POLICY_PERMISSION_REQUIRED',
-    remedy: {
-      action:
-        'This worker’s Vault identity was refused the proxy client key by its policy. Grant that identity read access to the declared location in the Vault policy you manage. converge seeds no secret, writes no policy and adds no secret store.',
-    },
-  };
-  const unavailable = {
-    id: 'worker:proxy-authentication',
-    status: 'fail' as const,
-    summary: 'UNATTENDED_PROXY_AUTHENTICATION_REQUIRED',
-    remedy: {
-      action:
-        'Restore this worker’s own Vault authorization and renewal; no other node’s login or gateway identity is copied.',
-    },
-  };
-  try {
-    const key = (await secret('proxy-client-key')) ?? '';
-    // A policy refuses a session that answers. Vault says the same 403 to a
-    // session that lapsed, and nothing at all when it is out of reach: both
-    // are this worker's login, not its policy and not a missing key.
-    if (denied) return unreadSecret(secret, forbidden, WORKER_SECRETS_LOGIN);
-    if (!/^[\x21-\x7e]{16,4096}$/.test(key))
-      return unreadSecret(secret, unavailable, WORKER_SECRETS_LOGIN);
-    const result = await run(
-      [
-        'curl',
-        '--fail',
-        '--silent',
-        '--show-error',
-        '--max-time',
-        '10',
-        '--header',
-        '@-',
-        `${registry.proxy.endpoint}/v1/models`,
-      ],
-      { input: `Authorization: Bearer ${key}\n`, timeoutMs: 15_000 }
-    );
-    const data: unknown = JSON.parse(result.stdout);
-    if (
-      !result.ok ||
-      !record(data) ||
-      !Array.isArray(data['data']) ||
-      !data['data'].length
-    )
-      return unavailable;
-    return {
-      ...unavailable,
-      status: 'pass',
-      summary:
-        'Worker credential authenticates to the declared singleton gateway model catalog.',
-    };
-  } catch {
-    return unavailable;
-  }
-}
 
 /** The check that owns this worker's login (`WORKER_SECRETS_LOGIN`): every
  * check here that needed a secret the worker could not read names it. A

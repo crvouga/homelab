@@ -13,7 +13,6 @@ export interface WorkerPolicy {
   /** Vault userpass login each node uses for its own periodic token. */
   vaultUser: string;
   toolchain: 'mise.lock';
-  agentProfile: 'proxy';
   unattendedSudo: true;
   persistentT3: true;
   neverSleep: true;
@@ -52,7 +51,6 @@ const FIELDS: Record<string, (value: unknown) => boolean> = {
   vaultUser: (value) =>
     typeof value === 'string' && /^[a-zA-Z0-9_.-]{1,64}$/.test(value),
   toolchain: (value) => value === 'mise.lock',
-  agentProfile: (value) => value === 'proxy',
   unattendedSudo: (value) => value === true,
   persistentT3: (value) => value === true,
   neverSleep: (value) => value === true,

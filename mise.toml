@@ -46,15 +46,7 @@ docker-cli = "29.10.1"
 "npm:vercel" = "68.2.0"
 "npm:wrangler" = "4.170.0"
 railway = "5.77.1"
-"aqua:anomalyco/opencode" = "1.19.6"
 vault = "2.2.2"
-claude = "2.1.332"
-codex = "0.172.0"
-gemini = { version = "0.72.0", allow_builds = ["@lydell/node-pty"] }
-copilot = "1.0.117"
-# Agent CLIs without a registry backend: exact vendor artifacts, checksums in mise.lock.
-"http:grok" = { version = "1.0.92", bin = "grok", platforms = { linux-x64 = { url = "https://x.ai/cli/grok-{{version}}-linux-x86_64" }, linux-arm64 = { url = "https://x.ai/cli/grok-{{version}}-linux-aarch64" }, macos-x64 = { url = "https://x.ai/cli/grok-{{version}}-macos-x86_64" }, macos-arm64 = { url = "https://x.ai/cli/grok-{{version}}-macos-aarch64" } }, os = ["linux", "macos"] }
-"http:cursor-agent" = { version = "2026.11.22-e9042b2", bin = "cursor-agent", bin_path = "dist-package", os = ["linux", "macos"], platforms = { linux-x64 = { url = "https://downloads.cursor.com/lab/{{version}}/linux/x64/agent-cli-package.tar.gz" }, linux-arm64 = { url = "https://downloads.cursor.com/lab/{{version}}/linux/arm64/agent-cli-package.tar.gz" }, macos-x64 = { url = "https://downloads.cursor.com/lab/{{version}}/darwin/x64/agent-cli-package.tar.gz" }, macos-arm64 = { url = "https://downloads.cursor.com/lab/{{version}}/darwin/arm64/agent-cli-package.tar.gz" } } }
 
 "aws" = { version = "2.43.1", os = ["linux", "macos"] }
 "rust" = "1.100.1"
@@ -79,12 +71,7 @@ copilot = "1.0.117"
 "aws-cdk" = { version = "2.1149.0", lazy = true }
 "aws-sam" = { version = "1.174.1", lazy = true, os = ["linux", "macos"] }
 
-# Keep self-updaters from bypassing the reviewed toolchain lock.
 [env]
-DISABLE_AUTOUPDATER = "1"
-COPILOT_AUTO_UPDATE = "false"
-GROK_DISABLE_AUTOUPDATER = "1"
-OPENCODE_DISABLE_AUTOUPDATE = "true"
 # One package store per machine that every checkout links from instead of
 # copying (docs/ubuntu-sync.md, Shared package stores). pnpm: one store-dir,
 # auto import (hardlinks on ext4, clones on APFS), offline first. Bun keeps one
@@ -125,7 +112,7 @@ docker_desktop_arm64_sha256 = "9c6f13ce4edda2abf20d801552b6acb96acd3d64b3e91b50c
 docker_desktop_amd64_sha256 = "96b53f9a4a807b6be6207d18f360b9778ff481e1d94b5027bdf1ae2a22d837cb"
 
 # Minimal remote development baseline; versions are resolved exclusively by tools + mise.lock.
-worker_tools = "bun,node,gh,python,uv,docker-cli,vault,jq,tmux,codex,claude,aqua:anomalyco/opencode,gemini,copilot,http:grok,http:cursor-agent"
+worker_tools = "bun,node,gh,python,uv,docker-cli,vault,jq,tmux"
 # Tool profiles a fleet adds to its workers (`worker.toolProfiles` in
 # fleet.json, fleet-wide or per worker): one `worker_profile_<name>` each,
 # naming tools pinned above. bootstrap/worker-tools.ts lists the names.

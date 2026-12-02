@@ -7,9 +7,6 @@ import { toolchainChecks } from '../toolchain-checks';
 import { pinnedT3Version, versionCheck } from '../t3/version';
 import { liveServerVersion } from '../platform/t3-service';
 import { loopbackOrigin } from '../t3/local-rpc';
-import { quotaLimited, verifyFleetProviders } from '../agents/fleet-verify';
-import { verifyNativeAgents } from '../agents/native-verify';
-import { accountContext, nodeAccountChecks } from '../accounts/context';
 import { convergeManagerHub } from '../monitoring/manager-hub';
 import { enrollManagerMonitoring } from './fleet-sync-monitoring';
 import { installConfig, secretVia } from '../fleet-config';
@@ -72,8 +69,10 @@ export async function convergeManager(
     }
     say('Measuring power, boot recovery, Docker, Vault, IDEs and health');
     checks.push(...(await managerMeasures(definition, input, run, host)));
-    if (input.apply)
-      checks.push(...(await managerAgents(definition, input, run)));
+    if (input.apply) {
+      say('Converging Git and GitHub');
+      checks.push(...(await managerGit(definition, input.workspace, run)));
+    }
     say('Converging the CLI proxy');
     checks.push(
       ...(await timed(() =>
@@ -184,37 +183,6 @@ async function managerMeasures(
   return [...vault, ...rest];
 }
 
-/** The same provider profiles, Git identity, GitHub sign-in, agents,
- * versions and shared accounts as every worker: the instances launch from
- * these profiles, and the checks prove the credential works end to end
- * through the shared proxy.
- *
- * The profiles come first: every session launches from them. Git and GitHub
- * then run beside the providers, accounts and agent sessions, which use
- * neither.
- */
-async function managerAgents(
-  definition: FleetDefinition,
-  input: { workspace: string; progress?: (step: string) => void },
-  run: Runner
-): Promise<Check[]> {
-  const id = definition.manager.id;
-  input.progress?.('Rendering agent profiles');
-  const profiles = await timed(() =>
-    attempt('configuration:apply', () =>
-      managerAgentProfiles(id, input.workspace, run)
-    )
-  );
-  input.progress?.(
-    'Converging Git and GitHub; verifying providers, accounts and agent sessions'
-  );
-  const [git, agents] = await Promise.all([
-    managerGit(definition, input.workspace, run),
-    managerSessions(id, input.workspace, run),
-  ]);
-  return [...profiles, ...git, ...agents];
-}
-
 /** The Git identity, then what reads it: git asks gh for the token through
  * the helper git.yml declares, so these three keep their order.
  */
@@ -243,32 +211,6 @@ async function managerGit(
   return [...identity, ...checked, ...github];
 }
 
-/** Providers, then the accounts and the sessions that depend on what the
- * providers found out of quota.
- */
-async function managerSessions(
-  id: string,
-  workspace: string,
-  run: Runner
-): Promise<Check[]> {
-  const providers = await timed(() =>
-    attempt('provider:verification', () => verifyFleetProviders(id))
-  );
-  const accounts = await accountContext();
-  const roster = await timed(() =>
-    attempt('accounts:verification', () => nodeAccountChecks(accounts))
-  );
-  const sessions = await timed(() =>
-    attempt('agent:verification', () =>
-      verifyNativeAgents(id, workspace, run, {
-        outOfQuota: quotaLimited(providers),
-        ...(accounts ? { accounts } : {}),
-      })
-    )
-  );
-  return [...providers, ...roster, ...sessions];
-}
-
 function playbookPassed(cached: boolean): Check {
   return cached
     ? {
@@ -283,89 +225,6 @@ function playbookPassed(cached: boolean): Check {
         status: 'pass',
         summary: 'The manager playbook was checked, then applied.',
       };
-}
-
-const PROFILE_TOOLS = [
-  'codex',
-  'claude',
-  'gemini',
-  'opencode',
-  'grok',
-] as const;
-
-/** Applies the proxy agent profiles the managed T3 instances launch from
- * (codex-proxy.ts refuses to start with a missing or stale profile). Workers
- * apply the same profiles from a pinned deployment; the manager's checkout is
- * the human's working tree, so only the workstation sources must be clean
- * (the `agents apply` owner enforces that) and nothing else is touched.
- */
-export async function managerAgentProfiles(
-  id: string,
-  workspace: string,
-  run: Runner
-): Promise<Check[]> {
-  // One process for every tool: each start of the pinned Bun costs about
-  // as much as applying a profile does.
-  const result = await run(
-    [
-      'mise',
-      'exec',
-      '--locked',
-      'bun',
-      '--',
-      'bun',
-      'src/agents/cli.ts',
-      '--json',
-      '--yes',
-      '--non-interactive',
-      'agents',
-      'apply',
-      '--node',
-      id,
-      '--tool',
-      PROFILE_TOOLS.join(','),
-      '--profile',
-      'proxy',
-    ],
-    { cwd: workspace, timeoutMs: 300_000 }
-  );
-  if (!result.ok) {
-    const tool = failedTool(result.stdout) ?? PROFILE_TOOLS.join(',');
-    return [
-      {
-        id: 'configuration:apply',
-        status: 'fail',
-        summary: 'MANAGER_AGENT_PROFILES_FAILED',
-        remedy: {
-          action: `Run bun src/agents/cli.ts --yes agents apply --node ${id} --tool ${tool} --profile proxy in the homelab checkout on the manager and review the result.`,
-        },
-      },
-    ];
-  }
-  return [
-    {
-      id: 'configuration:apply',
-      status: 'pass',
-      summary: `The manager has the same proxy agent profiles as every worker (${PROFILE_TOOLS.join(', ')}).`,
-    },
-  ];
-}
-
-/** The tool `agents apply` stopped at, from the line it printed for it. */
-function failedTool(stdout: string): string | undefined {
-  for (const line of stdout.split('\n').reverse()) {
-    try {
-      const said = JSON.parse(line) as { ok?: unknown; tool?: unknown };
-      if (
-        said.ok === false &&
-        (PROFILE_TOOLS as readonly unknown[]).includes(said.tool)
-      )
-        return said.tool as string;
-    } catch {
-      /* Not a line of the command's own. */
-    }
-  }
-  return undefined;
 }
 
 /** converge runs only on the declared manager. */

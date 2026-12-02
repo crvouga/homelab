@@ -12,7 +12,6 @@ Feature: Every check that did not pass has a repair or an operator step
         | id                 | status | summary             | remedy               | remedy command |
         | tool:node          | fail   | wrong version       |                      |                |
         | dependencies       | warn   | stale               |                      |                |
-        | auth:codex         | fail   | missing             |                      |                |
         | auth:github        | fail   | missing             |                      |                |
         | tool:github-auth   | warn   | missing             |                      |                |
         | tool:docker-engine | fail   | not running         |                      |                |
@@ -97,7 +96,7 @@ Feature: Every check that did not pass has a repair or an operator step
       Examples:
         | request                    |
         | []                         |
-        | ["login:codex"]            |
+        | ["login:github"]            |
         | ["workspace", "workspace"] |
         | ["rm -rf"]                 |
         | "workspace"                |
@@ -118,7 +117,7 @@ Feature: Every check that did not pass has a repair or an operator step
       Examples:
         | fault                             | apply | repairs         | fingerprint                     |
         | was not approved to apply         | false | ["workspace"]   | the fingerprint of the checkout |
-        | names a repair that is not listed | true  | ["login:codex"] | the fingerprint of the checkout |
+        | names a repair that is not listed | true  | ["login:github"] | the fingerprint of the checkout |
         | carries no fingerprint            | true  | ["workspace"]   | no fingerprint                  |
 
     Scenario: A repair that comes back without a single check is a protocol failure, not a success

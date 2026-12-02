@@ -247,9 +247,8 @@ proxy owner is `manager.id`. Flags: `--definition`, `--node`, `--revision`,
   `image.lock.json` changed; then it is recreated, which briefly interrupts
   in-flight inference. `PROXY_UPDATE_PENDING` remains only when that install
   failed. Settings the fleet owns in the live
-  config (`upstream.claude`, from `config.template.yaml`;
-  the Claude Code version the proxy presents to Anthropic is replaced with the
-  `claude` pin in `mise.toml`, so it follows the harness every node runs) are compared
+  config (`upstream.claude`, from `config.template.yaml`, which carries the
+  Claude Code version the proxy presents to Anthropic) are compared
   by `ops declared` (exit 3 when they differ) and reported as
   `PROXY_CONFIG_PENDING`; `ops declared --apply` (run by every converge)
   validates and stages the candidate, replaces only those keys and relies on

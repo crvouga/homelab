@@ -1,5 +1,4 @@
 import { runAnsible } from './ansible';
-import { desired } from '../t3/desired';
 import policy from '../../ansible/ubuntu/t3/policy.json';
 import { deferralRemedy, restartDeferral, t3Unit } from './t3-service';
 import type { Session } from '../../bootstrap/worker-features';
@@ -7,26 +6,6 @@ import { basename, dirname, join, resolve } from 'node:path';
 import { readlink, rename, rm, symlink } from 'node:fs/promises';
 import { userInfo } from 'node:os';
 import type { Runner, Check } from '../types';
-
-/** The administrator policy a worker's T3 runs: the fleet's
- * (`ansible/ubuntu/t3/policy.json`, which keeps linked environments on so
- * the manager pairs with a replaced worker without a person) with the
- * worker's provider instances locked.
- */
-export function workerPolicy(instances: Record<string, unknown>) {
-  return {
-    ...policy,
-    settings: {
-      ...policy.settings,
-      ...Object.fromEntries(
-        Object.entries(instances).map(([id, value]) => [
-          `providerInstances.${id}`,
-          { value, locked: true },
-        ])
-      ),
-    },
-  };
-}
 
 /** What `t3-policy.yml` is given. `t3_unit` is the unit of the worker's
  * session, the one it asks whether T3 runs and restarts when T3 has not
@@ -54,21 +33,10 @@ export async function stageT3Policy(
   run: Runner,
   target: { node: string; restartBusy?: boolean; session?: Session }
 ): Promise<Check> {
-  const { node } = target;
-  const instances = await desired(
-    resolve(root, 'agents/t3.json'),
-    await stableWorkspace(root),
-    node
-  );
   const result = await runAnsible(run, 't3-policy.yml', {
     cwd: resolve(root, 'ansible/ubuntu'),
     input: JSON.stringify(
-      policyPlayVariables(
-        executable,
-        workerPolicy(instances),
-        userInfo(),
-        target
-      )
+      policyPlayVariables(executable, policy, userInfo(), target)
     ),
     timeoutMs: 120_000,
   });

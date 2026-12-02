@@ -102,7 +102,6 @@ Feature: What a command prints with --json is published, and checked against wha
         | worker:capacity:disk       | required | disk         |
         | worker:service-recovery    | required | recovery     |
         | auth:github                | required | login:github |
-        | auth:grok                  | advisory | a person     |
         | worker:public-reachability | advisory | a person     |
         | bootstrap:prerequisites    | required | a person     |
         | state:roster               | required | state        |
@@ -118,20 +117,13 @@ Feature: What a command prints with --json is published, and checked against wha
         | worker:package:git               |
         | auth:vault                       |
         | auth:railway                     |
-        | agent:claude:version             |
-        | agent:claude:session             |
-        | provider:claude:inference        |
         | repair:workspace                 |
         | state:roster                     |
         | notify:ntfy                      |
         | sync:mise.lock                   |
       And the only names left as "*" are the ones taken at run time:
-        | agent:*:*:*               |
-        | agent:*:account-*:session |
-        | agent:*:removed-*:session |
         | fleet:enrollment:*        |
         | proxy:*                   |
-        | proxy:account:*           |
         | tool:*                    |
 
     Scenario: An advisory check is never written as a failure that counts

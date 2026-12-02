@@ -14,8 +14,6 @@ Feature: A capability is checked only when it is required, and a check keeps not
       | t3          |
       | vscode      |
       | toolchain   |
-      | codex       |
-      | claude      |
       | services    |
       | workstation |
       | worker      |

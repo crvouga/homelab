@@ -17,7 +17,6 @@ export interface T3Definition {
   pairOnEnrollment?: boolean;
   meshAccess?: 'full-access';
   /** Models T3 must offer for every account of a tool, by tool. */
-  requiredModels?: Record<string, string[]>;
 }
 
 const KEY = /^[a-zA-Z][a-zA-Z0-9_-]{0,63}$/;
@@ -54,18 +53,10 @@ export function parseT3(value: unknown): T3Definition {
   if (
     !record(value) ||
     Object.keys(value).some(
-      (key) =>
-        ![
-          'profile',
-          'requiredModels',
-          'pairOnEnrollment',
-          'meshAccess',
-        ].includes(key)
+      (key) => !['profile', 'pairOnEnrollment', 'meshAccess'].includes(key)
     )
   )
-    invalid(
-      't3 holds only profile, requiredModels, pairOnEnrollment and meshAccess.'
-    );
+    invalid('t3 holds only profile, pairOnEnrollment and meshAccess.');
   const result = meshPolicy(value['meshAccess']);
   if (value['pairOnEnrollment'] !== undefined) {
     if (typeof value['pairOnEnrollment'] !== 'boolean')
@@ -85,24 +76,6 @@ export function parseT3(value: unknown): T3Definition {
         't3.profile names top-level T3 settings (not providerInstances) and stays under 64 KiB.'
       );
     result.profile = profile;
-  }
-  if (value['requiredModels'] !== undefined) {
-    const required = value['requiredModels'];
-    if (
-      !record(required) ||
-      Object.entries(required).some(
-        ([tool, models]) =>
-          !KEY.test(tool) ||
-          !Array.isArray(models) ||
-          models.some(
-            (model) =>
-              typeof model !== 'string' ||
-              !/^[A-Za-z0-9._:-]{1,128}$/.test(model)
-          )
-      )
-    )
-      invalid('t3.requiredModels lists model names by tool.');
-    result.requiredModels = required as Record<string, string[]>;
   }
   return result;
 }

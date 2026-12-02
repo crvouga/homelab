@@ -11,42 +11,10 @@ Feature: converge --dry-run says what a sync would change, and changes nothing
         """
         [tools]
         node = "26.13.0"
-        claude = "2.1.314"
-        gemini = { version = "0.66.0", allow_builds = ["@lydell/node-pty"] }
+        gh = "2.106.0"
 
         [vars]
         t3_version = "0.1.8-nightly.20261106.4262"
-        """
-
-    Scenario: One pending bump of an agent CLI is listed alone, and ends no running turn
-      Given the revision "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb" pins, in its mise.toml:
-        """
-        [tools]
-        node = "26.13.0"
-        claude = "2.1.315"
-        gemini = { version = "0.66.0", allow_builds = ["@lydell/node-pty"] }
-
-        [vars]
-        t3_version = "0.1.8-nightly.20261106.4262"
-        """
-      And between "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa" and "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb" these files change:
-        | mise.toml |
-        | mise.lock |
-      When the plan from "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa" to "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb" is made for the machines "manager, worker-one"
-      Then the plan lists exactly these tool changes:
-        | tool   | from    | to      |
-        | claude | 2.1.314 | 2.1.315 |
-      And the plan restarts exactly:
-        | service    | ends running turns |
-        | agent-clis | no                 |
-      And the plan moves these machines from "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa" to "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb":
-        | manager    |
-        | worker-one |
-      And the plan prints:
-        """
-        Plan: aaaaaaaaaaaa → bbbbbbbbbbbb on manager, worker-one.
-          claude 2.1.314 → 2.1.315
-          Restarts agent-clis: New sessions use the new claude; running turns keep the version they started with.
         """
 
     Scenario: A pending T3 bump restarts a busy desktop immediately
@@ -54,8 +22,7 @@ Feature: converge --dry-run says what a sync would change, and changes nothing
         """
         [tools]
         node = "26.13.0"
-        claude = "2.1.314"
-        gemini = { version = "0.66.0", allow_builds = ["@lydell/node-pty"] }
+        gh = "2.106.0"
 
         [vars]
         t3_version = "0.1.9"
@@ -82,14 +49,13 @@ Feature: converge --dry-run says what a sync would change, and changes nothing
         """
         [tools]
         node = "26.13.0"
-        claude = "2.1.314"
-        gemini = { version = "0.66.0", allow_builds = ["@lydell/node-pty"] }
+        gh = "2.106.0"
 
         [vars]
         t3_version = "0.1.8-nightly.20261106.4262"
         """
       Given between "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa" and "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb" these files change:
-        | agents/managed-proxy.ts |
+        | ansible/ubuntu/t3-policy.yml |
       When the plan from "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa" to "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb" is made for the machines "worker-one", keeping running turns
       Then the plan restarts exactly:
         | service | ends running turns |
@@ -100,8 +66,7 @@ Feature: converge --dry-run says what a sync would change, and changes nothing
         """
         [tools]
         node = "26.13.0"
-        claude = "2.1.314"
-        gemini = { version = "0.66.0", allow_builds = ["@lydell/node-pty"] }
+        gh = "2.106.0"
 
         [vars]
         t3_version = "0.1.9"
@@ -125,14 +90,13 @@ Feature: converge --dry-run says what a sync would change, and changes nothing
         """
         [tools]
         node = "26.13.0"
-        claude = "2.1.314"
-        gemini = { version = "0.66.0", allow_builds = ["@lydell/node-pty"] }
+        gh = "2.106.0"
 
         [vars]
         t3_version = "0.1.8-nightly.20261106.4262"
         """
       And between "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa" and "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb" these files change:
-        | agents/registry.json |
+        | ansible/ubuntu/t3/policy.json |
       When the plan from "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa" to "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb" is made for the machines "worker-one"
       Then the plan lists no tool change
       And the plan restarts exactly:

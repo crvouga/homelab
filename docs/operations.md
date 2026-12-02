@@ -402,14 +402,8 @@ OpenTofu. No OAuth/session/keychain/SSH credential transfer is implemented.
 
 All commands are in the `homelab` entry point.
 
-## Reviewed workstation configuration rollout
+## Rolling out a revision
 
-`homelab converge-local --revision FULL_SHA --dry-run` previews this node's
-reviewed configuration; without `--dry-run` it applies. `homelab converge
---revision FULL_SHA` rolls the same reviewed revision out to the enrolled fleet
-after approval. The [setup runbook](../agents/setup.md)
-covers canaries, offline/partial failures, per-node receipts and rollback. Both
-delegate installation to mise and `bootstrap/setup.ts`.
-They never reset the developer checkout or transfer credentials. Status delegates
-managed-profile drift evidence to the workstation owner; historical rollout receipts
-alone are not a live readiness assertion.
+`homelab converge --revision FULL_SHA` rolls a reviewed revision out to the
+enrolled fleet. It delegates installation to mise and `bootstrap/setup.ts`,
+never resets the developer checkout and transfers no credentials.

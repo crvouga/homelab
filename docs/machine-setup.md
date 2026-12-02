@@ -57,11 +57,7 @@ Unix PATH blocks cover `.profile`, existing `.bash_profile`/`.bash_login`,
 `.bashrc`, `.zshenv`, `.zshrc` and fish's config. Zsh uses `ZDOTDIR` when set.
 POSIX blocks are quiet, idempotent
 and placed before interactive-only early returns, so noninteractive SSH/agent
-commands can find the same shims without loading an interactive UI. On a worker
-the same blocks put `~/.local/share/personal/fleet/agent-commands` ahead of the
-shims: the agent commands there are the fleet's launchers, through the CLI
-proxy. A machine without that directory, the manager included, skips it;
-Windows updates only the user's PATH; AWS CLI v2 additionally uses the official
+commands can find the same shims without loading an interactive UI. Windows updates only the user's PATH; AWS CLI v2 additionally uses the official
 versioned MSI (a UAC prompt may appear) because mise's AWS recipe supports only
 macOS/Linux. Its version comes from the same manifest and its Windows SHA-256 is
 pinned in `vars.aws_windows_msi_sha256`; no unversioned installer is executed.
@@ -123,17 +119,9 @@ The generated guide includes the exact tool table from `mise.toml` below. Scope:
 - **Delivery/infra:** Vercel, Wrangler, Railway, OpenTofu, Vault CLI (for the OpenBao-compatible secret service), Docker CLI,
   ShellCheck, shfmt, actionlint, AWS CLI v2, kubectl and Helm. Installing provider CLIs does not authorize agents
   to provision resources; shared infrastructure is still OpenTofu-owned.
-- **Agent harnesses:** Claude Code (`claude`), Codex (`codex`), Gemini CLI
-  (`gemini`), GitHub Copilot CLI (`copilot`) and OpenCode (`opencode`).
-  Installed versions are checked by doctor on all three OSes. Start the CLI you
-  want to use and complete its interactive sign-in; installation does not copy
-  tokens, choose paid plans or grant agent permissions. OpenCode's optional
-  settings remain managed by `personal` and Vault. Codex sign-in follows the
-  [official CLI guide](https://learn.chatgpt.com/docs/codex/cli).
-  The background self-updaters of Claude, Copilot, Grok and OpenCode are
-  disabled through mise environment settings (and Codex's through its rendered
-  `check_for_update_on_startup = false`) so they cannot silently replace locked
-  versions; update through this repository instead.
+- **Agent harnesses:** none. T3 Code installs, updates and signs in Claude Code,
+  Codex, Gemini CLI, Copilot, Grok, OpenCode and the others itself; homelab pins
+  no agent CLI and sets none of their self-updater switches.
 - **Security/data/HTTP:** Gitleaks for secret scanning, SOPS + age for encrypted
   files, xh for HTTP requests, and usql for SQL database connections. Installing
   these tools does not create encryption keys or copy credentials.
@@ -213,7 +201,7 @@ homelab converge
 ```
 
 The machine bootstrap installs tools/dependencies only. `personal:install` additionally
-installs the existing workstation launcher and converges OpenCode configuration;
+installs the existing workstation launcher;
 it may need platform permissions and a Vault login for credential-backed
 features. `bun run setup` remains dependency installation only.
 

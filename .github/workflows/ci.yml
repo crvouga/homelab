@@ -122,7 +122,7 @@ jobs:
       # The Python, restic and Vault every machine runs, from the same lock:
       # never the runner's own or the distribution's. Vault runs the worker
       # credential scenarios against a development server; uv runs the
-      # agents play with the locked Ansible (features/agents, @ansible). pnpm
+      # Ansible plays with the locked Ansible (@ansible). pnpm
       # installs from the shared package store (features/bootstrap, @pnpm).
       - uses: ./.github/actions/mise
         with:

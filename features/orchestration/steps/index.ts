@@ -1,5 +1,4 @@
 // Every step of the area registers itself in the one registry.
-import './agent-configuration';
 import './checkout';
 import './cli';
 import './common';

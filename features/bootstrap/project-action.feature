@@ -1,9 +1,8 @@
 Feature: Checkout project actions run homelab
   A T3 project script in a homelab checkout calls bootstrap/project-action.sh.
-  It warms the pinned toolchain, then runs one homelab command. converge and
-  converge-local take that checkout's HEAD. A revision the caller already
-  named is kept, and rollback, the schedule and an accounts-only run choose
-  their own revision.
+  It warms the pinned toolchain, then runs one homelab command. converge
+  takes that checkout's HEAD. A revision the caller already named is kept,
+  and rollback, the schedule and a scoped run choose their own revision.
 
   Background:
     Given a checkout whose project action stands in for the toolchain and for homelab
@@ -35,17 +34,13 @@ Feature: Checkout project actions run homelab
       When the project action "converge --schedule status" runs
       Then homelab was asked to "converge --schedule status"
 
-    Scenario: An accounts-only run does not move the fleet to this checkout
-      When the project action "converge --only accounts" runs
-      Then homelab was asked to "converge --only accounts"
+    Scenario: A scoped run does not move the fleet to this checkout
+      When the project action "converge --only legacy-monitoring" runs
+      Then homelab was asked to "converge --only legacy-monitoring"
 
     Scenario: sync is converge
       When the project action "sync" runs
       Then homelab was asked to converge to that checkout
-
-    Scenario: Node sync previews this checkout
-      When the project action "converge-local --dry-run" runs
-      Then homelab was asked to converge this machine to that checkout with "--dry-run"
 
   Rule: The other actions are the current homelab commands
 

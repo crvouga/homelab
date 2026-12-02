@@ -130,14 +130,3 @@ Then(
     expect(state.asked).toBe(`converge --revision ${state.head} ${extra}`);
   }
 );
-
-Then(
-  'homelab was asked to converge this machine to that checkout with {string}',
-  (world, extra: string) => {
-    const state = run(world);
-    expect(state.exit).toBe(0);
-    expect(state.asked).toBe(
-      `converge-local --revision ${state.head} ${extra}`
-    );
-  }
-);

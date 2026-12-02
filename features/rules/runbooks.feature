@@ -19,15 +19,6 @@ Feature: Every failure code has a runbook, and the documents quote real commands
   Background:
     Given these names stand where a code stands and are not codes:
       | name                             | what it is                                             |
-      | CLAUDE_CODE_USE_BEDROCK          | an environment variable an agent is started without    |
-      | CLAUDE_CODE_USE_FOUNDRY          | an environment variable an agent is started without    |
-      | CLAUDE_CODE_USE_VERTEX           | an environment variable an agent is started without    |
-      | GROK_CODE_XAI_API_KEY            | an environment variable an agent is started without    |
-      | GROK_MODELS_BASE_URL             | an environment variable an agent is started without    |
-      | OPENAI_BASE_URL                  | an environment variable an agent is started without    |
-      | XAI_API_KEY                      | an environment variable an agent is started without    |
-      | WS_AGENT_ACCOUNT                 | a variable of a T3 provider                            |
-      | WS_AGENT_NODE                    | a variable of a T3 provider                            |
       | GITHUB_TOKEN                     | the field of a secret                                  |
       | GITHUB_OK                        | the result of a GitHub sign-in that worked             |
       | REPLACE_WITH_ABSOLUTE_SSH_CONFIG | a placeholder in the editor settings onboarding prints |
@@ -48,15 +39,6 @@ Feature: Every failure code has a runbook, and the documents quote real commands
     When the names that stand where a code stands are collected
     Then each name stated not to be a code is one of them
 
-  Scenario Outline: A code that opens a summary is collected: <code>
-    These stand inside a sentence.
-    When the failure codes of the source are collected
-    Then "<code>" is one of them
-
-    Examples:
-      | code                                |
-      | AGENT_ACCOUNT_REMOVED               |
-
   Scenario Outline: A code is collected whatever word it ends with: <code>
     Each is reported <where>, and none ends with a word a failure usually
     ends with.
@@ -70,7 +52,6 @@ Feature: Every failure code has a runbook, and the documents quote real commands
       | WATCH_HEARTBEAT_NO_BUCKET       | as the whole summary of a check       |
       | BESZEL_HUB_UNAVAILABLE_TO_AGENT | as the whole summary of a check       |
       | GITHUB_NOT_SIGNED_IN            | as one of two summaries of a check    |
-      | PROVIDER_PROTOCOL_INCOMPATIBLE  | in a list of the codes of a provider  |
       | BESZEL_DUPLICATE_FINGERPRINT    | as the message of a refusal           |
       | VAULT_WORKER_TOKEN_NOT_ISSUED   | as the argument of a failed check     |
       | REMOTE_BOOTSTRAP_INCOMPLETE     | as the code a bootstrap starts with   |

@@ -1,8 +1,6 @@
 import { fingerprint, writeReceipt } from './fingerprint';
-import { configureWorkspace } from './configure';
 import { stableWorkspace } from './platform/t3-policy';
 import { convergeGithub } from './github/converge';
-import { T3DiagnosticError } from './t3/diagnostics';
 import { secretVia } from './fleet-config';
 import type { Check, Runner } from './types';
 
@@ -16,9 +14,7 @@ export async function attempt(
     const checks = await operation();
     const phaseDurationMs = Date.now() - started;
     return checks.map((check) => ({ ...check, phaseDurationMs }));
-  } catch (error) {
-    if (error instanceof T3DiagnosticError)
-      return [{ ...error.check, phaseDurationMs: Date.now() - started }];
+  } catch {
     return [
       {
         id,
@@ -74,21 +70,4 @@ export async function configureWorkstation(
       role: 'worker',
     }),
   ];
-}
-
-export function applyAgentProfiles(
-  root: string,
-  node: string,
-  revision: string,
-  run: Runner
-): Promise<Check[]> {
-  return configureWorkspace(
-    root,
-    { node, revision, tool: 'codex', profile: 'proxy' },
-    run,
-    {
-      additionalTools: ['claude', 'gemini', 'opencode', 'grok'],
-      bootstrappedDeployment: true,
-    }
-  );
 }
