@@ -40,10 +40,10 @@
     "tc": "tsc --noEmit",
     "lint": "eslint . --max-warnings 0",
     "format": "prettier --check .",
-    "test": "bun test",
+    "test": "bun test --parallel",
     "test:cliproxy": "HOMELAB_CONFIG=$PWD/examples/fleet.json python3 -B -m unittest discover -s cliproxy/tests -p \"test_*.py\"",
     "lint:cliproxy": "HOMELAB_CONFIG=$PWD/examples/fleet.json python3 -B cliproxy/scripts/check.py",
-    "check": "bun run format && bun run tc && bun run lint && bun test && bun run test:vm-setup && bun run lint:cliproxy && bun run test:cliproxy",
+    "check": "bun run format && bun run tc && bun run lint && bun run test && bun run test:vm-setup && bun run lint:cliproxy && bun run test:cliproxy",
     "test:vm-setup": "python3 -B -m unittest discover -s ansible/ubuntu/tests -p 'test_*.py'"
   },
   "dependencies": {

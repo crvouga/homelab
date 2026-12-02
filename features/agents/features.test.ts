@@ -6,5 +6,6 @@ runFeatures({
   directory: import.meta.dir,
   steps: agents,
   world: () => new AgentsWorld(),
+  concurrent: true,
   skip: (tags) => tags.includes('@ansible') && !ansibleAvailable,
 });

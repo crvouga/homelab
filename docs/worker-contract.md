@@ -195,8 +195,8 @@ installed and refuses a smaller machine with `WORKER_SIZE_BELOW_MINIMUM`
 (`platform:worker-size`); the baseline asserts the same before it installs a
 package.
 
-The disk homelab itself installs is measured on every pull request: the
-fresh-box CI job converges a stock Ubuntu image of each accepted release on
+The disk homelab itself installs is measured every night: the
+fresh-box job converges a stock Ubuntu image of each accepted release on
 amd64 and arm64, measures what each part takes, and fails when a part
 outgrows its budget in `sizing.footprintMiB`
 (`features/fresh-box/fresh-box.feature`). Measured on Ubuntu 26.04:
