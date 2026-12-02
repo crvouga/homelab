@@ -399,7 +399,6 @@ export const CHECK_MEANINGS: Record<string, string> = {
   't3:private-route': "T3's private HTTPS route is served.",
   't3:client-settings':
     'The complete T3 desktop preferences match the manager’s snapshot.',
-  't3:profile': 'The declared T3 settings are in place on this machine.',
   't3:running-version':
     'The running T3 server is the installed release and no restart of it is pending; a pending restart waits for running agent turns, until its deadline.',
   't3:service': 'The pinned T3 app runs.',

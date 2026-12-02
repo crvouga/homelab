@@ -281,9 +281,13 @@ async function applyNodes(
     ? chooseCanary(workers, input.canary, input.nodes)
     : undefined;
   if (canary) report.canary = canary.node;
+  // A T3 restart is scheduled after converge exits, so a manager (or a
+  // canary) whose T3 still runs an older version never gates a rollout.
   const unverified = (node: ManagerNode) =>
     input.definition.softwarePolicy &&
-    pendingVersions(input.definition, node, input.revision).length > 0;
+    pendingVersions(input.definition, node, input.revision).some(
+      (pending) => !pending.startsWith('t3')
+    );
   let blocked =
     report.checks.some(blocking) ||
     report.nodes.some((node) => node.role === 'manager' && unverified(node));

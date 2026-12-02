@@ -1,7 +1,7 @@
 import { runFeatures } from '../support/gherkin';
 import { IdeWorld, ide } from './steps/world';
 import './steps/seam';
-import './steps/profile';
+import './steps/legacy-providers';
 import './steps/client-settings';
 import './steps/customizations';
 import './steps/manager';

@@ -665,18 +665,8 @@
     "t3": {
       "type": "object",
       "additionalProperties": false,
-      "description": "What every machine's T3 Code holds beyond the provider instances generated from the proxy's accounts.",
+      "description": "How the T3 Code environments reach each other.",
       "properties": {
-        "profile": {
-          "type": "object",
-          "description": "Top-level T3 settings every machine holds the same (tool servers, projects, selected preferences). Keys not named here stay local; a key edited on a machine since homelab last wrote it is reported as a conflict, never overwritten.",
-          "propertyNames": {
-            "pattern": "^[a-zA-Z][a-zA-Z0-9_-]{0,63}$",
-            "not": {
-              "const": "providerInstances"
-            }
-          }
-        },
         "meshAccess": {
           "const": "full-access",
           "description": "Maintain directed full-access T3 grants between all enrolled environments."

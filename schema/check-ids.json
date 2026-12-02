@@ -1432,14 +1432,6 @@
       }
     },
     {
-      "id": "t3:profile",
-      "meaning": "The declared T3 settings are in place on this machine.",
-      "severity": "required",
-      "repair": {
-        "manual": "Approve first T3 pairing in interactive converge or with t3.pairOnEnrollment; a replaced worker is paired by replace or the next converge, and converge applies the rest."
-      }
-    },
-    {
       "id": "t3:running-version",
       "meaning": "The running T3 server is the installed release and no restart of it is pending; a pending restart waits for running agent turns, until its deadline.",
       "severity": "required",

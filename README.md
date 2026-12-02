@@ -454,12 +454,6 @@ never reaches a report. On Linux, lingering keeps the host after logout;
 the remedy names `loginctl enable-linger` and converge does not run it.
 Retirement runs `paradev hosts remove`. The `paradev:*` checks only warn.
 
-Under `t3.profile`, `fleet.json` names top-level T3 settings every machine
-holds the same, such as tool servers. A setting not named there stays the
-machine's own, and one edited on a machine since `converge` last wrote it
-is reported as `T3_PROFILE_CONFLICT` by the check `t3:profile`, never
-overwritten.
-
 Secrets are asked for by purpose (`monitoring-account-password`, `monitoring-tunnel-token`,
 `proxy-tunnel-token`); see [`src/secrets.ts`](src/secrets.ts).
 
