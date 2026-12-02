@@ -68,7 +68,7 @@ models.json  ──►  config.py (validate, resolve capability states)
 | ----------- | ------------------- | ------------------ | ---------------------------------------------------------------------------------------------- |
 | `liveness`  | liveness            | none               | "Is it reachable and does it reject anonymous callers?" No credentials.                        |
 | `readiness` | liveness, readiness | none               | Key works, `/v1/models` valid, **every configured model served**.                              |
-| `light`     | + cheapest e2e      | 2 requests/model   | Hourly. Chat non-stream + Responses stream.                                                    |
+| `light`     | + cheapest e2e      | 2 requests/model   | Daily. Chat non-stream + Responses stream.                                                     |
 | `nightly`   | + all `full` checks | ~53 requests/model | Comprehensive protocol, tools, agent workflow, errors, concurrency; also runs the simulations. |
 | `manual`    | + `manual` checks   | + wrong-key probe  | Full diagnostics, plus the fault-injection scenarios.                                          |
 
@@ -286,13 +286,13 @@ budgets, fault detection, last-success persistence, and secret hygiene.
 
 [`cliproxy-health.yml`](../../../.github/workflows/cliproxy-health.yml) has five entry points:
 
-| Trigger          | Profile     | Inference                          | Notes                                                                                                           |
-| ---------------- | ----------- | ---------------------------------- | --------------------------------------------------------------------------------------------------------------- |
-| Every 15 minutes | `readiness` | none                               | Key, `/v1/models`, every configured model served, plus cloud checkpoint freshness. Free.                        |
-| Hourly (`:17`)   | `light`     | 2 requests per model (about 8/run) | About 190 requests and well under 5,000 output tokens a day across four models.                                 |
-| 03:41 UTC        | `nightly`   | about 53 requests per model        | Capped at 240 requests and 24,000 output tokens per run.                                                        |
-| Pull request     | (offline)   | none                               | `contract` job: `models.json` lint, the offline tests and the whole suite against the emulator. No credentials. |
-| Manual dispatch  | any         | your choice                        | `model`, `check`, `max_requests` and `force_probe` inputs.                                                      |
+| Trigger           | Profile     | Inference                          | Notes                                                                                                           |
+| ----------------- | ----------- | ---------------------------------- | --------------------------------------------------------------------------------------------------------------- |
+| Every 15 minutes  | `readiness` | none                               | Key, `/v1/models`, every configured model served, plus cloud checkpoint freshness. Free.                        |
+| Daily (03:17 UTC) | `light`     | 2 requests per model (about 8/run) | About 8 requests and well under 1,000 output tokens a day across four models.                                   |
+| Sundays 03:41 UTC | `nightly`   | about 53 requests per model        | Capped at 240 requests and 24,000 output tokens per run, once a week.                                           |
+| Pull request      | (offline)   | none                               | `contract` job: `models.json` lint, the offline tests and the whole suite against the emulator. No credentials. |
+| Manual dispatch   | any         | your choice                        | `model`, `check`, `max_requests` and `force_probe` inputs.                                                      |
 
 Controls that keep usage bounded, all in `models.json`:
 

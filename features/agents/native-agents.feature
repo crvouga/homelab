@@ -47,18 +47,6 @@ Feature: Native agents are verified on every machine
       And the check "agent:claude:session" passes
       And no check contains "raw-detail"
 
-    Scenario: An unserved model names its cause and the model
-      Given every agent reports the version "0.0.0"
-      And every launcher answers "OK"
-      But the "opencode-proxy.ts" launcher fails with:
-        """
-        model_not_found: devin/muse-wonder-1-0
-        """
-      When the agents of the machine "node-a" are verified
-      Then the check "agent:muse:session" reports "AGENT_MODEL_UNSERVED"
-      And the remedy of the check "agent:muse:session" mentions "does not serve devin/muse-wonder-1-0"
-      And the remedy of the check "agent:muse:session" mentions "PROVIDER_MODEL_UNAVAILABLE"
-
     Scenario: A version that ends a sentence matches its pin
       Copilot CLI prints "GitHub Copilot CLI 1.0.114." with a full stop.
       Given every agent reports the version mise.toml pins

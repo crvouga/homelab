@@ -8,14 +8,13 @@ import {
   providerHttpFailure,
 } from '../../../src/agents/provider-errors';
 import { select } from '../../../src/agents/registry';
-import { verifyRoundTrip } from '../../../src/agents/round-trip';
 import { inferenceRequest } from '../../../src/agents/verify';
 import {
   VERIFY_MAX_AGE_MS,
   cachedCheck,
 } from '../../../src/agents/verify-cache';
 import type { Check } from '../../../src/types';
-import { steps, type DataTable } from '../../support/gherkin';
+import { steps } from '../../support/gherkin';
 import { part, type AgentsWorld } from './world';
 
 export const providers = steps<AgentsWorld>();
@@ -92,124 +91,6 @@ Then('it is sent to {string}', (world, path: string) => {
 
 Then('its body is:', (world, body: string) => {
   expect(inference(world).request!.body).toEqual(JSON.parse(body));
-});
-
-// ── The round trip ───────────────────────────────────────────────────────
-
-interface Sent {
-  redirect: RequestInit['redirect'];
-  body: {
-    stream?: boolean;
-    tool_choice?: unknown;
-    input: unknown[];
-    tools: { parameters: { properties: { nonce: { enum: string[] } } } }[];
-  };
-}
-const trip = part(() => ({
-  events: [] as string[],
-  call: undefined as { name: string; id: string } | undefined,
-  replies: false,
-  sent: [] as Sent[],
-}));
-const offered = (request: Sent): string =>
-  request.body.tools[0]!.parameters.properties.nonce.enum[0]!;
-
-Given('a provider that streams these events:', (world, table: DataTable) => {
-  trip(world).events = table.list();
-});
-
-Given(
-  'the provider answers a tool request by calling {string} as the call {string}, with the nonce it was offered',
-  (world, name: string, id: string) => {
-    trip(world).call = { name, id };
-  }
-);
-
-Given('the provider then replies with the result of the call', (world) => {
-  trip(world).replies = true;
-});
-
-When(
-  'the provider is verified with the model {string} and the key {string}',
-  async (world, model: string, key: string) => {
-    const state = trip(world);
-    const refused = new Response('The scenario describes no such answer.', {
-      status: 500,
-    });
-    const request = (async (_url: unknown, options: RequestInit = {}) => {
-      const sent: Sent = {
-        redirect: options.redirect,
-        body: JSON.parse(String(options.body)) as Sent['body'],
-      };
-      state.sent.push(sent);
-      if (sent.body.stream)
-        return new Response(
-          state.events.map((event) => `data: ${event}\n\n`).join('')
-        );
-      const nonce = offered(sent);
-      if (sent.body.tool_choice !== 'none')
-        return state.call
-          ? Response.json({
-              output: [
-                {
-                  type: 'function_call',
-                  name: state.call.name,
-                  call_id: state.call.id,
-                  arguments: JSON.stringify({ nonce }),
-                },
-              ],
-            })
-          : refused;
-      return state.replies
-        ? Response.json({
-            status: 'completed',
-            output: [
-              {
-                type: 'message',
-                content: [{ type: 'output_text', text: nonce }],
-              },
-            ],
-          })
-        : refused;
-    }) as typeof fetch;
-    await world.attempt(() => verifyRoundTrip(model, key, request));
-  }
-);
-
-Then('the provider is verified', (world) => {
-  expect(world.refusal).toBeUndefined();
-});
-
-Then('verification fails with {string}', (world, code: string) => {
-  expect(world.refusal?.message).toContain(code);
-});
-
-Then(/^(\d+) requests? (?:was|were) sent$/, (world, count: number) => {
-  expect(trip(world).sent).toHaveLength(Number(count));
-});
-
-Then('every request refuses to follow a redirect', (world) => {
-  expect(trip(world).sent.length).toBeGreaterThan(0);
-  for (const request of trip(world).sent)
-    expect(request.redirect).toBe('error');
-});
-
-Then(
-  'the last request returns the nonce as the output of the call {string}',
-  (world, id: string) => {
-    const last = trip(world).sent.at(-1)!;
-    expect(last.body.input[2]).toEqual({
-      type: 'function_call_output',
-      call_id: id,
-      output: offered(last),
-    });
-  }
-);
-
-Then('no request contains {string}', (world, text: string) => {
-  expect(
-    JSON.stringify(trip(world).sent.map((request) => request.body))
-  ).not.toContain(text);
 });
 
 // ── Remembered verification ──────────────────────────────────────────────

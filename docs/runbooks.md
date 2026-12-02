@@ -14,7 +14,7 @@ It reads a code by where it stands, never by the word it ends with. The CLI
 proxy documents the codes of its own commands in
 [its README](../cliproxy/README.md); the ones converge reports are here.
 
-There are 516 codes; 111 need a person.
+There are 510 codes; 109 need a person.
 
 ## Bootstrap of a new or returning worker
 
@@ -524,7 +524,6 @@ runaway, write `1` to that agent scope’s `cgroup.kill`.
 - `AGENT_SLICE_MISSING`: the user manager cannot load the T3 agent slice. Check the T3 release and run converge.
 - `AGENT_LIMIT_OVERRIDDEN`: a higher-priority setting overrides an agent slice limit. Run converge and inspect the effective properties.
 - `AGENT_MEMORY_LIMIT_MISSING`: agent memory limit missing.
-- `AGENT_MODEL_UNSERVED`: agent model unserved.
 - `AGENT_PROFILE_RENDER_MISMATCH`: agent profile render mismatch.
 - `AGENT_PROFILE_REQUEST_INVALID`: agent profile request invalid.
 - `AGENT_PROFILE_STALE`: agent profile stale.
@@ -564,12 +563,7 @@ runaway, write `1` to that agent scope’s `cgroup.kill`.
 - **Escalate:** Signing an account in again needs a person, and so does a verification its provider asks for. A session that keeps failing or hanging on an account `homelab accounts` calls usable is an issue.
 
 - `ACCOUNT_CHANGE_FAILED`: account change failed.
-- `AGENT_ACCOUNT_AUTH_REJECTED`: the session of one account was refused its credentials. `homelab accounts` says whether the account needs a login; one that does is signed in again with `--relogin`, as [Provider accounts](accounts.md) describes. **Needs a person.**
-- `AGENT_ACCOUNT_COOLING_DOWN`: a warning, never a failure. The provider limited the account, or the proxy holds its model back. The summary names when the cooldown clears when the proxy said so; `homelab accounts` lists each model held back and `until`. It clears on its own and is checked again on the next status. Nothing to fix; add an account if every one of a provider cools down often.
 - `AGENT_ACCOUNT_REMOVED`: the node still offers an instance for an account the proxy no longer holds. Run `homelab converge --only accounts`, which propagates the roster to every node.
-- `AGENT_ACCOUNT_SESSION_FAILED`: the session of one account did not answer, and nothing it printed named a limit, a verification or a refusal. Read the account's state with `homelab accounts` and the `provider:*` checks of `homelab check`; report it when the account is usable and the session still fails.
-- `AGENT_ACCOUNT_SESSION_TIMED_OUT`: the session never ended, and the proxy named no cooldown and no refusal for the account. Not a sign-in failure: signing in again does not help. Read which models the proxy holds back with `homelab accounts`, then run `homelab check` again; report a session that keeps hanging.
-- `AGENT_ACCOUNT_VERIFICATION_REQUIRED`: the provider wants the account verified before it serves requests. Sign in to the provider as that account (find it by its index in `homelab accounts`) and complete the verification it asks for. Signing in again on the proxy does not replace it. **Needs a person.**
 - `PROXY_UNREACHABLE`: the node got no answer from the CLI proxy, or the route answered and the proxy did not. Agents retry for about a minute and then report it. Check the node's tailnet, and the proxy on the manager with `homelab proxy status`.
 
 ## Vault and credentials

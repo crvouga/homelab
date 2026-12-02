@@ -364,24 +364,6 @@ jobs:
         env:
           HOMELAB_TEST_AGENT_BOX: required
           HOMELAB_DOWNLOAD_CACHE: '1'
-  proxy-box:
-    name: Pinned CLI proxy with a stand-in provider
-    # The proxy image the fleet pins, in a container, with one account whose
-    # provider is a stand-in: what the proxy itself answers about an account
-    # it holds back, and that the session checks read it.
-    needs: [affected]
-    if: needs.affected.outputs.proxy == 'true'
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
-        with:
-          bun-version-file: package.json
-      - run: bun install --frozen-lockfile
-      - name: Ask the pinned proxy about an account it holds back
-        run: bun test features/accounts
-        env:
-          HOMELAB_TEST_PROXY_BOX: required
   required:
     name: Required checks
     # The one check the ruleset of main requires. It passes when every job
@@ -399,7 +381,6 @@ jobs:
         manager,
         fresh-box,
         agent-box,
-        proxy-box,
       ]
     runs-on: ubuntu-latest
     permissions:

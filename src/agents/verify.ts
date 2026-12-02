@@ -4,7 +4,11 @@ import {
 } from './provider-errors';
 import { registry, type Selection } from './registry';
 import { proxyKey } from './secrets';
-import { VERIFY_OUTPUT_TOKENS } from './round-trip';
+
+/** Output ceiling of a bounded smoke request. Reasoning models spend tokens
+ * thinking before any text, so a tight cap ends the response empty.
+ */
+export const VERIFY_OUTPUT_TOKENS = 1024;
 
 export async function verifyProvider(
   selection: Selection,

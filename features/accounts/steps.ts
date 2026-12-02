@@ -7,8 +7,7 @@ import { Commands, failed, succeeded } from '../support/commands';
 import { accountsFrom } from '../../src/agents/accounts';
 import { forward, RETRY_DELAYS } from '../../src/agents/account-relay';
 import { routeThroughRelay } from '../../src/agents/launch';
-import { verifyNativeAgents } from '../../src/agents/native-verify';
-import { registry, select } from '../../src/agents/registry';
+import { select } from '../../src/agents/registry';
 import { cacheKey, cachedCheck } from '../../src/agents/verify-cache';
 import {
   nativeLoginCheck,
@@ -28,17 +27,11 @@ import {
 import { AccountSelector } from '../../src/accounts/selection';
 import {
   accountSessionChecks,
-  proxyVerdict,
-  namesCondition,
-  sessionResult,
   type Instance,
-  type SessionOutcome,
-  type SessionResult,
 } from '../../src/accounts/sessions';
 import { fleetAccounts } from '../../src/cli/fleet-accounts';
 import type { CommandOutcome } from '../../src/cli/contracts';
-import type { Check, CommandResult, FleetNode } from '../../src/types';
-import type { ProxyBox } from './proxy-box';
+import type { Check, FleetNode } from '../../src/types';
 
 /** 2027-01-15T08:00:00Z */
 const NOW = 1_800_000_000_000;
@@ -74,32 +67,6 @@ export class AccountsWorld extends World {
     new Response('ok');
   relayEnv: NodeJS.ProcessEnv = {};
   relayed?: { args: string[] } | null;
-  // Sessions
-  sessions: Record<string, SessionOutcome> = {};
-  /** The clock a cooldown is read against; the real one when unset. */
-  clock?: number;
-  sessionsRun: string[] = [];
-  /** Whether a session's output so far ends it. */
-  ends?: boolean;
-  result?: SessionResult;
-  /** How the launcher of each account's session ends. */
-  launched: Record<string, CommandResult> = {};
-  /** What the proxy answers a request for one account's model. */
-  proxyAnswer?: { status: number; body: string; headers?: HeadersInit };
-  /** The models the proxy was asked for directly. */
-  asked: string[] = [];
-  /** The deadline of each account session a launcher was started for. */
-  launches: number[] = [];
-  /** What a session prints before it hangs until its deadline, by account. */
-  hangs: Record<string, string> = {};
-  /** How each account session a launcher was started for ended. */
-  ended: CommandResult['reason'][] = [];
-  /** Where this node remembers what its sessions found; nowhere when unset. */
-  remembers?: string;
-  /** The pinned proxy in a container, where a scenario runs one
-   * (`proxy-box.ts`): it answers instead of `proxyAnswer`.
-   */
-  box?: ProxyBox;
   cache?: string;
   computed = 0;
 
@@ -682,26 +649,10 @@ When('this node checks that it reaches the proxy', async (world) => {
 
 // ── Sessions ─────────────────────────────────────────────────────────────
 
-Given('the sessions answer:', (world, table: DataTable) => {
-  world.sessions = Object.fromEntries(
-    table.hashes().map((row) => [
-      row['account']!,
-      {
-        result: row['result'] as SessionResult,
-        ...(row['clears'] ? { clears: row['clears'] } : {}),
-      },
-    ])
-  );
-});
-
-When('the account sessions are checked', async (world) => {
-  world.checks = await accountSessionChecks(
+When('the account sessions are checked', (world) => {
+  world.checks = accountSessionChecks(
     accountsFrom(world.models),
-    world.exposed,
-    async (instance) => {
-      world.sessionsRun.push(instance.account);
-      return world.sessions[instance.account] ?? 'failed';
-    }
+    world.exposed
   );
 });
 
@@ -712,220 +663,10 @@ Then(
   }
 );
 
-Given('the time is {string}', (world, at: string) => {
-  world.clock = Date.parse(at);
-});
-
-Given(
-  /^that answer carries the header "([^":]+): (.*)"$/,
-  (world, name: string, value: string) => {
-    world.proxyAnswer!.headers = { [name]: value };
-  }
-);
-
 Then('the checks are:', (world, table: DataTable) => {
   expect(world.checks.map((check) => `${check.id} ${check.status}`)).toEqual(
     table.hashes().map((row) => `${row['id']} ${row['status']}`)
   );
-});
-
-Then('every check says how long its session took', (world) => {
-  expect(world.checks.length).toBeGreaterThan(0);
-  for (const check of world.checks)
-    expect(check.durationMs).toBeGreaterThanOrEqual(0);
-});
-
-Then('only the account {string} was run', (world, account: string) => {
-  expect(world.sessionsRun).toEqual([account]);
-});
-
-When(
-  /^a session that (succeeded|failed|ran into its deadline) printed "(.*)" is read$/,
-  (world, exit: string, output: string) => {
-    world.result = sessionResult(
-      exit === 'succeeded',
-      output,
-      exit === 'ran into its deadline'
-    );
-  }
-);
-
-// ── A session that ran into its deadline ─────────────────────────────────
-
-const timedOut: CommandResult = {
-  ok: false,
-  stdout: '',
-  stderr: '',
-  reason: 'timeout',
-};
-
-Given(
-  'the session of the account {string} runs into its deadline',
-  (world, account: string) => {
-    world.launched[account] = timedOut;
-  }
-);
-
-Given(
-  /^the session of the account "([^"]+)" prints "(.*)" and then hangs$/,
-  (world, account: string, output: string) => {
-    world.hangs[account] = output.replaceAll('\\n', '\n');
-  }
-);
-
-// A table cell reads `\n` as a line break already.
-When(/^a session has printed "([^]*)" so far$/, (world, output: string) => {
-  world.ends = namesCondition(output);
-});
-
-Then(/^it is (ended|left running)$/, (world, verdict: string) => {
-  expect(world.ends).toBe(verdict === 'ended');
-});
-
-Then('the last session was ended as soon as it said so', (world) => {
-  expect(world.ended.at(-1)).toBe('stopped');
-});
-
-Given(
-  /^the session of the account "([^"]+)" fails printing "(.*)"$/,
-  (world, account: string, output: string) => {
-    world.launched[account] = failed(output);
-  }
-);
-
-Given(
-  /^the proxy answers a request for that account's model with the status (\d+) saying "(.*)"$/,
-  (world, status: string, body: string) => {
-    world.proxyAnswer = { status: Number(status), body };
-  }
-);
-
-When("this node's account sessions are verified", verifySessions);
-
-async function verifySessions(world: AccountsWorld): Promise<void> {
-  const live = accountsFrom(world.models);
-  // Every launcher is a stand-in: an account's session ends as the scenario
-  // says, and nothing else on the node answers.
-  world.commands.answer(
-    (command) => command.some((word) => word.includes('/agents/')),
-    (_command, options) => {
-      const account = options?.env?.['WS_AGENT_ACCOUNT'] ?? '';
-      if (account) world.launches.push(options?.timeoutMs ?? 0);
-      const hangs = world.hangs[account];
-      // A session that prints and then hangs ends when the runner is told
-      // what it printed says enough, else at its deadline.
-      const result: CommandResult =
-        hangs === undefined
-          ? (world.launched[account] ?? failed())
-          : {
-              ok: false,
-              stdout: '',
-              stderr: hangs,
-              reason: options?.stopWhen?.(hangs) ? 'stopped' : 'timeout',
-            };
-      if (account) world.ended.push(result.reason);
-      return result;
-    }
-  );
-  const now = () => world.clock ?? Date.now();
-  const send = (async (url: string, init: RequestInit) => {
-    // A Gemini request names its model in the path, the others in the body.
-    const inPath = /\/models\/([^/:]+):/.exec(new URL(url).pathname)?.[1];
-    world.asked.push(
-      inPath
-        ? decodeURIComponent(inPath)
-        : (JSON.parse(String(init.body)) as { model: string }).model
-    );
-    if (world.box)
-      return fetch(url.replace(registry.proxy.endpoint, world.box.url), init);
-    if (!world.proxyAnswer) throw new TypeError('The proxy does not answer.');
-    return new Response(world.proxyAnswer.body, {
-      status: world.proxyAnswer.status,
-      ...(world.proxyAnswer.headers
-        ? { headers: world.proxyAnswer.headers }
-        : {}),
-    });
-  }) as unknown as typeof fetch;
-  const checks = await verifyNativeAgents(
-    'node-a',
-    REPOSITORY,
-    world.commands.run,
-    {
-      // Unwritable unless the scenario gives the node a memory: nothing
-      // verified earlier is remembered.
-      cache: { directory: world.remembers ?? '/dev/null/verify', now: now() },
-      profiles: '/dev/null/profiles',
-      accounts: {
-        live,
-        exposed: world.exposed,
-        rosterVersion: liveVersion(live),
-        keyVersion: 'key-1',
-        consult: (account) =>
-          proxyVerdict(account, world.box?.key ?? 'client-key', send, now),
-        now,
-      },
-    }
-  );
-  world.checks = checks.filter((check) =>
-    /:account-\d+:session$/.test(check.id)
-  );
-}
-
-Then('the proxy was asked for the model {string}', (world, model: string) => {
-  expect([...new Set(world.asked)]).toEqual([model]);
-});
-
-Then('the proxy was asked {int} time(s)', (world, times: number) => {
-  expect(world.asked.length).toBe(times);
-});
-
-Then('{int} session(s) was/were launched', (world, sessions: number) => {
-  expect(world.launches.length).toBe(sessions);
-});
-
-Then(
-  'the last session was given {int} seconds to end',
-  (world, seconds: number) => {
-    expect(world.launches.at(-1)).toBe(seconds * 1000);
-  }
-);
-
-Given('this node remembers what its account sessions found', (world) => {
-  world.remembers = world.temporary();
-});
-
-Given(
-  "this node's account sessions were verified {int} minutes ago",
-  async (world, minutes: number) => {
-    const now = world.clock ?? Date.now();
-    world.clock = now - minutes * 60_000;
-    await verifySessions(world);
-    world.clock = now;
-    world.asked = [];
-    world.launches = [];
-    world.ended = [];
-  }
-);
-
-Given('the account {string} answers its session again', (world, account) => {
-  world.launched[account] = succeeded('OK');
-  delete world.proxyAnswer;
-});
-
-Then('no check repeats what the proxy answered', (world) => {
-  expect(world.checks.length).toBeGreaterThan(0);
-  for (const check of world.checks)
-    expect(
-      [check.summary, check.remedy?.action, check.remedy?.command].join('\n')
-    ).not.toContain(world.proxyAnswer!.body);
-});
-
-Then('the proxy was not asked about any account', (world) => {
-  expect(world.asked).toEqual([]);
-});
-
-Then('its account is {string}', (world, result: string) => {
-  expect(world.result).toBe(result as SessionResult);
 });
 
 async function session(world: AccountsWorld, version: string): Promise<void> {

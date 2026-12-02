@@ -363,13 +363,14 @@ class CommandLine(unittest.TestCase):
         self.assertIn("node_modules/@crvouga/homelab/cliproxy/scripts", workflow)  # the release it pins
         self.assertIn("--ignore-scripts", workflow)
 
-    def test_caller_runs_inference_hourly_at_most(self):
+    def test_caller_runs_inference_daily_at_most(self):
         workflow = (support.PACKAGE / "docs/health-workflow.example.yml").read_text()
         self.assertIn("uses: crvouga/homelab/.github/workflows/cliproxy-health.yml@", workflow)
         self.assertNotIn("pull_request", workflow)
         crons = [line.split("cron:")[1].strip(" '\n") for line in workflow.splitlines() if "cron:" in line]
-        self.assertEqual(crons, ["7,22,37,52 * * * *", "17 * * * *", "41 3 * * *"])
-        self.assertIn("github.event.schedule == '17 * * * *' && 'light'", workflow)  # inference only on the hourly cron
+        self.assertEqual(crons, ["7,22,37,52 * * * *", "17 3 * * *", "41 3 * * 0"])
+        self.assertIn("github.event.schedule == '17 3 * * *' && 'light'", workflow)  # light inference only on the daily cron
+        self.assertIn("github.event.schedule == '41 3 * * 0' && 'nightly'", workflow)  # the full suite only weekly
         self.assertIn("|| 'readiness'", workflow)  # the 15-minute cron is free
 
 if __name__ == "__main__":

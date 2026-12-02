@@ -46,61 +46,33 @@ proxy holds.
 | `accounts:roster-current`          | The node offers another roster version than the proxy's                                                |
 | `accounts:native-login`            | (warns) An agent CLI on the node keeps a provider login of its own                                     |
 | `proxy:reachable-from`             | The node gets no answer from the proxy; it warns above two seconds                                     |
-| `agent:<tool>:account-<n>:session` | That account's instance does not run a session (see below); it warns while the account is cooling down |
+| `agent:<tool>:account-<n>:session` | (passes) The proxy holds the account; no provider is called (see below)                                |
 | `agent:<tool>:removed-<n>:session` | The node still offers an instance for an account the proxy no longer holds                             |
 | `t3:models`                        | (warns) An account's instance shows or starts on a model its account does not serve                    |
 
-A session check that does not pass says which of these it found:
+**A routine check never calls a provider.** `agent:<tool>:account-<n>:session`
+proves the proxy holds the account (it is on the roster) and nothing more:
+many accounts behind one gateway and one egress address, probed on a
+schedule from every node, is the pattern that gets accounts flagged. What an
+account can do right now is `proxy:account:<provider>`, read on the manager
+from the credential files and the proxy's management API: `cooling-down`
+(with `until`), `needs-login` or `refresh-failing`. The `agent:<tool>:session`
+checks start each tracked launcher with `--version`, which proves the launcher,
+the node's Vault session, the rendered profile and the pinned binary, and
+`provider:<route>:inference` lists the gateway's models and checks the
+declared one is served. To make a real request on purpose, run a tracked launcher
+(`agents/*-proxy.ts`) yourself with a prompt.
 
-| Summary starts with                   | Status | Meaning                                                                                        |
-| ------------------------------------- | ------ | ---------------------------------------------------------------------------------------------- |
-| `AGENT_ACCOUNT_COOLING_DOWN`          | warn   | The provider limited the account. It clears on its own                                         |
-| `AGENT_ACCOUNT_VERIFICATION_REQUIRED` | fail   | The provider answers "Verify your account": a person completes it with the provider            |
-| `AGENT_ACCOUNT_AUTH_REJECTED`         | fail   | The account's credentials were refused; `accounts` says whether it needs a login               |
-| `AGENT_ACCOUNT_SESSION_TIMED_OUT`     | fail   | The session never ended, and the proxy named no cooldown and no refusal. Not a sign-in failure |
-| `AGENT_ACCOUNT_SESSION_FAILED`        | fail   | Anything else                                                                                  |
+T3 Code's "Usage providers" panel shows "No limits reported" for the two
+fleet-wide instances (`Grok CLI Proxy`, `OpenCode CLI Proxy`): they run through
+the shared proxy and hold no provider login of their own, so T3 has no limits to
+read. It is expected and not a fault.
 
-OpenCode retries a request the proxy refuses until the session's deadline and
-prints nothing, so a limited account ends as a timeout. A node then asks the
-proxy for that account's model directly, with its own client key: a model the
-proxy holds back for a limit answers 429 at once, without a request to the
-provider, and the session is `AGENT_ACCOUNT_COOLING_DOWN`. An account the
-proxy holds back because its provider refused it answers 503 with the
-provider's last words, read for a verification ("Verify your account", or the
-reason `VALIDATION_REQUIRED`) or refused credentials. A model it does not hold
-back is asked of the provider once, with one bounded request, and its answer
-is read the same way. A report never repeats what the provider said.
+A person who sees an account in trouble reads `homelab accounts`; a provider
+that asks for a verification is dealt with at the provider.
 
-A cooling-down session names when the cooldown clears, when the proxy says
-so: "… is rate limited until 2027-01-15T09:30:00Z". The instant is read from
-the `Retry-After` of the proxy's 429 (else the `reset_seconds` of its
-`model_cooldown` error), or from the instant the fleet's relay prints when it
-refuses a request for an account it holds back. An answer that names no time
-adds none to the summary; `accounts` still lists `until` per model. The
-proxy names a time when the provider did: a limit the provider gave no time
-for is held for a moment and asked again.
-
-`features/accounts/proxy-box.feature` runs the pinned proxy in a container
-against a stand-in provider, on every pull request, so these answers are the
-proxy's own and not an assumption: the 429 and its `Retry-After`, the
-`model_cooldown` error of the OpenAI protocols, and the 503 that carries a
-provider's demand for verification.
-
-Session results are cached under a key that holds the roster version and the
-version of the client key, so any account change or key rotation re-verifies
-at once. A pass is reused for six hours.
-
-A session that cannot pass must not hold every sync up for its 150 second
-deadline on every node:
-
-- The proxy is asked for the account's model **before** the session is
-  launched. An account it holds back, wants verified or refuses is reported
-  at once and no session is started.
-- What a session found when it did not pass is taken as found for ten
-  minutes. Its check says so: "(found 4m ago; a session that does not pass is
-  run again after 10m or on any change)".
-- A session that ran into its deadline is given 30 seconds the next time,
-  until it passes or six hours have gone by.
+Results are cached under a key that holds the roster version and the version
+of the client key, so any account change or key rotation re-verifies at once.
 
 ## Models per account
 
