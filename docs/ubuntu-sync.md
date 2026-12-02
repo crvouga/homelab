@@ -11,7 +11,7 @@ What is proven, and where:
 
 | Evidence                                                                 | Where                                                                                                                                     |
 | ------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------- |
-| A bare Ubuntu machine bootstrapped over real SSH, then repeated          | `features/fresh-box/fresh-box.feature`, on every pull request (each accepted release, amd64 and arm64)                                    |
+| A bare Ubuntu machine bootstrapped over real SSH, then repeated          | `features/fresh-box/fresh-box.feature`, every night (each accepted release, amd64 and arm64)                                              |
 | One run over several machines, one versioned report, no partial receipt  | `features/fresh-box/fleet.feature`                                                                                                        |
 | Interrupted checkout, package installation and toolchain setup resumed   | `features/fresh-box/fleet.feature`                                                                                                        |
 | Overlapping runs, a dropped connection, a held APT lock, no DNS, no disk | `features/fresh-box/fleet.feature`                                                                                                        |

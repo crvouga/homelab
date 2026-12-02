@@ -1,2 +1,5 @@
 [test]
 preload = ["./features/support/setup.ts"]
+# Scenarios that run at once (features/agents) each start a subprocess; more
+# of them than a runner has cores only make each one slower than its timeout.
+maxConcurrency = 4

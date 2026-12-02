@@ -72,7 +72,14 @@
   and never contact a real machine. Run `bun run check` before pushing. Verify
   bootstrap changes with `HOMELAB_TEST_FRESH_BOX=1 bun test
 features/fresh-box`, which bootstraps a disposable Ubuntu machine over SSH
-  from the `HEAD` commit; CI runs it on every pull request.
+  from the `HEAD` commit; CI runs it every night, not on a pull request.
+- **CI has hard time limits.** A pull request's checks finish in two minutes,
+  a release in five and the night in thirty; every job is stopped at its
+  tier's limit (`timeout-minutes`, planned by `.github/scripts/affected.ts`).
+  A check that does not fit moves to a slower tier, never to a longer limit.
+  Weigh a new feature directory in `WEIGHT` there, so the shards stay even.
+  A failure of a release or the night is queued as an issue by
+  `.github/scripts/ci-issues.ts`: pick those up before new work.
 - **A pull request merges itself and is released.** Open the pull request ready (a draft is never merged), with a
   Conventional Commits title: it becomes the squash commit and picks the
   version. It merges when the one required check passes, CI runs again on

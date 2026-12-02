@@ -90,8 +90,8 @@ would settle and the current tools do not is the rest of a worker's packages.
 
 A pin that is only moved by hand goes stale and is then moved in a large
 batch, the riskiest way to change a fleet. Each pin is moved by a machine,
-one pull request at a time, which CI, the fresh workers and the VM test then
-judge like any change, unless it says below why a person moves it.
+one pull request at a time, which CI judges like any change and the night's
+fresh workers and VM test judge again, unless it says below why a person moves it.
 
 The repository runs Renovate hourly with its tracked configuration; it opens at most two pull requests an hour and keeps no dependency dashboard issue. The Pins workflow owns provider CLI versions, resolves stable releases and opens one pull request per provider with platform integrity locks. A failed resolution fails Pins and is tracked in its CI failure issue. A consumer adopts the published revision by updating its homelab dependency and running converge. Existing agent processes pick up a new executable on their next launch. Pending updates are the pull requests Renovate opens. Renovate takes security advisories from the public OSV database, not from Dependabot alerts, which the workflow's token cannot read. That token may not change files under `.github/workflows` either, so updates to the actions and images there need the `PINS_TOKEN` secret (contents, issues, pull requests and workflows write); without it each Renovate run warns.
 
