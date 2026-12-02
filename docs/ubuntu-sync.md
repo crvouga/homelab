@@ -427,22 +427,13 @@ requires fencing the old host before restoring state
 
 ### Agents on every node
 
-Every node (manager and workers) offers the same agents in T3, at the same
-versions (pinned in `mise.toml`/`mise.lock`, including the vendor CLI
-`http:grok`), signed in to the same multiplexed proxy
-accounts. T3 launches most through a tracked launcher in
-`agents/` that injects the shared proxy key from Vault at
-launch; nothing is copied between nodes.
-
-| T3 provider              | T3 driver     | Route                                                        |
-| ------------------------ | ------------- | ------------------------------------------------------------ |
-| `Claude <account email>` | `claudeAgent` | One per Claude account on the proxy (`claude-proxy`)         |
-| `Codex <account email>`  | `codex`       | One per Codex account on the proxy (`codex-proxy.ts`)        |
-| `Grok CLI Proxy`         | `grok`        | Pooled: Grok Build custom model, `env_key` (`grok-proxy.ts`) |
-| `OpenCode CLI Proxy`     | `opencode`    | Pooled accounts and Muse via OpenCode (`opencode-proxy.ts`)  |
+Coding agents are not homelab's: T3 Code installs, updates and signs in each
+one on the machine it runs on, and homelab pins no agent CLI. The CLI proxy on
+the manager gathers the usage of the provider accounts added to it; no node
+authenticates through it.
 
 **Ansible applies, TypeScript measures.** On a worker the T3 lifecycle is
-declared in playbooks: `t3-policy.yml` stages the provider policy and restarts
+declared in playbooks: `t3-policy.yml` stages the managed policy and restarts
 a running T3 that has not loaded it, `t3-desktop.yml` installs the app, retires
 the former headless server and starts it, and `t3-route.yml` publishes the
 private tailnet route when port 443 has no owner. The TypeScript around them
@@ -455,27 +446,6 @@ policy or a new release, even during an agent turn. The recovery timer still
 applies its idle and deadline policy between syncs. A pending proxy
 update is installed even when it recreates the gateway. The manager finishes before the workers
 start, so they are verified against the updated proxy. `--dry-run` previews.
-
-**Accounts are never listed in this repository.** The proxy's credential files
-are the only source of truth: every sync gives each Claude and Codex
-credential the model prefix `<type>-<email>`
-(`cliproxy/scripts/accounts.py`, applied through the proxy's own
-API), so the proxy's model list names every signed-in account. Each node reads
-that list with its own proxy key and offers one provider per account, so all
-machines list the same providers. Signing an account in or out on the proxy
-(`homelab proxy add-account PROVIDER`, or the dashboard) changes T3 on the
-next `sync`; an unreachable proxy fails the check and changes nothing.
-
-A provider is pinned to its account: T3 sets `WS_AGENT_ACCOUNT` and the
-launcher routes every request to `<type>-<email>/<model>`. Claude and Codex
-send whichever model is picked, so their launcher runs a loopback relay
-(`account-relay.ts`, alive only while that agent runs) that adds the prefix.
-Requests without a prefix (Grok, the pooled OpenCode provider, health
-checks) still use the whole pool, fill-first. Cursor is not part of the
-proxy (its backend cannot be proxied). Every node still installs the same
-`cursor-agent` CLI (`http:cursor-agent` in `mise.toml`); its login stays on
-that machine. Native Muse Code is not used: it only
-talks to Meta's own catalog endpoint, so Muse models run through OpenCode.
 
 ### Checkout project actions
 

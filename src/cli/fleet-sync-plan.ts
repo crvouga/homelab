@@ -45,19 +45,6 @@ export interface SyncPlan {
   removals: { node: string; removes: string[] }[];
 }
 
-/** The coding agents' CLIs: a new version is used by the next session, and a
- * running one keeps the binary it started with.
- */
-const AGENT_TOOLS = [
-  'claude',
-  'codex',
-  'gemini',
-  'copilot',
-  'aqua:anomalyco/opencode',
-  'http:grok',
-  'http:cursor-agent',
-];
-
 function section(text: string, name: string): string {
   const start = text.search(new RegExp(`^\\[${name}\\]\\s*$`, 'm'));
   if (start < 0) return '';
@@ -116,7 +103,7 @@ export function restarts(
     });
   else if (
     files.some((file) =>
-      /^(agents\/|ansible\/ubuntu\/(t3-policy\.yml|t3\/))/.test(file)
+      /^ansible\/ubuntu\/(t3-policy\.yml|t3\/)/.test(file)
     )
   )
     found.push({
@@ -124,13 +111,6 @@ export function restarts(
       reason: `The managed T3 policy may change: a T3 that has not loaded it is restarted ${when}`,
       endsRunningTurns: restartBusy,
       ...deferred,
-    });
-  const agents = tools.filter((change) => AGENT_TOOLS.includes(change.tool));
-  if (agents.length)
-    found.push({
-      service: 'agent-clis',
-      reason: `New sessions use the new ${agents.map((change) => change.tool).join(', ')}; running turns keep the version they started with.`,
-      endsRunningTurns: false,
     });
   return found;
 }

@@ -58,25 +58,6 @@
       "groupName": "actions"
     },
     {
-      "description": "The Pins workflow locks stable provider releases across every supported platform.",
-      "matchManagers": ["mise"],
-      "matchPackageNames": [
-        "codex",
-        "claude",
-        "gemini",
-        "copilot",
-        "aqua:anomalyco/opencode",
-        "http:grok",
-        "http:cursor-agent",
-        "anomalyco/opencode",
-        "openai/codex",
-        "anthropics/claude-code",
-        "google-gemini/gemini-cli",
-        "github/copilot-cli"
-      ],
-      "enabled": false
-    },
-    {
       "description": "Keep the Ubuntu 24.04 test image on its supported release and refresh its digest.",
       "matchManagers": ["dockerfile"],
       "matchPackageNames": ["ubuntu"],

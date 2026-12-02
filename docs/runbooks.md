@@ -316,9 +316,9 @@ runaway, write `1` to that agent scope’s `cgroup.kill`.
 
 ## T3 Code
 
-- **Meaning:** The native T3 server or desktop app, its policy, its private route or its providers did not converge or verify.
-- **Confirm:** `homelab t3` and the `t3:*` checks of `homelab check`.
-- **Fix:** Run `homelab converge`, then `homelab t3-reconcile` for providers. A MIGRATION or MAINTENANCE code names a one-time step in its remedy.
+- **Meaning:** The native T3 server or desktop app, its policy, its private route did not converge or verify.
+- **Confirm:** The `t3:*` checks of `homelab check`.
+- **Fix:** Run `homelab converge`. A MIGRATION or MAINTENANCE code names a one-time step in its remedy.
 - **Escalate:** Set `t3.pairOnEnrollment` to true in fleet.json to authorize first pairing during sync for enrolled workers. When omitted, interactive sync asks once for the worker and carries out the approved pairing. False keeps first pairing in T3 Settings (Connections). Relinking a previously recorded peer still requires an explicit replacement or manual pairing. A replaced worker is paired by `homelab replace` or the next `homelab converge` (`t3:link`).
 
 - `MANAGER_T3_LINK_UNVERIFIED`: manager t3 link unverified.
@@ -497,25 +497,17 @@ runaway, write `1` to that agent scope’s `cgroup.kill`.
 - `BESZEL_API_PATH`: homelab refused to send the hub a request outside its API. No request was sent and nothing on a machine fixes it: report it as an issue.
 - `BESZEL_REVISION`: an agent was to be installed on a worker from something that is not a full commit of homelab. Nothing was installed. Run `homelab converge`, which selects the revision itself; when it repeats, it is an issue.
 
-## Coding agents and providers
+## Coding agent limits
 
-- **Meaning:** An agent CLI, its profile or a provider behind the CLI proxy did not answer as expected.
-- **Confirm:** The `agent:*` and `provider:*` checks of `homelab check`, and `homelab proxy` on the manager.
-- **Fix:** Run `homelab converge`; a rate limit or upstream outage clears on its own.
-- **Escalate:** PROVIDER_AUTH_REJECTED needs a person to sign the account in again on the proxy. AGENT_PROFILE_RENDER_MISMATCH is a defect of the release (a template of `ansible/agents/agents.yml` no longer renders what `src/agents/render.ts` specifies): report it to homelab. No receipt vouches for what that play wrote, so later applies refuse the file until a person reviews it.
+- **Meaning:** An agent scope, its memory limit or the CLI proxy did not converge as expected.
+- **Confirm:** The `worker:agent-*` checks of `homelab check`, and `homelab proxy` on the manager.
+- **Fix:** Run `homelab converge`.
+- **Escalate:** A defect of the release needs an issue in the homelab repository.
 
 - `AGENT_SLICE_MISSING`: the user manager cannot load the T3 agent slice. Check the T3 release and run converge.
 - `AGENT_LIMIT_OVERRIDDEN`: a higher-priority setting overrides an agent slice limit. Run converge and inspect the effective properties.
 - `AGENT_MEMORY_LIMIT_MISSING`: agent memory limit missing.
 - `PROXY_RECONCILE_UNVERIFIED`: proxy reconcile unverified.
-
-## Provider accounts
-
-- **Meaning:** A change to a provider account on the CLI proxy (sign-in, removal, cooldown) did not complete, a node does not reach the proxy, or the session a node runs through one account's instance (`agent:<tool>:account-<n>:session`) did not answer. A session check names the tool and the account's index, never the account, and never repeats what a provider answered.
-- **Confirm:** `homelab accounts` lists every account by its index with its state, the models the proxy holds back and until when; `homelab accounts --diff` compares this machine. The session checks are in `homelab check`.
-- **Fix:** Retry the change with `homelab accounts`; see [Provider accounts](accounts.md). A cooldown clears on its own.
-- **Escalate:** Signing an account in again needs a person, and so does a verification its provider asks for. A session that keeps failing or hanging on an account `homelab accounts` calls usable is an issue.
-
 
 ## Vault and credentials
 

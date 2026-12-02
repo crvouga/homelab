@@ -143,24 +143,6 @@ export const REPAIR_RECIPES: RepairRecipe[] = [
     ],
     'Complete the specific CLI approval and run npm whoami. Prefer the existing trusted-publisher CI workflow for releases.'
   ),
-  login(
-    'opencode',
-    'Authorize an OpenCode provider',
-    [['opencode', 'auth', 'login']],
-    'Prefer the existing Vault-backed providers repair for managed API keys. Native auth login handles an operator-owned OAuth provider. Credential listing alone does not prove live provider access.'
-  ),
-  login(
-    'copilot',
-    'Sign in to Copilot',
-    [],
-    'Copilot CLI uses the node’s GitHub sign-in, which converge brings from the stored credential (github-token). Run converge; store a fine-grained token with the Copilot Requests permission if auth:copilot says the token kind is refused. No per-node copilot login.'
-  ),
-  login(
-    'gemini',
-    'Sign in to Gemini',
-    [],
-    'Open Gemini interactively and choose its supported sign-in flow. Provider authorization remains unverified without a supported read-only status adapter.'
-  ),
   {
     id: 't3',
     title: 'Enable and authorize T3 Connect',
