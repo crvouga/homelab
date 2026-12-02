@@ -83,18 +83,6 @@ export const REPAIR_RECIPES: RepairRecipe[] = [
     commands: [['bun', 'bootstrap/worker-auth.ts']],
   },
   login(
-    'codex',
-    'Sign in to Codex on this machine',
-    [['codex', 'login', '--device-auth']],
-    'Approve the device flow in your browser. Run codex login status afterward; retain this machine’s own credential store.'
-  ),
-  login(
-    'claude',
-    'Sign in to Claude Code on this machine',
-    [['claude', 'auth', 'login']],
-    'Complete the native browser login, then run claude auth status --json. API-key and subscription contexts can differ.'
-  ),
-  login(
     'github',
     'Sign in to GitHub and configure Git',
     [

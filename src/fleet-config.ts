@@ -15,7 +15,7 @@ import {
   type FleetDefinition,
 } from './definition';
 import { FleetUsageError } from './errors';
-import { pinnedPath } from './agents/toolchain';
+import { pinnedPath } from './pinned-path';
 import type { Runner } from './types';
 import {
   secretsProvider,

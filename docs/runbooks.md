@@ -14,7 +14,7 @@ It reads a code by where it stands, never by the word it ends with. The CLI
 proxy documents the codes of its own commands in
 [its README](../cliproxy/README.md); the ones converge reports are here.
 
-There are 511 codes; 110 need a person.
+There are 460 codes; 105 need a person.
 
 ## Bootstrap of a new or returning worker
 
@@ -173,7 +173,6 @@ runaway, write `1` to that agent scope’s `cgroup.kill`.
 - `AGENT_PEAK_PROJECTION`: individual peaks would exceed the budget if repeated together. The probe has no simultaneous measurement. Inspect the enclosing slice’s memory peak before changing capacity.
 - `AGENT_SESSION_LIMIT_EXCEEDED`: the number of scopes exceeds the declared session limit. Inspect the counted scopes and finish excess sessions.
 - `AGENT_SESSION_LIMIT_INACTIVE`: agent session limit inactive: `fleet.json` declares `agentSessionLimit` for the worker and the worker does not hold it, so it refuses no session. The summary says which: the user unit `personal-fleet-agent-session-limit.service` is not running, runs with another number, or the kernel holds another limit (`cgroup.max.descendants`) on the slice T3 starts agents in. Run `homelab converge`; on the worker, `systemctl --user status personal-fleet-agent-session-limit.service` shows why the unit stopped.
-- `AGENT_SESSION_REFUSED`: agent session refused: a fleet launcher was started above the worker's `agentSessionLimit` and ended with code 75 without starting its agent. T3 shows the thread as failed with "exited with code 75 before it started"; the line is in T3's server log (`journalctl --user -u t3code-desktop.service`, or `t3code-headless.service`). End a session that is no longer needed and send the message again, or raise `agentSessionLimit` and run `homelab converge`. An agent T3 starts with no fleet launcher is refused by the kernel two scopes higher, with no message: T3 shows "exited with code 1 before it started" and the user journal says `Failed to create cgroup … Resource temporarily unavailable`. To lift the limit at once on the worker: `systemctl --user stop personal-fleet-agent-session-limit.service`; to remove it, delete `agentSessionLimit` and sync.
 - `WORKER_FEATURES_INVALID`: worker features invalid: the session is neither desktop nor headless.
 - `WORKER_FEATURE_REMOVAL_INCOMPLETE`: worker feature removal incomplete: a Docker package or the docker group membership is still there with containers off.
 - `WORKER_SIZE_BELOW_MINIMUM`: worker size below minimum: less memory, disk or CPUs than the minimum worker. **Needs a person.**
@@ -257,7 +256,6 @@ runaway, write `1` to that agent scope’s `cgroup.kill`.
 - `GITHUB_TOKEN_MISSING`: github token missing.
 - `GITHUB_TOKEN_REJECTED`: github token rejected.
 - `GITHUB_UNREACHABLE`: github unreachable.
-- `COPILOT_TOKEN_UNSUPPORTED`: the node's GitHub token is of a kind Copilot CLI refuses (a classic personal access token). Store a fine-grained token with the Copilot Requests permission as `github-token` and run `homelab converge`. **Needs a person.**
 - `GITHUB_ORG_MEMBERSHIP_MISSING`: the fleet login is not an active member of an organisation the fleet declares; the check names it. Someone who administers the organisation adds the login. **Needs a person.**
 - `GITHUB_PERMISSION_MISSING`: the token lacks a declared scope or cannot push to a declared repository; the check names each. Issue a token with them, store it as `github-token` and run `homelab converge`. **Needs a person.**
 - `GITHUB_RATE_LIMIT_LOW`: little of the login's hourly request limit is left; the check names what remains and when it resets. Wait for the reset, or give every node its own credential (`github.credential` set to `per-node`).
@@ -344,9 +342,6 @@ runaway, write `1` to that agent scope’s `cgroup.kill`.
 - `T3_MANAGER_IDENTITY_UNVERIFIED`: t3 manager identity unverified.
 - `T3_MANAGER_ORIGIN_UNRESTRICTED`: t3 manager origin unrestricted.
 - `T3_MANAGER_ORIGIN_UNVERIFIED`: t3 manager origin unverified.
-- `T3_MODELS_MISMATCH`: t3 models mismatch.
-- `T3_MODELS_PENDING`: t3 models pending.
-- `T3_MODELS_UNVERIFIED`: t3 models unverified.
 - `T3_POLICY_OWNER_CONFLICT`: t3 policy owner conflict. **Needs a person.**
 - `T3_POLICY_RESTART_FAILED`: t3 policy restart failed.
 - `T3_POLICY_RESTART_PENDING`: the running T3 has not loaded the staged policy and its restart waits for agent turns to end; the remedy says how long it has waited and when its deadline falls. See `T3_RESTART_PENDING`.
@@ -366,13 +361,6 @@ runaway, write `1` to that agent scope’s `cgroup.kill`.
 - `T3_PROFILE_PENDING`: t3 profile pending.
 - `T3_PROFILE_RECORD_INVALID`: t3 profile record invalid.
 - `T3_PROFILE_UNVERIFIED`: t3 profile unverified.
-- `T3_PROVIDERS_PENDING`: t3 providers pending.
-- `T3_RECONCILIATION_UNAVAILABLE`: a local reconciliation precondition failed. Follow the stage-specific remedy to inspect the receipt, installed definition or T3 settings and ownership record locally. Restore a valid backup or correct permissions, then retry `homelab t3-reconcile --dry-run`. Never share raw file contents.
-- `T3_ACCOUNT_ROSTER_UNAVAILABLE`: the proxy account roster could not be read. Run `homelab accounts` on the affected machine to verify proxy access and the proxy-client-key secret, then retry `homelab t3-reconcile --dry-run`. Existing providers are preserved. If access still fails, report this code without credentials.
-- `T3_PROVIDERS_UNVERIFIED`: provider reconciliation stopped before it could report a plan. The remedy is the authored cause (a stale plan, a held lock, or the credential playbook). An unexpected error stays out of the report, because it can carry a secret. Run `homelab t3-reconcile --dry-run` on the machine.
-- `T3_PROVIDER_CONFLICT`: t3 provider conflict.
-- `T3_PROVIDER_NAMES_PENDING`: t3 provider names pending.
-- `T3_PROVIDER_NAMES_UNVERIFIED`: t3 provider names unverified.
 - `T3_RENDERER_LIMIT_UNVERIFIED`: check the delegated renderer cgroup after an idle desktop restart and recovery timer tick.
 - `T3_RENDERERS_HIGH`: the desktop renderers exceed their memory budget. Reload the app when idle.
 - `T3_PROTECTION_ESCAPED`: the T3 listener lacks its CPU, I/O or memory reserve; the summary names which (`cpu`, `io`, `memory`). Run converge: it declares the reserve for the unit T3 serves from and reloads the user manager, which applies it to the running T3 without a restart. `io` alone, while the user manager does not hand the io controller down (measured in its `cgroup.subtree_control`; its `cgroup.controllers` lists io as soon as the declaration is loaded), is not T3 leaving its unit and only warns: converge declares the controller, and the user manager takes it on its next start, so reboot the worker while it runs no agent turn (`homelab converge --maintenance-reboot`, which reboots for it as for pending updates); restarting T3 does not change it.
@@ -410,8 +398,6 @@ runaway, write `1` to that agent scope’s `cgroup.kill`.
 - `SUPER_REFUSED`: a warning of `super:app` or `super:workspace`: the app answered with an error homelab does not know, or with something that is not its JSON; the remedy names the app's error code and nothing else of what it said. Update the app and start it again, then run `homelab converge`; when it repeats, raise an issue with that code.
 - `SUPER_SSH_UNREACHABLE`: a warning of `super:ssh`: the app connects with the manager's own SSH configuration, never with the options `sync` uses, and that plain `ssh` does not reach the worker without a prompt. A worker `fleet.json` declares without an `ssh` alias is the usual cause: its host key is pinned in the fleet state, which the operator's SSH does not read. Add an alias to `~/.ssh/config` on the manager, accept the host key once, name the alias as the worker's `ssh`, then run `homelab converge`. No workspace is created until then. **Needs a person.**
 - `SUPER_HOST_INCOMPLETE`: a warning of `super:ssh`: an SSH session without a terminal finds no `git` or no `flock` on the worker; the remedy names which. The app's helper cannot be installed without them. Run `homelab converge --node ID`: the baseline installs both.
-- `SUPER_AGENTS_NOT_FOUND`: a warning of `super:ssh`: an SSH session without a terminal finds none of the fleet's coding agents on the worker's `PATH`, so the app can start no agent there. Run `homelab converge --node ID`, which installs the pinned agents and puts their shims on that session's `PATH`; confirm with the SSH command above.
-- `SUPER_AGENTS_NOT_PROXIED`: a warning of `super:ssh`: on the worker an SSH session without a terminal starts the agents the remedy names as the plain pinned CLI, with a sign-in of its own or none, and not as the fleet's launcher through the CLI proxy. The worker has not been converged since its agent commands became launchers, or its shell profile no longer puts `~/.local/share/personal/fleet/agent-commands` first. Run `homelab converge --node ID`; confirm with `ssh ALIAS 'command -v claude'`, which names that directory.
 
 ## Orca
 
@@ -518,42 +504,10 @@ runaway, write `1` to that agent scope’s `cgroup.kill`.
 - **Fix:** Run `homelab converge`; a rate limit or upstream outage clears on its own.
 - **Escalate:** PROVIDER_AUTH_REJECTED needs a person to sign the account in again on the proxy. AGENT_PROFILE_RENDER_MISMATCH is a defect of the release (a template of `ansible/agents/agents.yml` no longer renders what `src/agents/render.ts` specifies): report it to homelab. No receipt vouches for what that play wrote, so later applies refuse the file until a person reviews it.
 
-- `AGENT_COMMANDS_CONFLICT`: `agent:commands` on a worker: `~/.local/share/personal/fleet/agent-commands` exists and is not the link `sync` makes to the applied revision's launchers, so it was left untouched and the worker's `claude`, `codex` and the others are not the fleet's launchers. On the worker look at what is there, move it away, then run `homelab converge --node ID`. **Needs a person.**
-- `AGENT_COMMANDS_NOT_LINKED`: `agent:commands` on a worker: the play that makes that link (`ansible/agents/commands.yml`) failed, or the link is not there after it ran; its output is not reported. Run `homelab converge --node ID` again; when it repeats, raise an issue.
-- `AGENT_COMMANDS_REQUEST_INVALID`: the same play refused its variables: homelab passes the link beside the applied revision and its fixed target, so this is a defect of the release. Raise an issue.
 - `AGENT_SLICE_MISSING`: the user manager cannot load the T3 agent slice. Check the T3 release and run converge.
 - `AGENT_LIMIT_OVERRIDDEN`: a higher-priority setting overrides an agent slice limit. Run converge and inspect the effective properties.
 - `AGENT_MEMORY_LIMIT_MISSING`: agent memory limit missing.
-- `AGENT_PROFILE_RENDER_MISMATCH`: agent profile render mismatch.
-- `AGENT_PROFILE_REQUEST_INVALID`: agent profile request invalid.
-- `AGENT_PROFILE_STALE`: agent profile stale.
-- `AGENT_SERVICE_ENVIRONMENT_INCOMPLETE`: agent service environment incomplete.
-- `AGENT_SERVICE_ENVIRONMENT_UNVERIFIED`: agent service environment unverified.
-- `AGENT_SESSION_UNVERIFIED`: agent session unverified.
-- `AGENT_VAULT_UNAVAILABLE`: agent vault unavailable.
-- `AGENT_VERSION_MISMATCH`: agent version mismatch.
-- `PROVIDER_AUTH_REJECTED`: provider auth rejected. **Needs a person.**
-- `PROVIDER_EMPTY_RESPONSE`: provider empty response.
-- `PROVIDER_MODEL_UNAVAILABLE`: provider model unavailable.
-- `PROVIDER_NETWORK_UNVERIFIED`: provider network unverified.
-- `PROVIDER_OUTPUT_UNVERIFIED`: provider output unverified.
-- `PROVIDER_PROTOCOL_REJECTED`: provider protocol rejected.
-- `PROVIDER_RATE_LIMITED`: provider rate limited.
-- `PROVIDER_RESPONSE_INVALID`: provider response invalid.
-- `PROVIDER_RESPONSE_LIMIT`: provider response limit.
-- `PROVIDER_ROUTE_UNVERIFIED`: provider route unverified.
-- `PROVIDER_STREAM_INCOMPLETE`: provider stream incomplete.
-- `PROVIDER_TIMEOUT`: provider timeout.
-- `PROVIDER_TOOL_ARGUMENTS_INVALID`: provider tool arguments invalid.
-- `PROVIDER_TOOL_INVALID`: provider tool invalid.
-- `PROVIDER_TOOL_MISSING`: provider tool missing.
-- `PROVIDER_TOOL_RESULT_UNVERIFIED`: provider tool result unverified.
-- `PROVIDER_UNATTENDED_CREDENTIAL_REQUIRED`: provider unattended credential required.
-- `PROVIDER_UPSTREAM_UNAVAILABLE`: provider upstream unavailable.
 - `PROXY_RECONCILE_UNVERIFIED`: proxy reconcile unverified.
-- `UNATTENDED_PROXY_AUTHENTICATION_REQUIRED`: unattended proxy authentication required.
-- `AUTH_NOT_SUPPORTED_ON_ROUTE`: not a failure. The service is reached through the CLI proxy on this fleet, so a login of its own on the machine is not applicable and is not checked; the summary says why.
-- `PROVIDER_PROTOCOL_INCOMPATIBLE`: the gateway answered a verification request with 404, 405, 415 or 501: it does not serve the protocol the route uses. Retrying or signing in again changes nothing, and nothing on the machine fixes it: the route in `agents/registry.json` has to become one listed under Supported alternatives in `agents/setup.md`. From a fleet's own project that is an issue. **Needs a person.**
 
 ## Provider accounts
 
@@ -562,9 +516,6 @@ runaway, write `1` to that agent scope’s `cgroup.kill`.
 - **Fix:** Retry the change with `homelab accounts`; see [Provider accounts](accounts.md). A cooldown clears on its own.
 - **Escalate:** Signing an account in again needs a person, and so does a verification its provider asks for. A session that keeps failing or hanging on an account `homelab accounts` calls usable is an issue.
 
-- `ACCOUNT_CHANGE_FAILED`: account change failed.
-- `AGENT_ACCOUNT_REMOVED`: the node still offers an instance for an account the proxy no longer holds. Run `homelab converge --only accounts`, which propagates the roster to every node.
-- `PROXY_UNREACHABLE`: the node got no answer from the CLI proxy, or the route answered and the proxy did not. Agents retry for about a minute and then report it. Check the node's tailnet, and the proxy on the manager with `homelab proxy status`.
 
 ## Vault and credentials
 
@@ -577,7 +528,6 @@ runaway, write `1` to that agent scope’s `cgroup.kill`.
 - `UNATTENDED_VAULT_IDENTITY_REQUIRED`: unattended vault identity required: Vault answers the worker, and the worker holds no session, or one that is not a renewable periodic token with enough lifetime left for the renewal timer. `homelab converge` delivers the worker's issued token; `homelab replace --id ID --apply --yes` issues a new one. A Vault that does not answer the worker is `VAULT_UNREACHABLE` instead.
 - `VAULT_LOGIN_EXPIRY_PENDING`: vault login expiry pending: the manager's login ends within a day and renewal cannot extend it, because Vault renews a token only up to its maximum lifetime or the token is not renewable. Log the manager in again before then; see [Authentication](authentication.md#rotation-and-failure). **Needs a person.**
 - `VAULT_LOGIN_REQUIRED`: vault login required. **Needs a person.**
-- `VAULT_POLICY_PERMISSION_REQUIRED`: vault policy permission required. **Needs a person.**
 - `VAULT_RENEWAL_FAILING`: vault renewal failing: the last run of the renewal job failed (a worker's `personal-worker-auth.service`, the manager's `dev.homelab.vault-renew`), and the login lapses unless a renewal succeeds.
 - `VAULT_RENEWAL_MISSING`: vault renewal missing: the manager's renewal job is not loaded. Run `homelab converge` on the manager.
 - `VAULT_RENEWAL_NOT_MANAGER`: vault renewal not manager.
@@ -652,7 +602,6 @@ runaway, write `1` to that agent scope’s `cgroup.kill`.
 - `FLEET_SOURCE_UNAVAILABLE`: fleet source unavailable.
 - `FLEET_STATE_DIVERGED`: fleet state diverged. **Needs a person.**
 - `FLEET_VERIFICATION_MISSING`: fleet verification missing.
-- `MANAGER_AGENT_PROFILES_FAILED`: manager agent profiles failed.
 - `MANAGER_DISK_UNOBSERVED`: manager disk unobserved.
 - `MANAGER_DOCKER_DESKTOP_DRIFT`: manager docker desktop drift.
 - `MANAGER_DOCKER_DESKTOP_UNOBSERVED`: manager docker desktop unobserved.

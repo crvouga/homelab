@@ -13,7 +13,7 @@ const COLUMNS: { title: string; matches: (id: string) => boolean }[] = [
   {
     title: 'OS',
     matches: (id) =>
-      ['ubuntu:baseline', 'configuration:apply'].includes(id) ||
+      id === 'ubuntu:baseline' ||
       id.startsWith('manager:'),
   },
   {
@@ -24,7 +24,6 @@ const COLUMNS: { title: string; matches: (id: string) => boolean }[] = [
         't3:policy-staged',
         't3:policy-loaded',
         't3:running-version',
-        't3:providers',
         't3:private-route',
         'worker:t3-recovery',
         'worker:t3-health',

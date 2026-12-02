@@ -5,8 +5,6 @@ export type Capability =
   | 't3'
   | 'vscode'
   | 'toolchain'
-  | 'codex'
-  | 'claude'
   | 'services'
   | 'workstation'
   | 'worker';

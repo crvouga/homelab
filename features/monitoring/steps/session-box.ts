@@ -25,11 +25,10 @@ const T3 = '/opt/t3/t3';
 const UNIT = 'personal-fleet-agent-session-limit.service';
 const AGENTS = 'app.slice/app-t3code.slice/app-t3code-agents.slice';
 const PROVIDERS = {
-  'through the fleet launcher': { id: 'box_fleet', started: 'fleet' },
   directly: { id: 'box_plain', started: 'plain' },
 } as const;
 type Way = keyof typeof PROVIDERS;
-const WAY = '(through the fleet launcher|directly)';
+const WAY = '(directly)';
 
 /** What a scenario learned from T3 about the last session it started. */
 interface Session {
@@ -114,7 +113,7 @@ async function pinnedBytes(url: string, sha256: string): Promise<Buffer> {
 }
 
 /** The machine as a worker with a T3 server: the user's lingering manager,
- * the tracked playbook tasks and launcher code, and T3 with two providers. */
+ * the tracked playbook tasks, and T3 with one provider. */
 async function prepare(container: string): Promise<void> {
   expect((await on(container, `loginctl enable-linger ${USER}`)).ok).toBe(true);
   await until(
@@ -126,7 +125,7 @@ async function prepare(container: string): Promise<void> {
     (
       await on(
         container,
-        `mkdir -p ${UBUNTU} ${FLEET}/ansible/net ${FLEET}/src/agents ${SUPPORT} /etc/t3code ${PROJECT} /var/tmp/session-box ${HOME}/.config/systemd/user`
+        `mkdir -p ${UBUNTU} ${FLEET}/ansible/net ${SUPPORT} /etc/t3code ${PROJECT} /var/tmp/session-box ${HOME}/.config/systemd/user`
       )
     ).ok
   ).toBe(true);
@@ -134,7 +133,6 @@ async function prepare(container: string): Promise<void> {
     ['ansible/ubuntu/.', UBUNTU],
     ['ansible/net/remote-probe.sh', `${FLEET}/ansible/net/remote-probe.sh`],
     ['src/agent-session-limit.ts', `${FLEET}/src/agent-session-limit.ts`],
-    ['src/agents/admission.ts', `${FLEET}/src/agents/admission.ts`],
     ['features/monitoring/support/session-box/.', SUPPORT],
     [process.execPath, '/usr/local/bin/bun'],
   ] as const)
@@ -163,7 +161,7 @@ async function prepare(container: string): Promise<void> {
   // T3 names the models a provider lists when asked for one it does not.
   const listed = await asUser(
     container,
-    `${T3} thread start --provider box_fleet --model fleet-session-box ${PROJECT} probe 2>&1`
+    `${T3} thread start --provider box_plain --model fleet-session-box ${PROJECT} probe 2>&1`
   );
   model = /Advertised models: ([\w.-]+)/.exec(listed.stdout)?.[1];
   expect(model).toBeDefined();
@@ -251,7 +249,7 @@ async function start(world: MonitoringWorld, way: Way): Promise<boolean> {
   let seen = 0;
   await until('T3 to start or refuse the session', async () => {
     if ((await status(world)) === 'failed') return true;
-    // A refused launcher's scope exists for a moment: it has to stay.
+    // A refused agent's scope exists for a moment: it has to stay.
     seen = (await scopes(world.box)) > before ? seen + 1 : 0;
     running = seen >= 6;
     return running;
@@ -297,7 +295,7 @@ Given(
 Given('no agent session runs', async (world) => {
   await asUser(
     world.box,
-    `systemctl --user stop ${AGENTS.split('/').at(-1)}; systemctl --user reset-failed 't3code-*.scope'; rm -f /var/tmp/session-box/fleet /var/tmp/session-box/plain`
+    `systemctl --user stop ${AGENTS.split('/').at(-1)}; systemctl --user reset-failed 't3code-*.scope'; rm -f /var/tmp/session-box/plain`
   );
   await until('the agents to end', async () => (await scopes(world.box)) === 0);
 });
@@ -354,12 +352,6 @@ Then(
     expect(await show(world)).toContain(`exited with code ${code}`);
   }
 );
-
-Then("T3's server log says {string}", async (world, text: string) => {
-  await until('the launcher to be logged', async () =>
-    (await log(world.box)).includes(text)
-  );
-});
 
 Then('{int} agent scopes run', async (world, wanted: number) => {
   expect(await scopes(world.box)).toBe(wanted);

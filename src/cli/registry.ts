@@ -42,7 +42,7 @@ export const COMMANDS: CommandSpec[] = [
       'check --tailnet',
       'Check all Tailscale computers',
       'Discover every visible non-mobile Tailscale computer, then test reachability, pinned tools, configuration and service logins. Offline, unregistered and unverified computers fail coverage.',
-      ['tailscale', 'tailnet', 'all', 'versions', 'codex', 'claude', 'login'],
+      ['tailscale', 'tailnet', 'all', 'versions', 'login'],
     ],
     [
       'check --workers',
@@ -129,13 +129,6 @@ export const COMMANDS: CommandSpec[] = [
       ['manifest', 'drift', 'reproducible', 'rebuild', 'packages', 'audit'],
     ],
     [
-      'converge-local',
-      'Sync this node',
-      'Reconcile locked tools, the personal launcher, Codex proxy profile and owned T3 instances on this machine. Applies by default; --dry-run previews.',
-      ['node', 'sync', 'proxy', 'tools'],
-      true,
-    ],
-    [
       'repair',
       'Repair tools and configuration',
       'Inspect visible Tailscale computers and preview owner-managed repairs. --apply --yes executes eligible tools/config repairs and reruns diagnostics. Logins and host trust remain explicit operator steps.',
@@ -171,19 +164,6 @@ export const COMMANDS: CommandSpec[] = [
       'Register a developer computer',
       'Preview or explicitly save an existing SSH alias, checkout path and per-machine capabilities. No SSH or cloud setup.',
       ['onboarding', 'register', 'new', 'setup', 'add'],
-      true,
-    ],
-    [
-      'accounts',
-      'List provider accounts and their state',
-      'Read-only: the provider accounts signed in on the CLI proxy (provider, index, label, state, when a cooldown clears), the roster version and the proxy:account:<provider> checks. --diff also compares what this machine offers with the roster.',
-      ['accounts', 'providers', 'login', 'quota', 'cooldown', 'roster'],
-    ],
-    [
-      'accounts --add',
-      'Add, sign in again or remove a provider account',
-      '--add PROVIDER, --relogin PROVIDER INDEX or --remove PROVIDER INDEX changes one account on the CLI proxy (signing in is the only manual step), then propagates the accounts to every node with converge --only accounts.',
-      ['accounts', 'login', 'relogin', 'remove', 'add', 'sign in'],
       true,
     ],
     [
@@ -226,28 +206,6 @@ export const COMMANDS: CommandSpec[] = [
       'Retire a worker',
       'Preview, or with --apply --yes carry out, taking a worker out of the fleet: revoke its Vault token, forget its pinned host key, remove its roster entry and record a tombstone in the fleet state. Then remove it from fleet.json.',
       ['retire', 'remove', 'decommission', 'revoke', 'delete'],
-      true,
-    ],
-  ]),
-  ...group('T3', [
-    [
-      't3',
-      'Check T3 configuration drift',
-      'Compare declared T3 provider instances with the configuration on this machine; exit 1 on drift.',
-      ['t3', 'drift', 'status'],
-    ],
-    [
-      't3-reconcile',
-      'Reconcile T3 provider instances',
-      'Create and update declared instances and remove previously owned instances absent from the definition. --dry-run plans; --plan-hash rejects stale plans; --import ID adopts an existing instance.',
-      ['t3', 'apply', 'plan', 'import', 'reconcile'],
-      true,
-    ],
-    [
-      't3-remove',
-      'Remove owned T3 instances',
-      'Remove only provider instances recorded in personal ownership state. --dry-run previews.',
-      ['t3', 'cleanup', 'remove'],
       true,
     ],
   ]),

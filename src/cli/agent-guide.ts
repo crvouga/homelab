@@ -3,20 +3,18 @@ import type { Release } from './program';
 const SAFETY = [
   'No arguments prints help, including on a TTY. --json returns this document. The menu requires --interactive; --json and --non-interactive never prompt.',
   'Diagnostics, onboarding instructions, schema, catalogs, scripts and repair previews are read-only.',
-  'converge, converge-local, t3-reconcile and t3-remove apply by invocation; --dry-run previews. t3-reconcile --import ID explicitly adopts ownership. --json never implies a dry run. enroll and repair require --apply --yes.',
+  'converge applies by invocation; --dry-run previews. --json never implies a dry run. enroll and repair require --apply --yes.',
   'state alone is read-only; --init, --import, --push and --restore each act on invocation. Bucket credentials come from HOMELAB_BUCKET_ACCESS_KEY_ID and HOMELAB_BUCKET_SECRET_ACCESS_KEY or a terminal prompt, never from arguments.',
   'Do not copy credentials, forward SSH agents, bypass host keys, provision infrastructure or execute unreviewed remedies.',
   'A healthy manager does not prove another machine can connect to it. Run check from each intended manager.',
   'repair executes only allowlisted owner actions, then reruns diagnostics. Native logins, host trust and resource permissions remain explicit operator steps. Pass the reviewed planHash as --plan-hash to reject a changed plan.',
-  'Shared provider keys are fetched through each machine’s existing Vault authorization by workstation tooling. Never copy machine-local login caches.',
+  'Never copy machine-local login caches.',
   'Use exact npm versions for automation. The application never self-updates.',
 ];
 
 const EXAMPLES = [
-  'homelab converge-local',
   'homelab check',
   'homelab state --json',
-  'homelab t3',
   'homelab check --local --workspace /path/to/personal --json',
   'homelab check --json --strict --timeout 120000',
   'homelab check --tailnet --json',
@@ -63,8 +61,7 @@ export function agentGuide(release: Release) {
       'homelab --interactive (explicit opt-in; TTY required, disabled in CI)',
     groups: {
       'fleet-*':
-        'Developer computers: check, tailnet, converge, state, history, converge-local, repair, workers, enroll',
-      t3: 'Declared T3 provider instances: t3, t3-reconcile, t3-remove',
+        'Developer computers: check, tailnet, converge, state, history, repair, workers, enroll',
       proxy: 'The CLI proxy service on the manager; arguments are forwarded',
     },
     configuration: {
@@ -117,16 +114,6 @@ export function agentGuide(release: Release) {
         'The fleet moves only to a revision on the default branch of the source repository, which every release is; any other is refused with FLEET_REVISION_UNMERGED before anything changes. --allow-unmerged converges to one on purpose: use it only when the person who owns the fleet asked for that revision. The report says what selected the revision (selectedBy). A revision whose own toolchain bootstrap would replace a newer mise with the older one it pins (a rollback to an earlier release) is refused with FLEET_MISE_DOWNGRADE before anything changes, and with FLEET_MISE_UNMEASURED when the mise of a worker could not be measured (follow its remedy); --allow-mise-downgrade lets it, and breaks every checkout on those machines that needs the newer mise: use it only when the person who owns the fleet asked for that.',
       readiness:
         'Full Ubuntu acceptance is incomplete and fails closed; do not override it or claim deployment success.',
-    },
-    reconciliation: {
-      plan: 'homelab t3-reconcile --dry-run --json',
-      apply: 'homelab t3-reconcile --plan-hash HASH',
-      cleanup: 'homelab t3-remove --dry-run',
-      import: 'homelab t3-reconcile --import ID',
-      ownership:
-        'Only declared or explicitly imported T3 instances. Pairing, credentials, threads and unrelated settings are preserved.',
-      concurrency:
-        'Exclusive personal lock with optimistic external T3 file updates; avoid concurrent Settings edits.',
     },
     examples: EXAMPLES,
   };

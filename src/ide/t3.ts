@@ -4,11 +4,7 @@ import { join, resolve } from 'node:path';
 import type { Check, FleetNode } from '../types';
 import type { Ide, MachineContext, WorkerContext } from './ide';
 import { fleet } from '../fleet-config';
-import { machineProviders } from '../t3/providers';
-import { providerNames } from '../t3/names-check';
 import { profileCheck } from '../t3/profile';
-import { modelsCheck } from '../t3/models';
-import { proxyAccounts, type Roster } from '../t3/accounts';
 import { MACOS_POLICY, updatesCheck, workerVersion } from '../t3/version';
 import { verifyT3Endpoint } from '../t3-endpoint';
 import { observedIdentity, verifyT3Linked } from '../t3-linked-check';
@@ -22,9 +18,7 @@ const t3Home = (): string =>
 /** What the T3 checks read besides the machine: injected by scenarios. */
 export interface T3Inputs {
   t3Home?: string;
-  roster?: Roster;
   profile?: Record<string, unknown>;
-  requiredModels?: Record<string, string[]>;
   policyPath?: string;
 }
 
@@ -34,38 +28,13 @@ export interface T3Inputs {
  */
 export function t3Ide(inputs: T3Inputs = {}): Ide {
   const home = () => inputs.t3Home ?? t3Home();
-  const settings = async (context: MachineContext): Promise<Check[]> => {
-    const required = inputs.requiredModels ?? fleet.t3?.requiredModels;
-    const options = {
-      t3Home: home(),
-      ...(inputs.roster ? { roster: inputs.roster } : {}),
-    };
-    return [
-      await machineProviders(
-        context.id,
-        context.workspace,
-        context.apply,
-        options
-      ),
-      await providerNames(
-        context.id,
-        context.workspace,
-        context.apply,
-        options
-      ),
-      await profileCheck(
-        join(home(), 'userdata/settings.json'),
-        inputs.profile ?? fleet.t3?.profile ?? {},
-        { apply: context.apply }
-      ),
-      await modelsCheck({
-        t3Home: home(),
-        roster: inputs.roster ?? proxyAccounts,
-        ...(required ? { required } : {}),
-        apply: context.apply,
-      }),
-    ];
-  };
+  const settings = async (context: MachineContext): Promise<Check[]> => [
+    await profileCheck(
+      join(home(), 'userdata/settings.json'),
+      inputs.profile ?? fleet.t3?.profile ?? {},
+      { apply: context.apply }
+    ),
+  ];
   return {
     id: 't3',
     settings,

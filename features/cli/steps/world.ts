@@ -6,7 +6,6 @@ import { World, steps } from '../../support/gherkin';
 import type { CommandOutcome } from '../../../src/cli/contracts';
 import type { Release } from '../../../src/cli/program';
 import type { Settings } from '../../../src/cli/settings';
-import type { Roster } from '../../../src/t3/accounts';
 
 /** The state of one scenario of the CLI. What only one group of steps needs
  * is kept beside those steps, with `part`.
@@ -30,8 +29,6 @@ export class CliWorld extends World {
    * against those stand-ins instead of starting anything.
    */
   standIn: ((args: string[]) => Promise<CommandOutcome>) | undefined;
-  /** The accounts signed in on the CLI proxy, when a scenario names them. */
-  proxy: Roster | undefined;
 
   constructor() {
     super();
@@ -51,18 +48,6 @@ export class CliWorld extends World {
 }
 
 export const cli = steps<CliWorld>();
-
-/** The CLI proxy is never asked: a scenario says who is signed in on it. */
-export function proxy(world: CliWorld): Roster {
-  return (
-    world.proxy ??
-    (async () => {
-      throw new Error(
-        'The scenario does not say who is signed in on the CLI proxy.'
-      );
-    })
-  );
-}
 
 /** State that one file of steps keeps for a scenario. */
 export function part<T>(

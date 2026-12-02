@@ -392,7 +392,7 @@ async function deployNode(
 }
 
 /** Inspection measures single resources. Convergence may measure one again.
- * Within convergence keep per-profile results sharing configuration:apply. */
+ * Within convergence keep results that share an ID. */
 export function reconcileObservations(
   result: ManagerNode,
   final: Check[]

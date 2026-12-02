@@ -33,7 +33,6 @@ export class StandInGithub {
   readonly push = new Map<string, boolean>();
   /** organisation → membership as GitHub reports it */
   readonly organizations = new Map<string, 'active' | 'sso' | 'none'>();
-  copilotInstalled = true;
   // The sandbox repository.
   readonly branches = new Set<string>();
   readonly pulls = new Map<string, PullRequest>();
@@ -121,8 +120,6 @@ export class StandInGithub {
       const lines = this.helpers.get(node);
       return lines ? succeeded(lines.join('\n') + '\n') : failed();
     }
-    if (line === 'copilot --version')
-      return this.copilotInstalled ? succeeded('1.0.105\n') : failed();
     return this.sandbox(node, command);
   }
 

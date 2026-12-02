@@ -1,11 +1,6 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { join, relative, resolve } from 'node:path';
-import agents from '../agents/registry.json';
 import ubuntu from '../ansible/ubuntu/policy.json';
-import {
-  ADDITIONAL_PROVIDER_CLIS,
-  NATIVE_AGENTS,
-} from './agents/native-verify';
 import { CHECK_OWNERS } from './check-owners';
 import { CAPABILITIES } from './config';
 import { FINGERPRINT_FILES } from './input-hashes';
@@ -14,7 +9,7 @@ import { NOTIFY_TARGETS } from './notify';
 import { packagePins, ubuntuRelease } from './platform/ubuntu-release';
 import { AUTOMATED_REPAIRS } from './repair-catalog';
 import { checkRepair } from './repair-plan';
-import { PROXY_ROUTED, SERVICE_IDS } from './service-auth';
+import { SERVICE_IDS } from './service-auth';
 import { DOCUMENTS } from './state/store';
 
 /** schema/check-ids.json is generated from this module:
@@ -43,7 +38,7 @@ const NOT_CHECKS = new Set(['node', 'personal']);
 
 /** Where checks are made. The owners of the checks, the repair recipes and
  * this registry name them; they make none. */
-const SOURCES = ['src', 'bootstrap', 'agents'];
+const SOURCES = ['src', 'bootstrap'];
 const NOT_MADE_HERE = new Set([
   'src/check-owners.ts',
   'src/repair-catalog.ts',
@@ -127,17 +122,10 @@ const pinnedPackages = (): string[] => [
  * in from the fleet configuration, a machine or a tool's own output (a node,
  * a tool, an account) stays a `*`. */
 function expansions(root: string): Record<string, string[]> {
-  const providers = Object.keys(agents.proxy.routes);
-  const natives = NATIVE_AGENTS.map((agent) => agent.name);
   return {
-    'auth:*': [...CAPABILITIES, ...SERVICE_IDS, ...Object.keys(PROXY_ROUTED)],
-    'agent:*': Object.keys(agents.tools),
-    'agent:*:version': [...natives, ...ADDITIONAL_PROVIDER_CLIS],
-    'agent:*:session': natives,
+    'auth:*': [...CAPABILITIES, ...SERVICE_IDS],
     'bootstrap:*': bootstrapPhases(root),
     'notify:*': Object.keys(NOTIFY_TARGETS),
-    'provider:*:authentication': providers,
-    'provider:*:inference': providers,
     'repair:*': AUTOMATED_REPAIRS,
     'state:*': [...DOCUMENTS],
     'sync:*': FINGERPRINT_FILES,
@@ -175,33 +163,7 @@ export function reportedCheckIds(
 /** What a passing check means. A `*` entry is the meaning of every ID filled
  * in from it that has none of its own. */
 export const CHECK_MEANINGS: Record<string, string> = {
-  'accounts:native-login':
-    'This machine holds no provider login of its own outside the proxy.',
-  'accounts:roster-current':
-    "This machine offers exactly the accounts of the proxy's current account roster.",
-  'accounts:verification':
-    'The provider accounts this machine offers were verified; fails when verification could not run.',
-  'agent:*':
-    'A coding agent CLI is installed at its pinned version on this machine.',
-  'agent:*:*:*':
-    'A coding agent launches with its fleet profile on this machine.',
-  'agent:*:account-*:session':
-    'An agent instance of one proxy account is signed in and usable on this machine.',
-  'agent:*:removed-*:session':
-    'This machine offers no agent instance for an account the proxy no longer holds.',
-  'agent:*:session':
-    'The shared account of a coding agent is signed in and usable.',
-  'agent:*:version': 'A coding agent runs the version the fleet pins.',
-  'agent:commands':
-    "A worker's agent commands (claude, codex and the others) are the fleet's launchers, which sign in through the CLI proxy.",
-  'agent:profiles': "The fleet's agent profiles are written on this machine.",
-  'agent:service-environment':
-    'The environment agent services start with is complete.',
-  'agent:verification':
-    'Every coding agent was verified; fails when verification could not run.',
   'auth:*': 'A required login or capability works in this process context.',
-  'auth:copilot':
-    "Copilot CLI uses the node's GitHub sign-in with a token it accepts.",
   'auth:github': 'gh answers auth status in this context.',
   'auth:toolchain':
     'The pinned toolchain, dependencies and Docker could be checked.',
@@ -268,8 +230,6 @@ export const CHECK_MEANINGS: Record<string, string> = {
   'bootstrap:tailnet-key':
     'The single-use tailnet key was handed to the worker in a root-only file.',
   'bootstrap:toolchain': 'The pinned toolchain converged.',
-  'configuration:apply':
-    "The node's configuration (agent profiles, launcher) was applied.",
   'configuration:operation': 'The remote configuration operation completed.',
   'definition:inventory':
     'Ansible reads the inventory the fleet definition describes.',
@@ -344,16 +304,8 @@ export const CHECK_MEANINGS: Record<string, string> = {
   'platform:unsupported': 'The machine runs a supported operating system.',
   'platform:worker-size':
     'The worker has at least the stated minimum memory, root filesystem and CPUs (sizing.minimumWorker in the Ubuntu policy), measured before anything is installed.',
-  'provider:*:authentication': 'A proxy provider authenticates unattended.',
-  'provider:*:inference':
-    'A proxy provider answers a bounded inference round trip.',
-  'provider:verification':
-    'Every proxy provider was verified; fails when verification could not run.',
   'proxy:*': "A phase of the CLI proxy's reconciliation completed.",
-  'proxy:account:*':
-    'A provider has at least one usable account signed in on the CLI proxy.',
   'proxy:configuration': "The CLI proxy's configuration was reconciled.",
-  'proxy:reachable-from': 'This machine reaches the CLI proxy, and how fast.',
   'repair:*': 'An automated repair completed.',
   'repair:inputs':
     'The checkout inputs are unchanged since the diagnostics a repair plan used.',
@@ -436,8 +388,6 @@ export const CHECK_MEANINGS: Record<string, string> = {
   't3:manager-endpoint':
     "The manager reaches the worker's private T3 endpoint.",
   't3:manager-origin': "The manager's T3 origin is configured.",
-  't3:models':
-    'T3 offers only the declared models for every account instance the fleet manages.',
   't3:mesh-member': 'Enrolled mesh member identity and availability.',
   't3:mesh-link': 'Directed T3 access to an enrolled environment.',
   't3:paired-access': "The manager's T3 is linked to this worker.",
@@ -448,12 +398,6 @@ export const CHECK_MEANINGS: Record<string, string> = {
   't3:client-settings':
     'The complete T3 desktop preferences match the manager’s snapshot.',
   't3:profile': 'The declared T3 settings are in place on this machine.',
-  't3:provider-names': "T3 lists the fleet's provider names.",
-  't3:account-roster':
-    'The proxy account roster can be read without changing providers.',
-  't3:reconciliation':
-    'T3 reconciliation can read and validate its local inputs.',
-  't3:providers': "T3's provider instances are the declared ones.",
   't3:running-version':
     'The running T3 server is the installed release and no restart of it is pending; a pending restart waits for running agent turns, until its deadline.',
   't3:service': 'The pinned T3 app runs.',
@@ -552,8 +496,6 @@ export const CHECK_MEANINGS: Record<string, string> = {
     'A worker parked on purpose: listed with the time since, not contacted and never the canary (not-applicable). As a command result, the worker was parked or resumed.',
   'worker:parked-online': 'A parked worker is not online on the tailnet.',
   'worker:power-loss-recovery': 'The worker powers on after AC loss.',
-  'worker:proxy-authentication':
-    'The worker authenticates to the shared proxy.',
   'worker:proxy-singleton':
     'The worker is a proxy client, not a second gateway.',
   'worker:public-reachability':
@@ -594,13 +536,6 @@ export const CHECK_MEANINGS: Record<string, string> = {
   'worker:vault-renewal': 'The worker renews its Vault identity unattended.',
   'workstation:configuration': 'The homelab launcher is installed and linked.',
   'workstation:installation': 'The homelab launcher could be installed.',
-  // An agent CLI that signs in through the proxy has no login to check.
-  ...Object.fromEntries(
-    Object.keys(PROXY_ROUTED).map((id) => [
-      `auth:${id}`,
-      `Not applicable: ${id} has no sign-in of its own on this machine; its summary names the check that proves its access instead.`,
-    ])
-  ),
 };
 
 /** Checks that never block readiness: the code reports them only as a
@@ -622,7 +557,6 @@ export const ADVISORY_CHECKS = [
   'super:app',
   'super:ssh',
   'super:workspace',
-  't3:models',
   'tailscale:device',
   'tailscale:leftover',
   'ubuntu:disk-gc',
@@ -631,7 +565,6 @@ export const ADVISORY_CHECKS = [
   'worker:parked-online',
   'worker:public-reachability',
   'worker:t3-deadline-restarts',
-  ...Object.keys(PROXY_ROUTED).map((id) => `auth:${id}`),
 ];
 
 /** Checks that enforce a requirement of docs/worker-requirements.md; that
@@ -641,7 +574,6 @@ export const WORKER_REQUIREMENTS = [
   'bootstrap:privilege',
   'platform:environment',
   'platform:worker-size',
-  'proxy:reachable-from',
   'ssh:auth',
   'ssh:host-key',
   'tailscale:configuration',

@@ -3,7 +3,7 @@ import { chmod, copyFile, mkdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { PACKAGE_ROOT } from '../../../src/package-info';
 import { runAnsible } from '../../../src/platform/ansible';
-import { lockedRunner } from '../../agents/support/ansible';
+import { lockedRunner } from '../../support/ansible';
 import { machines, temporary, type MachinesWorld } from './world';
 
 const { Given, When, Then } = machines;

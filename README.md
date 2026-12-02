@@ -2,8 +2,7 @@
 
 Keeps a set of development machines in sync: one **manager** and many
 **workers**. One command, `converge`, brings every machine to the same
-pinned tools, the same coding agents signed in through one proxy, the same
-uptime policy and the same monitoring. Adding or removing a machine is one
+pinned tools, the same uptime policy and the same monitoring. Adding or removing a machine is one
 entry in `fleet.json`.
 
 Status: extracted from a working three-machine fleet and in daily use there.
@@ -49,9 +48,10 @@ homelab is opinionated. These are part of it, not options:
   happens to it.
 - The fleet state is kept in an **S3-compatible bucket** you own.
 - Machines reach each other over **Tailscale**.
-- Coding agents (Claude Code, Codex, Grok, OpenCode) run through
-  **CLIProxyAPI** on the manager, and **T3 Code** lists one provider per
-  account signed in on the proxy.
+- Coding agents are not homelab's. **T3 Code** installs, updates and signs in
+  each one on the machine it runs on; homelab pins and updates only T3 itself.
+  **CLIProxyAPI** on the manager only gathers the usage of the provider
+  accounts you add to it: no machine signs in through it.
 - Machine policy is **Ansible** (`ansible/`), tool versions are **mise** pins
   (`mise.toml`, `mise.lock`), monitoring is **Beszel**.
 
@@ -289,21 +289,14 @@ project, and which state is not in the bucket yet.
 
 ## Provider accounts
 
-Provider accounts live only on the CLI proxy. `npx @crvouga/homelab accounts`
-lists them with their state; `--add`, `--relogin` and `--remove` change one
-and propagate the result to every node, and `converge --only accounts`
-propagates them without a full sync.
-[docs/accounts.md](docs/accounts.md) explains how.
+A machine signs in to each provider itself, in T3 Code, and T3 keeps those
+agents up to date. homelab installs no agent CLI, renders no agent profile and
+starts no agent through a launcher of its own.
 
-A worker holds no provider sign-in of its own. T3 starts each agent through a
-launcher that signs in on the proxy, and so does everything else on a worker:
-there `claude`, `codex`, `opencode` and `grok` are the fleet's
-launchers (`agents/bin`), ahead of the pinned CLIs on the `PATH` of every
-shell. A person in a terminal on a worker, or an app that starts an agent over
-SSH, therefore uses the proxy's accounts, picked by the fleet's selection
-policy. The pinned CLI itself is still there, behind the launcher, as
-`~/.local/share/mise/shims/claude`. The manager is your own machine: its
-commands stay the pinned CLIs with whatever sign-in you gave them.
+The CLI proxy on the manager holds provider accounts only to gather their
+usage: `homelab proxy accounts` lists them with their state, and
+`homelab proxy add-account`, `relogin` and `remove-account` change one.
+Nothing on a worker or on the manager authenticates through it.
 
 ## Add or remove a machine
 
@@ -435,13 +428,8 @@ account’s home. A dry run lists workspaces to create. The fleet records the ID
 of each workspace it creates so retirement or an SSH alias change can remove
 that grouping. Previously existing workspaces stay under their owner’s control.
 
-An agent the app starts on a worker signs in through the CLI proxy, with no
-sign-in on the worker: the app starts an agent by its plain command, and on a
-worker that command is the fleet's launcher (see
-[Provider accounts](#provider-accounts)). `super:ssh` warns
-(`SUPER_AGENTS_NOT_PROXIED`) about a worker where it is still the plain CLI,
-until the next `converge` of that worker. Workspaces on the manager itself
-start the manager's own CLIs, which homelab leaves as they are.
+The agents the app starts are its own and the provider's to install and
+sign in; homelab measures only that Git and flock are there.
 
 What it does not do yet: homelab never removes a workspace, so delete a
 retired worker's in the app. Projects are yours to add to a workspace, and the
@@ -472,19 +460,7 @@ machine's own, and one edited on a machine since `converge` last wrote it
 is reported as `T3_PROFILE_CONFLICT` by the check `t3:profile`, never
 overwritten.
 
-Accounts of one tool are not entitled to the same models. On each per-account
-instance `converge` hides the models of T3's catalogue that its account does
-not serve and lists the preferred default it serves first, so the instance
-shows, and opens on, a model that works. Which catalogue models are hidden
-there is the fleet's: one hidden by hand is shown again while its account
-serves it. Until a sync, the check `t3:models` says what it would change
-(`T3_MODELS_PENDING`). It reports as `T3_MODELS_MISMATCH` only what cannot
-work: a custom model or a T3 default the proxy does not serve, an account that
-serves none of its tool's preferred defaults, and a model in
-`t3.requiredModels` that is missing.
-
-Secrets are asked for by purpose (`proxy-client-key`,
-`monitoring-account-password`, `monitoring-tunnel-token`,
+Secrets are asked for by purpose (`monitoring-account-password`, `monitoring-tunnel-token`,
 `proxy-tunnel-token`); see [`src/secrets.ts`](src/secrets.ts).
 
 `converge` records the configuration it applies in the fleet state, so a
@@ -559,8 +535,7 @@ fleet.json contents.
 | `src/`       | Inventory, orchestration, verification, the report; `src/cli` CLI       |
 | `src/state/` | The fleet state database and its replication to the bucket              |
 | `ansible/`   | Machine policy: `ubuntu/`, `macos/`, `monitoring/`                      |
-| `agents/`    | Agent launchers T3 runs, and their registry                             |
-| `cliproxy/`  | The CLIProxyAPI service: install, audit, backup, model health           |
+| `cliproxy/`  | The CLIProxyAPI service: install, audit, backup, recovery               |
 | `bootstrap/` | Toolchain bootstrap and the manager and worker entry scripts            |
 | `schema/`    | JSON schemas for `fleet.json`, the roster and command output; check IDs |
 | `examples/`  | A complete example configuration                                        |

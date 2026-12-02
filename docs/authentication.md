@@ -120,19 +120,18 @@ Every failure code is in [the runbooks](runbooks.md).
 
 <!-- generated: checks -->
 
-| Check                         | Measured in                                         |
-| ----------------------------- | --------------------------------------------------- |
-| `auth:github`                 | `src/github/checks.ts`                              |
-| `auth:vault`                  | `src/auth-checks.ts`, `src/cli/fleet-sync-vault.ts` |
-| `auth:vault-isolation`        | `src/cli/fleet-sync-vault.ts`                       |
-| `worker:credential-renewal`   | `src/worker-host-checks.ts`                         |
-| `worker:git-identity`         | `src/git-identity.ts`                               |
-| `worker:git-push-auth`        | `src/definition.ts`, `src/git-identity.ts`          |
-| `worker:git-signing`          | `src/definition.ts`, `src/git-identity.ts`          |
-| `worker:github-sync`          | `src/worker-access-checks.ts`                       |
-| `worker:proxy-authentication` | `src/worker-access-checks.ts`                       |
-| `worker:rdp-credential`       | `src/screen-sharing.ts`                             |
-| `worker:vault-renewal`        | `src/worker-access-checks.ts`                       |
+| Check                       | Measured in                                         |
+| --------------------------- | --------------------------------------------------- |
+| `auth:github`               | `src/github/checks.ts`                              |
+| `auth:vault`                | `src/auth-checks.ts`, `src/cli/fleet-sync-vault.ts` |
+| `auth:vault-isolation`      | `src/cli/fleet-sync-vault.ts`                       |
+| `worker:credential-renewal` | `src/worker-host-checks.ts`                         |
+| `worker:git-identity`       | `src/git-identity.ts`                               |
+| `worker:git-push-auth`      | `src/definition.ts`, `src/git-identity.ts`          |
+| `worker:git-signing`        | `src/definition.ts`, `src/git-identity.ts`          |
+| `worker:github-sync`        | `src/worker-access-checks.ts`                       |
+| `worker:rdp-credential`     | `src/screen-sharing.ts`                             |
+| `worker:vault-renewal`      | `src/worker-access-checks.ts`                       |
 
 <!-- end: checks -->
 

@@ -543,7 +543,8 @@ function convergeWorker(
     );
     if (
       result.checks.some(
-        (check) => check.id === 'configuration:apply' && check.status === 'pass'
+        (check) =>
+          check.id === 'workstation:configuration' && check.status === 'pass'
       )
     ) {
       result.checks = result.checks.filter(

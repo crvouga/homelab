@@ -50,7 +50,6 @@ import { FleetLockError } from '../machine/lock-error';
 import { selected } from './fleet-sync-remote';
 import { managerIdentity } from './fleet-sync-manager';
 import { inRunCheckout, managerRunScript, rehome } from './fleet-sync-checkout';
-import { syncAccounts } from './fleet-sync-accounts';
 import { workerCopyRefusal } from './fleet-sync-worker-copy';
 import { packageInfo } from '../package-info';
 import { retireLegacyMonitoring } from './legacy-monitoring';
@@ -119,7 +118,7 @@ export interface FleetSyncOptions {
   vaultPasswordLogin?: boolean;
   all?: boolean;
   schedule?: ScheduleAction;
-  /** `accounts`: only the account-derived configuration, on every node. */
+  /** `legacy-monitoring`: only retire the replaced manager monitoring job. */
   only?: string;
   /** Internal: this revision already converged the whole fleet, so no canary
    * has to prove it first and every worker converges at once.
@@ -816,7 +815,7 @@ async function offManager(
       `converge runs only on the manager (${definition.manager.id}), which is always a macOS machine; nothing was changed. Run it there, or from a worker that can SSH to the manager.`,
       revision ?? null
     );
-  // An accounts-only request is the manager's installed launcher's.
+  // A scoped request is the manager's installed launcher's.
   const runScript =
     revision && !options.only
       ? await managerRunScript(settings.workspace, revision, run)
@@ -956,51 +955,21 @@ function validateRollback(options: FleetSyncOptions): void {
 function validateOnly(options: FleetSyncOptions): void {
   if (
     options.only !== undefined &&
-    !['accounts', 'legacy-monitoring'].includes(options.only)
+    options.only !== 'legacy-monitoring'
   )
     throw new FleetUsageError(
-      '--only takes one scope: accounts or legacy-monitoring.'
+      '--only takes one scope: legacy-monitoring.'
     );
-  if (
-    (options.only === 'accounts' && options.dryRun) ||
-    (options.only && options.schedule)
-  )
-    throw new FleetUsageError(
-      '--only accounts applies at once; it takes neither --dry-run nor --schedule.'
-    );
+  if (options.only && options.schedule)
+    throw new FleetUsageError('--only takes no --schedule.');
 }
 
 function onlyScope(
   options: FleetSyncOptions,
-  settings: Settings,
+  _settings: Settings,
   run: Runner
 ): Promise<CommandOutcome> {
-  return options.only === 'legacy-monitoring'
-    ? retireLegacyMonitoring(options, run)
-    : onlyAccounts(options, settings, run);
-}
-
-/** `--only accounts`: workers keep the revision they run; only their
- * accounts change.
- */
-async function onlyAccounts(
-  options: FleetSyncOptions,
-  settings: Settings,
-  run: Runner
-): Promise<CommandOutcome> {
-  const root = machineRoot();
-  await ensurePrivateRoot(root);
-  const state = await loadEnrollment(legacyHome() ? root : null);
-  const revision =
-    state?.approvedRevision ??
-    (await selectedRevision(options.revision, undefined, settings, run))
-      .revision;
-  if (!isRevision(revision))
-    return actionRequired(
-      'FLEET_REVISION_REQUIRED',
-      'No revision is applied yet. Run a full converge first.'
-    );
-  return syncAccounts(options, settings, { revision, run });
+  return retireLegacyMonitoring(options, run);
 }
 
 /** The workers that converged before this run. A fleet state written before

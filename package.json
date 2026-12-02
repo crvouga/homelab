@@ -17,7 +17,6 @@
     "llms.txt",
     "docs",
     "src",
-    "agents",
     "ansible",
     "bootstrap",
     "cliproxy",

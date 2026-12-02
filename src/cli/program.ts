@@ -1,8 +1,6 @@
-import { T3DiagnosticError } from '../t3/diagnostics';
 import { Command, CommanderError } from 'commander';
 import { FleetUsageError } from '../errors';
 import { indexedCommands } from './command-index';
-import { registerT3 } from './t3/register';
 import { registerSourceOperations } from './source-operations';
 import { registerFleet } from './register-fleet';
 import { agentGuide } from './agent-guide';
@@ -74,8 +72,8 @@ function createProgram(
     [
       '',
       `Release: ${releaseLabel(release)}`,
-      'Groups: converge, check, state and the other machine commands · t3 T3 provider instances · proxy the CLI proxy service.',
-      'Apply on invocation (--dry-run previews): converge-local, t3-reconcile, t3-remove. converge applies on invocation too; --apply --yes is still accepted.',
+      'Groups: converge, check, state and the other machine commands · proxy the CLI proxy service.',
+      'converge applies on invocation (--dry-run previews); --apply --yes is still accepted.',
       'Preview until --apply --yes: repair, enroll. --json does not make a command read-only.',
       'Agents: homelab commands --json. Menu: homelab --interactive.',
       ...(release.issues
@@ -128,7 +126,6 @@ export async function execute(
     outcome = result;
   };
   registerFleet(program, defaults, complete);
-  registerT3(program, defaults, complete);
   registerSourceOperations(program, defaults, complete);
   program
     .command('commands')
@@ -136,7 +133,7 @@ export async function execute(
     .option('--search <text>', 'Filter names, descriptions and keywords')
     .option(
       '--group <name>',
-      'Filter group: Fleet, T3, Infra, Workstation, Reference'
+      'Filter group: Fleet, Services, Reference'
     )
     .action((_options, command: Command) => {
       outcome = catalog(command.optsWithGlobals<CliOptions>(), release);
@@ -193,11 +190,6 @@ function commandError(error: unknown, output: string): CommandOutcome {
       exitCode: 0,
       data: { version: 1, help: output.trim() },
       text: output.trim(),
-    };
-  if (error instanceof T3DiagnosticError)
-    return {
-      exitCode: 1,
-      data: { version: 1, ok: false, checks: [error.check] },
     };
   const usage =
     error instanceof CommanderError || error instanceof FleetUsageError;
