@@ -23,12 +23,25 @@ export function scheduleIntervals(
   };
 }
 
-/** `manager:schedule`: a schedule that is on must have succeeded within two
- * of its intervals. A schedule that was never turned on is no check at all.
+/** `manager:schedule`: the fleet is kept converged by the manager's schedule,
+ * so one that is off, paused or never turned on fails, and one that is on
+ * must have succeeded within two of its intervals.
  */
-export function scheduleCheck(history: History, now: Date): Check | null {
+export function scheduleCheck(history: History, now: Date): Check {
   const { schedule } = history;
-  if (!schedule?.enabled) return null;
+  if (!schedule?.enabled)
+    return {
+      id: 'manager:schedule',
+      status: 'fail',
+      summary: schedule
+        ? 'MANAGER_SCHEDULE_OFF: the manager’s schedule is off, so nothing keeps the fleet converged.'
+        : 'MANAGER_SCHEDULE_OFF: the manager’s schedule was never turned on, so nothing keeps the fleet converged.',
+      remedy: {
+        action:
+          'Turn the schedule on from the project that pins homelab, on the manager.',
+        command: 'homelab converge --schedule enable --apply --yes',
+      },
+    };
   const window = 2 * schedule.intervalSeconds * 1000;
   const lastSuccess = history.runs
     .filter((run) => run.trigger === 'schedule' && run.ok)

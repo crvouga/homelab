@@ -101,8 +101,8 @@ Feature: The manager runs the T3 release the workers run
       Examples:
         | mode           | policy                                           | outcome                             |
         | off            | { "limits": { "updates": { "mode": "off" } } }   | passes                              |
-        | on             | { "limits": { "updates": { "mode": "auto" } } }  | warns with "T3_UPDATES_UNMANAGED"   |
-        | not configured | {}                                               | warns with "T3_UPDATES_UNMANAGED"   |
+        | on             | { "limits": { "updates": { "mode": "auto" } } }  | fails with "T3_UPDATES_UNMANAGED"   |
+        | not configured | {}                                               | fails with "T3_UPDATES_UNMANAGED"   |
 
     Scenario: The manager's playbook stages the workers' policy where T3 on macOS reads it
       When the manager's T3 playbook is read

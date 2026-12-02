@@ -1,4 +1,5 @@
 model = {{ agent_model | to_json }}
+check_for_update_on_startup = false
 {% if agent_profile == 'proxy' %}
 model_provider = "personal_proxy"
 [model_providers.personal_proxy]

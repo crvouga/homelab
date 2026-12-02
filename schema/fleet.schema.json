@@ -668,7 +668,7 @@
     },
     "softwarePolicy": {
       "const": "latest-supported",
-      "description": "Require version parity across the manager and all declared workers at the channel pins of this published revision."
+      "description": "Accepted for compatibility. Version parity across the manager and all declared workers at the pins of this published revision is always required."
     },
     "storage": {
       "type": "object",

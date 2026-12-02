@@ -41,6 +41,7 @@ Feature: The agents play writes each CLI's configuration from templates, byte fo
       Then its "config.toml" is, byte for byte:
         """
         model = "gpt-6.1-sol"
+        check_for_update_on_startup = false
         model_provider = "personal_proxy"
         [model_providers.personal_proxy]
         name = "Personal CLI Proxy"

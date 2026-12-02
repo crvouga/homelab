@@ -196,15 +196,16 @@ Feature: converge converges every worker on one approved revision
     When converge applies the approved revision
     Then nothing was applied
 
-  Scenario: A missing monitoring account or client pairing leaves a worker incomplete without stopping the others
+  Scenario: A missing monitoring account or client pairing leaves a canary incomplete, and nothing is promoted past it
+    Version parity is always required, so a canary whose revision is not
+    applied and verified does not promote the revision to the other workers.
     Given deploying a worker reports these checks:
       | id                | status | summary                        |
       | beszel:enrollment | fail   | BESZEL_ACCOUNT_REQUIRED        |
       | t3:end-to-end     | skip   | REQUIRED_ACCEPTANCE_UNVERIFIED |
     When converge applies the approved revision with "first" as its canary
     Then the revision was deployed to these workers, in order:
-      | first  |
-      | second |
+      | first |
     And the fleet is not ready
     And no worker is recorded as having the revision applied
 

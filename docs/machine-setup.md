@@ -130,9 +130,10 @@ The generated guide includes the exact tool table from `mise.toml` below. Scope:
   tokens, choose paid plans or grant agent permissions. OpenCode's optional
   settings remain managed by `personal` and Vault. Codex sign-in follows the
   [official CLI guide](https://learn.chatgpt.com/docs/codex/cli).
-  Claude/Copilot background self-updaters are disabled through mise environment
-  settings so they cannot silently replace locked versions; update through this
-  repository instead.
+  The background self-updaters of Claude, Copilot, Grok and OpenCode are
+  disabled through mise environment settings (and Codex's through its rendered
+  `check_for_update_on_startup = false`) so they cannot silently replace locked
+  versions; update through this repository instead.
 - **Security/data/HTTP:** Gitleaks for secret scanning, SOPS + age for encrypted
   files, xh for HTTP requests, and usql for SQL database connections. Installing
   these tools does not create encryption keys or copy credentials.
