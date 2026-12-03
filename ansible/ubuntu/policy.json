@@ -221,10 +221,11 @@
     "agentSlice": {
       "highPercent": 60,
       "maxPercent": 70,
-      "threadHighPercent": 45,
-      "threadMaxPercent": 55,
+      "threadHighPercent": 58,
+      "threadMaxPercent": 68,
       "swapMiB": 4096,
-      "tasks": 3000,
+      "tasks": 16384,
+      "userTasksMax": 65536,
       "weight": 50
     },
     "journalMaxUse": "1G",

@@ -29,7 +29,10 @@ Feature: A worker's memory and disk guards are measured where they run
       | test -f /usr/local/lib/personal-fleet-agent-tool/agent-tool.py | succeeds |
       | test -f /usr/local/lib/personal-fleet-agent-tool/agent-tool-policy.json | succeeds |
       | systemctl --user show t3code-codex-*.scope … | prints MemoryMax=infinity\nMemoryMin=1073741824 |
-      | systemctl --user show app-t3code-agents.slice …                    | prints LoadState=loaded\nMemoryHigh=5153751040\nMemoryMax=6012534784\nMemorySwapMax=4294967296\nTasksMax=3000\nCPUWeight=50\nIOWeight=50\nManagedOOMMemoryPressure=auto |
+      | systemctl --user show app-t3code-agents.slice …                    | prints LoadState=loaded\nMemoryHigh=5153751040\nMemoryMax=6012534784\nMemorySwapMax=4294967296\nTasksMax=16384\nCPUWeight=50\nIOWeight=50\nManagedOOMMemoryPressure=auto |
+      | systemctl --user show --property=TasksMax app-t3code.slice | prints TasksMax=infinity |
+      | systemctl show --property=TasksMax -- user-….slice | prints TasksMax=65536 |
+      | systemctl --user show --property=MemoryHigh,MemoryMax,TasksMax app-t3code-agents-*.slice | prints MemoryHigh=4981784576\nMemoryMax=5840568320\nTasksMax=16384 |
       | sudo -n journalctl …--unit=systemd-oomd.service… | succeeds |
       | systemctl --user show app-t3code-agents-*.slice … | prints auto |
       | cat /proc/meminfo                                                | prints MemTotal: 8388608 kB |
@@ -112,6 +115,9 @@ Feature: A worker's memory and disk guards are measured where they run
       | A missing agent slice | systemctl --user show app-t3code-agents.slice … | prints LoadState=not-found | AGENT_SLICE_MISSING |
       | A stale shared provider cap | systemctl --user show t3code-codex-*.scope … | prints MemoryMax=9192091648\nMemoryMin=0 | AGENT_LIMIT_OVERRIDDEN |
       | An overridden agent cap | systemctl --user show app-t3code-agents.slice … | prints LoadState=loaded\nMemoryMax=infinity\nManagedOOMMemoryPressure=auto | AGENT_LIMIT_OVERRIDDEN |
+      | A T3 slice with too few tasks | systemctl --user show --property=TasksMax app-t3code.slice | prints TasksMax=4096 | AGENT_LIMIT_OVERRIDDEN |
+      | A per-user task cap below the agent budget | systemctl show --property=TasksMax -- user-….slice | prints TasksMax=8192 | AGENT_LIMIT_OVERRIDDEN |
+      | A thread slice still on the old high-water mark | systemctl --user show --property=MemoryHigh,MemoryMax,TasksMax app-t3code-agents-*.slice | prints MemoryHigh=1\nMemoryMax=5840568320\nTasksMax=16384 | AGENT_LIMIT_OVERRIDDEN |
       | A stale collector budget | systemctl show --property=MemoryMax -- personal-fleet-disk-gc.service | prints MemoryMax=536870912 | DISK_GC_MEMORY_POLICY_STALE |
       | A disk GC that stopped running | date +%s | prints 200000 | DISK_GC_RUN_STALE |
       | A disabled disk GC timer | systemctl is-enabled personal-fleet-disk-gc.timer | prints disabled | DISK_GC_TIMER_MISSING |

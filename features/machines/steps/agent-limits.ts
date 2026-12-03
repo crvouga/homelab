@@ -52,6 +52,33 @@ Then(
   }
 );
 
+Then('the per-user task cap sits above the agent slices', () => {
+  const slice = policy()['agentSlice'] as {
+    tasks: number;
+    userTasksMax: number;
+    highPercent: number;
+    maxPercent: number;
+    threadHighPercent: number;
+    threadMaxPercent: number;
+  };
+  expect(slice.userTasksMax).toBeGreaterThan(slice.tasks);
+  expect(slice.threadHighPercent).toBeLessThan(slice.highPercent);
+  expect(slice.threadMaxPercent).toBeLessThanOrEqual(slice.maxPercent);
+  const play = readFileSync(join(UBUNTU, 'tasks/resources.yml'), 'utf8');
+  expect(play).toContain(
+    '/etc/systemd/system/user-.slice.d/60-personal-fleet.conf'
+  );
+  expect(play).toContain(
+    '/etc/systemd/system.control/user-{{ development_uid }}.slice.d/50-TasksMax.conf'
+  );
+  expect(play).toContain(
+    '/etc/systemd/system.control/user-{{ development_uid }}.slice.d/50-TasksMaxScale.conf'
+  );
+  expect(play).toContain(
+    'TasksMax={{ resourceSafety.agentSlice.userTasksMax }}'
+  );
+});
+
 Then(
   'the scopes of detached builds are slowed and bounded the same way',
   () => {
