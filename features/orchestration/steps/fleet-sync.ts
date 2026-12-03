@@ -334,6 +334,13 @@ Then('{string} holds the approved revision', (world, id: string) => {
   expect(worker(world, id).appliedRevision).toBe(world.sync.revision!);
 });
 
+Then(
+  '{string} is not recorded as having the revision applied',
+  (world, id: string) => {
+    expect(worker(world, id).appliedRevision).toBeNull();
+  }
+);
+
 Then(/^the fleet is (ready|not ready)$/, (world, readiness: string) => {
   expect(report(world).ok).toBe(readiness === 'ready');
 });

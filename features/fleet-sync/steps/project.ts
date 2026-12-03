@@ -8,6 +8,8 @@ import {
   commitDate,
   decodeRelease,
   packageInfo,
+  RELEASE_ENV,
+  releaseIdentity,
   type PackageInfo,
   type ReleaseIdentity,
 } from '../../../src/package-info';
@@ -16,6 +18,7 @@ import {
   ROOT,
   fleetSync,
   nested,
+  setEnv,
   temporary,
   type FleetSyncWorld,
 } from '../support/world';
@@ -189,6 +192,60 @@ Then('the commit date is {string}', (world, date: string) => {
 When('the release {string} is read', (world, told: string) => {
   project(world).release = decodeRelease(told);
 });
+
+Given(
+  'a checkout made on {string} at release {string}',
+  (world, date: string, version: string) => {
+    const root = temporary(world, 'fleet-checkout-');
+    const git = (args: string[]) => {
+      const result = spawnSync('git', args, {
+        cwd: root,
+        encoding: 'utf8',
+        env: {
+          ...process.env,
+          GIT_AUTHOR_DATE: `${date}T00:00:00Z`,
+          GIT_COMMITTER_DATE: `${date}T00:00:00Z`,
+          GIT_AUTHOR_NAME: 'Dev',
+          GIT_AUTHOR_EMAIL: 'dev@example.com',
+          GIT_COMMITTER_NAME: 'Dev',
+          GIT_COMMITTER_EMAIL: 'dev@example.com',
+        },
+      });
+      if (result.status !== 0)
+        throw new Error(result.stderr || `git ${args.join(' ')} failed.`);
+      return result.stdout.trim();
+    };
+    git(['init', '-q']);
+    writeFileSync(
+      join(root, 'package.json'),
+      `${JSON.stringify({ name: '@scope/homelab', version: '0.0.0-development' })}\n`
+    );
+    git(['add', 'package.json']);
+    git(['commit', '-q', '-m', 'checkout']);
+    if (version !== 'none') git(['tag', `v${version}`]);
+    project(world).package = root;
+    project(world).revision = git(['rev-parse', 'HEAD']);
+  }
+);
+
+Given('the process was told {string}', (world, told: string) => {
+  setEnv(world, RELEASE_ENV, told);
+});
+
+When('the release this process runs is read from that checkout', (world) => {
+  project(world).release = releaseIdentity(project(world).package);
+});
+
+Then(
+  "the release names version {string} committed on {string} at that checkout's own commit",
+  (world, version: string, date: string) => {
+    expect(project(world).release).toEqual({
+      version,
+      revision: project(world).revision,
+      committedAt: date,
+    });
+  }
+);
 
 Then('the release is {word}', (world, release: string) => {
   expect(project(world).release).toEqual(

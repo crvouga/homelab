@@ -132,7 +132,7 @@ async function prepare(container: string): Promise<void> {
   for (const [from, to] of [
     ['ansible/ubuntu/.', UBUNTU],
     ['ansible/net/remote-probe.sh', `${FLEET}/ansible/net/remote-probe.sh`],
-    ['src/agent-session-limit.ts', `${FLEET}/src/agent-session-limit.ts`],
+    ['src/agent-session-limit.ts', `${FLEET}/src/`],
     ['features/monitoring/support/session-box/.', SUPPORT],
     [process.execPath, '/usr/local/bin/bun'],
   ] as const)

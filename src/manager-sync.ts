@@ -283,10 +283,17 @@ async function applyNodes(
   if (canary) report.canary = canary.node;
   // A T3 restart is scheduled after converge exits, so a manager (or a
   // canary) whose T3 still runs an older version never gates a rollout.
+  // A version that has not been measured yet is not a failure either, and
+  // neither is `rollout`: that marker only means this revision has not been
+  // applied, which is what the rollout is about to do. Only a version check
+  // that ran and failed holds the other workers back.
   const unverified = (node: ManagerNode) =>
     input.definition.softwarePolicy &&
     pendingVersions(input.definition, node, input.revision).some(
-      (pending) => !pending.startsWith('t3')
+      (pending) =>
+        pending !== 'rollout' &&
+        !pending.startsWith('t3') &&
+        node.checks.some((check) => check.id === pending && blocking(check))
     );
   let blocked =
     report.checks.some(blocking) ||

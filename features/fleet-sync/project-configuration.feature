@@ -170,6 +170,32 @@ Feature: A fleet is a project of your own, run with the published package
         | 0.23.14                                       | null                                                                             |
         | :aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa:2026-12-01 | null                                                                          |
 
+    Scenario: A checkout names its own commit, that commit's date and the nearest release it can see
+      A fleet-owned checkout stays at the development version, so the release
+      a run names comes from Git: HEAD, its date, and the nearest tag.
+      Given a checkout made on "2026-12-03" at release "1.4.0"
+      When the release this process runs is read from that checkout
+      Then the release names version "1.4.0" committed on "2026-12-03" at that checkout's own commit
+
+    Scenario: A checkout with no tag stays at the development version and still names its commit
+      Given a checkout made on "2026-12-03" at release "none"
+      When the release this process runs is read from that checkout
+      Then the release names version "0.0.0-development" committed on "2026-12-03" at that checkout's own commit
+
+    Scenario: A hand-off that only knows the development version has told this checkout nothing
+      The process that starts the checkout may itself be an unstamped
+      manifest. The checkout then reads its own commit.
+      Given a checkout made on "2026-12-03" at release "1.4.0"
+      And the process was told "0.0.0-development::"
+      When the release this process runs is read from that checkout
+      Then the release names version "1.4.0" committed on "2026-12-03" at that checkout's own commit
+
+    Scenario: A hand-off that names a commit is the release, ahead of the checkout's own
+      Given a checkout made on "2026-12-03" at release "1.4.0"
+      And the process was told "0.23.14:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb:2026-12-01"
+      When the release this process runs is read from that checkout
+      Then the release is {"version":"0.23.14","revision":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb","committedAt":"2026-12-01"}
+
     Scenario: The date of a commit this checkout holds is its commit date
       Given the commit "216147353e65e5a20c1ba588cf27eeb98b5c65f7" was made on "2026-12-02"
       When its commit date is read

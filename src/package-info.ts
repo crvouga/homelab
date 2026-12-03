@@ -120,19 +120,59 @@ export function decodeRelease(
 export const RELEASE_ENV = 'HOMELAB_RELEASE';
 
 /** The release this process runs: what it was told, else its own package.
- * A checkout has no stamped commit, so the date is read from Git.
+ * A checkout's manifest stays at the development version and names no
+ * commit, so the commit and its date come from Git, and the version is the
+ * nearest tag that checkout can see. A hand-off that only knows the
+ * development version has not told this process anything.
  */
 export function releaseIdentity(cwd = PACKAGE_ROOT): ReleaseIdentity {
   const told = decodeRelease(process.env[RELEASE_ENV]);
-  if (told) return told;
+  if (told?.revision) return told;
   const info = packageInfo(cwd);
+  const revision = info.revision ?? headCommit(cwd);
+  const version =
+    info.version === DEVELOPMENT_VERSION
+      ? (nearestRelease(cwd) ?? info.version)
+      : info.version;
   return {
-    version: info.version,
-    revision: info.revision,
+    version,
+    revision,
     committedAt:
-      info.committedAt ??
-      (info.revision ? commitDate(info.revision, cwd) : null),
+      info.committedAt ?? (revision ? commitDate(revision, cwd) : null),
   };
+}
+
+const DEVELOPMENT_VERSION = '0.0.0-development';
+
+/** `HEAD` when this directory is a checkout of a commit, else null. */
+function headCommit(cwd: string): string | null {
+  const revision = git(cwd, ['rev-parse', 'HEAD']);
+  return revision && /^[a-f0-9]{40}$/.test(revision) ? revision : null;
+}
+
+/** The version named by the nearest tag at or before `HEAD`, else null.
+ * `v1.4.0` is `1.4.0`. A checkout fetched without tags has none.
+ */
+function nearestRelease(cwd: string): string | null {
+  const tag = git(cwd, ['describe', '--tags', '--abbrev=0']);
+  if (!tag) return null;
+  const version = tag.startsWith('v') ? tag.slice(1) : tag;
+  return /^\d+\.\d+\.\d+/.test(version) ? version : null;
+}
+
+function git(cwd: string, args: string[]): string | null {
+  try {
+    const text = execFileSync('git', args, {
+      cwd,
+      stdio: ['ignore', 'pipe', 'ignore'],
+      timeout: 5_000,
+    })
+      .toString()
+      .trim();
+    return text || null;
+  } catch {
+    return null;
+  }
 }
 
 /** `homelab 0.23.14 (952dd2ba7785, 2026-12-01)`. */
@@ -148,16 +188,6 @@ export function commitDate(
   cwd = PACKAGE_ROOT
 ): string | null {
   if (!/^[a-f0-9]{40}$/.test(revision)) return null;
-  try {
-    const date = execFileSync('git', ['log', '-1', '--format=%cs', revision], {
-      cwd,
-      stdio: ['ignore', 'pipe', 'ignore'],
-      timeout: 5_000,
-    })
-      .toString()
-      .trim();
-    return calendarDate(date) ? date : null;
-  } catch {
-    return null;
-  }
+  const date = git(cwd, ['log', '-1', '--format=%cs', revision]);
+  return date && calendarDate(date) ? date : null;
 }
