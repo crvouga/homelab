@@ -24,7 +24,7 @@
     - t3-idle.py
     - t3-renderers.py
     - t3-local-only.py
-- name: Declare bounded recovery of the worker T3 desktop app
+- name: Declare bounded recovery of the managed worker T3 service
   ansible.builtin.copy:
     dest: '{{ development_home }}/.config/systemd/user/personal-worker-recovery.service'
     owner: '{{ development_user }}'
@@ -32,7 +32,7 @@
     content: |
       # Managed by personal converge: ansible/ubuntu/t3-health.sh
       [Unit]
-      Description=Keep the worker T3 desktop app running and responsive
+      Description=Keep the managed worker T3 service running and responsive
       [Service]
       Type=oneshot
       Environment=T3_RENDERER_HIGH_MIB={{ resourceSafety.rendererHighMiB }} T3_RENDERER_MAX_MIB={{ resourceSafety.rendererMaxMiB }}
@@ -49,7 +49,7 @@
     mode: '0600'
     content: |
       [Unit]
-      Description=Check the worker T3 desktop app every minute
+      Description=Check the managed worker T3 service every minute
       [Timer]
       OnBootSec=1min
       OnUnitActiveSec=1min

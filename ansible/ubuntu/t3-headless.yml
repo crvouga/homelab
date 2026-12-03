@@ -18,6 +18,8 @@
   vars_files:
     - policy.json
   tasks:
+    - name: Require the former upstream server to be retired
+      ansible.builtin.import_tasks: tasks/check-legacy-t3.yml
     - name: Require the pinned server from the worker's toolchain
       ansible.builtin.stat:
         path: '{{ t3_server_path }}'

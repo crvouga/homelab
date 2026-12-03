@@ -250,7 +250,6 @@ const watchdog = part((world) => ({
   headless: false,
   /** The worker's session type is headless (t3code-headless.service). */
   server: false,
-  retires: true,
   session: true,
   desktop: false,
   owner: 'free',
@@ -291,8 +290,8 @@ function watch(world: BootstrapWorld, apply = false): number {
     [
       'case "$*" in',
       `  *"show app-com.t3tools.T3Code-fixture.scope -p ActiveState --value") if test -e "${directory}/stopped-scope"; then echo inactive; else echo deactivating; fi;;`,
-      `  *"stop --no-block app-com.t3tools.T3Code-fixture.scope") touch "${directory}/stopped-scope";;`,
-      `  *"t3code.service") case "$*" in *disable*) exit ${exit(state.retires)};; *) exit ${exit(state.headless)};; esac;;`,
+      `  *"stop app-com.t3tools.T3Code-fixture.scope") touch "${directory}/stopped-scope";;`,
+      `  *"t3code.service") exit ${exit(state.headless)};;`,
       `  *"is-enabled --quiet t3code-headless.service") exit ${exit(state.server)};;`,
       `  *"show --property=ExecStart --value t3code-headless.service") echo "{ path=/home/dev/.local/share/personal/tools/t3-${state.installed}-linux-x64/t3 ; argv[]=/home/dev/.local/share/personal/tools/t3-${state.installed}-linux-x64/t3 serve --mode web ; }";;`,
       `  *"is-active --quiet graphical-session.target") exit ${exit(state.session)};;`,
@@ -347,15 +346,11 @@ function watch(world: BootstrapWorld, apply = false): number {
 }
 
 Given(
-  /^the headless T3 server is (running|stopped)$/,
+  /^the former upstream T3 server is (running|stopped)$/,
   (world, state: string) => {
     watchdog(world).headless = state === 'running';
   }
 );
-
-Given('the headless T3 server cannot be stopped', (world) => {
-  watchdog(world).retires = false;
-});
 
 Given('the worker runs a headless session', (world) => {
   watchdog(world).server = true;
@@ -517,7 +512,7 @@ Then(
   }
 );
 
-Then('it ran {string} {int} times', (world, command: string, times) => {
+Then('it ran {string} {int} times', (world, command: string, times: number) => {
   expect(calls(world).filter((line) => line === command)).toHaveLength(times);
 });
 
