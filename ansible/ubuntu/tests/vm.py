@@ -409,8 +409,9 @@ done
             # stopped the way a power toggle stops a machine, then started
             # again on the same disk. The server must answer within the
             # declared boot limit with nobody logged in.
+            previous_boot = boot_id(ssh)
             vm = power_cycle(vm, log)
-            after_unclean_boot(ssh, SERVER)
+            after_unclean_boot(ssh, SERVER, previous_boot)
         test_exposure(ssh)
         if t3 and DESKTOP:
             test_desktop(ssh, t3)
@@ -504,27 +505,34 @@ def power_cycle(vm, log):
     return guest(log)
 
 
-def after_unclean_boot(ssh, unit):
-    """Require the local API to answer within the boot policy's limit."""
+def boot_id(ssh):
+    return run(ssh + ['cat /proc/sys/kernel/random/boot_id']).stdout.strip()
+
+
+def after_unclean_boot(ssh, unit, previous_boot):
+    """Verify the live API and the production readiness observation."""
     limit = json.loads(Path('/workspace/ansible/ubuntu/policy.json').read_text())['t3Service']['bootServingSeconds']
+    marker = '"$XDG_RUNTIME_DIR/personal-t3-boot-readiness-ms"'
     wait_for(ssh, answers(unit), limit, f'{unit} did not answer within {limit} seconds of an unclean boot')
-    serving = float(run(ssh + ['cut -d" " -f1 /proc/uptime']).stdout)
-    assert 0 < serving <= limit, f'{unit} answered {serving:.0f} seconds after the unclean boot, past {limit}'
+    assert boot_id(ssh) != previous_boot, 'the guest did not boot again'
+    wait_for(ssh, f'test -s {marker}', limit, 'the production T3 readiness probe did not record this boot')
+    serving = int(run(ssh + [f'cat {marker}']).stdout) / 1000
+    assert 0 < serving <= limit, f'{unit} first answered {serving:.3f} seconds after the unclean boot, past {limit}'
     if unit == SERVER:
-        run(ssh + ['test "$(loginctl show-user fleettest -p Linger --value)" = yes'])
-    print(f'{unit} answered {serving:.0f} seconds after an unclean power cycle', flush=True)
+        run(ssh + ['test "$(loginctl show-user fleettest -p Linger --value)" = yes && test "$(cat ~/.t3/fleet-test-preserved)" = preserved'])
+    print(f'The production probe recorded {unit} serving {serving:.3f} seconds after an unclean power cycle', flush=True)
 
 
 def reboot(ssh):
-    boot = run(ssh + ['cat /proc/sys/kernel/random/boot_id']).stdout
+    boot = boot_id(ssh)
     subprocess.run(ssh + ['sudo reboot'], capture_output=True, timeout=10)
     time.sleep(3)
     for _ in range(120):
         result = subprocess.run(ssh + ['cat /proc/sys/kernel/random/boot_id'], capture_output=True, text=True, timeout=5)
-        if result.returncode == 0 and result.stdout != boot:
+        if result.returncode == 0 and result.stdout.strip() != boot:
             break
         time.sleep(2)
-    assert result.returncode == 0 and result.stdout != boot, 'reboot reconnect failed'
+    assert result.returncode == 0 and result.stdout.strip() != boot, 'reboot reconnect failed'
 
 
 def test_soak(ssh, unit):
@@ -836,10 +844,9 @@ export default class Observer {
 """)
     for unclean in (False, True):
         if unclean:
-            previous_boot = run(ssh + ['cat /proc/sys/kernel/random/boot_id']).stdout
+            previous_boot = boot_id(ssh)
             cut_power()
-            after_unclean_boot(ssh, APP)
-            assert run(ssh + ['cat /proc/sys/kernel/random/boot_id']).stdout != previous_boot, 'the desktop guest did not boot again'
+            after_unclean_boot(ssh, APP, previous_boot)
         else:
             reboot(ssh)
         wait_for(ssh, cert_probe, 90, 'RDP did not recover unattended')
