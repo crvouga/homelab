@@ -35,6 +35,16 @@ Given(
   }
 );
 
+/** The restarts the watchdog of each worker logged, by world. */
+const restarts = new WeakMap<CliWorld, Record<string, number>>();
+
+Given(
+  'the watchdog of {string} restarted its T3 {int} times in the last 24 hours because it did not answer',
+  (world, id: string, times: number) => {
+    restarts.set(world, { ...restarts.get(world), [id]: times });
+  }
+);
+
 Given(
   /^the T3 of "([^"]+)" runs (\d+) agent turns?, its last agent activity was at "([^"]+)", and it is up (\d+) seconds$/,
   (world, id: string, running: string, last: string, uptime: string) => {
@@ -43,9 +53,25 @@ Given(
         command[0] === 'ssh' &&
         command.at(-1) === ACTIVITY_PROBE &&
         command.includes(id),
-      succeeded(
-        `${uptime}.25\n${JSON.stringify({ version: 1, running: Number(running), lastActivity: last })}\n`
-      )
+      () => {
+        const logged = restarts.get(world)?.[id];
+        // A worker with a watchdog log has its restarts after a marker line.
+        const watchdog =
+          logged === undefined
+            ? ''
+            : `watchdog\n${Array.from(
+                { length: logged },
+                (_, index) =>
+                  JSON.stringify({
+                    t: Math.floor(Date.now() / 1000) - 60 * (index + 1),
+                    event: 'restarted',
+                    cause: 'unresponsive',
+                  }) + '\n'
+              ).join('')}`;
+        return succeeded(
+          `${uptime}.25\n${JSON.stringify({ version: 1, running: Number(running), lastActivity: last })}\n${watchdog}`
+        );
+      }
     );
   }
 );

@@ -1,6 +1,6 @@
 import { expect } from 'bun:test';
 import type { DataTable } from '../../support/gherkin';
-import { succeeded } from '../../support/commands';
+import { failed, succeeded } from '../../support/commands';
 import { verifyT3Endpoint } from '../../../src/t3-endpoint';
 import { verifyT3Linked } from '../../../src/t3-linked-check';
 import type { Capability, FleetNode } from '../../../src/types';
@@ -49,6 +49,43 @@ Given(
     );
   }
 );
+
+/** What the manager's one session to the worker prints about its T3: the
+ * local API, the unit's state and the watchdog's last restart. */
+Given(
+  /^the T3 of the worker (answers|does not answer) on the worker, its unit is "([^"]*)" and the watchdog restarted it (\d+) seconds ago$/,
+  (world, answer: string, unit: string, seconds: string) => {
+    const last = JSON.stringify({
+      t: Math.floor(now(world) / 1000) - Number(seconds),
+      event: 'restarted',
+      cause: 'unresponsive',
+    });
+    answerProbe(world, answer === 'answers' ? 'answers' : 'silent', unit, last);
+  }
+);
+
+Given(
+  /^the T3 of the worker (answers|does not answer) on the worker, its unit is "([^"]*)" and the watchdog never restarted it$/,
+  (world, answer: string, unit: string) => {
+    answerProbe(world, answer === 'answers' ? 'answers' : 'silent', unit, '');
+  }
+);
+
+Given('the worker does not answer over SSH', (world) => {
+  world.commands.answer(startsWith('ssh'), failed('timed out'));
+});
+
+function answerProbe(
+  world: CoreWorld,
+  answer: string,
+  unit: string,
+  last: string
+): void {
+  world.commands.answer(
+    (command) => command[0] === 'ssh' && /echo answers/.test(command.at(-1)!),
+    succeeded(`${answer}\n${unit}\n${last}\n`)
+  );
+}
 
 Given(
   'the T3 of the worker was restarted in this sync: its link has {int} seconds to reconnect, looked at every {int} seconds',
