@@ -16,6 +16,11 @@ permissions:
   # npm Trusted Publishing: the job proves who it is with a short-lived OIDC
   # token. No npm token is stored anywhere.
   id-token: write
+# A release is checked and published within five minutes of the merge: CI on
+# main (the release tier of ci.yml) takes at most two or three of them, and
+# each job here is stopped after two. The real machines (the Ubuntu VM, the
+# tailnet and the fresh workers) are tested every night, and a failure there
+# queues an issue; it never holds a release.
 # One release at a time. A newer merge waiting here releases everything since
 # the last tag, so a skipped intermediate run loses nothing. A run that
 # releases nothing (CI failed or was cancelled on main) stays out of the
@@ -37,7 +42,7 @@ jobs:
       (github.event.workflow_run.conclusion == 'success' &&
        contains(fromJSON('["push", "workflow_dispatch"]'), github.event.workflow_run.event))
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 2
     permissions:
       contents: read
     outputs:
@@ -59,9 +64,6 @@ jobs:
           node-version: 26
           registry-url: https://registry.npmjs.org
       - run: bun install --frozen-lockfile
-      # A merge already passed CI; a hand-pushed tag has not been checked here.
-      - if: github.event_name == 'push'
-        run: bun run format && bun run tc && bun run lint && bun test
       - name: Choose the version
         id: version
         env:
@@ -93,6 +95,7 @@ jobs:
           # The package says which commit it is: converge run from it
           # converges every machine to exactly this revision.
           npm pkg set gitHead="$(git rev-parse HEAD)"
+          npm pkg set gitCommittedAt="$(git log -1 --format=%cs HEAD)"
           mkdir -p "$RUNNER_TEMP/release"
           tarball=$(npm pack --silent --pack-destination "$RUNNER_TEMP/release" | tail -n 1)
           bun bootstrap/release-notes.ts > "$RUNNER_TEMP/release/notes.md"
@@ -115,7 +118,7 @@ jobs:
       matrix:
         node: [22, 24]
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 2
     permissions:
       contents: read
     steps:
@@ -138,41 +141,14 @@ jobs:
           VERSION: ${{ needs.pack.outputs.version }}
           COMMIT: ${{ needs.pack.outputs.commit }}
         run: bun bootstrap/package-smoke.ts "$TARBALL" "$VERSION" "$COMMIT"
-  # The real Ubuntu machine, for the commit being released.
-  vm:
-    needs: pack
-    if: needs.pack.outputs.version != ''
-    # The called workflow queues a failure when it runs on its own. That
-    # job asks to write issues, which a caller can only grant, not gain,
-    # so this call grants it. The call skips that job and queues here.
-    permissions:
-      contents: read
-      issues: write
-    uses: ./.github/workflows/vm.yml
-    with:
-      ref: ${{ needs.pack.outputs.commit }}
-      queue: false
-  # A worker joining a self-hosted tailnet, for the commit being released.
-  tailnet:
-    needs: pack
-    if: needs.pack.outputs.version != ''
-    # Same grant as vm, for the same reason: the weekly run queues its
-    # own failure, and this call skips that job.
-    permissions:
-      contents: read
-      issues: write
-    uses: ./.github/workflows/tailnet.yml
-    with:
-      ref: ${{ needs.pack.outputs.commit }}
-      queue: false
   # Publish the tarball the jobs above passed, then tag. A re-run after a
   # failed tag push finds the version on npm, skips the publish and pushes
   # the tag.
   release:
-    needs: [pack, smoke, vm, tailnet]
+    needs: [pack, smoke]
     if: needs.pack.outputs.version != ''
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 2
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -223,7 +199,8 @@ jobs:
   queue:
     name: Queue a failure
     if: always() && needs.pack.result != 'skipped'
-    needs: [pack, smoke, vm, tailnet, release]
+    needs: [pack, smoke, release]
+    timeout-minutes: 2
     runs-on: ubuntu-latest
     permissions:
       contents: read

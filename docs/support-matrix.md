@@ -48,7 +48,7 @@ for that release (`packages`, `browserPackages`), and `tailscaleKeySha256`
 only when Tailscale signs its suite with another key than the common one.
 `ansible/ubuntu/tasks/release.yml` selects the entry from the facts, so the
 playbooks need no change of their own. The release is supported once the
-fresh-box features pass on it: CI runs them for every accepted release
+fresh-box features pass on it: the night runs them for every accepted release
 (`HOMELAB_TEST_FRESH_BOX_RELEASE`), with its image pinned in
 `features/fresh-box/Dockerfile`.
 

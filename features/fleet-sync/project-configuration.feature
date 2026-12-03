@@ -78,20 +78,22 @@ Feature: A fleet is a project of your own, run with the published package
     Scenario: This checkout's manifest carries no version and no commit
       When this checkout says what it is
       Then it says at least:
-        | version  | 0.0.0-development |
-        | revision | null              |
+        | version     | 0.0.0-development |
+        | revision    | null              |
+        | committedAt | null              |
 
     Scenario: A published package names its version and the commit it was published from
       Given a package whose manifest is:
         """
-        {"name":"@scope/homelab","version":"1.4.0","gitHead":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}
+        {"name":"@scope/homelab","version":"1.4.0","gitHead":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","gitCommittedAt":"2026-12-01"}
         """
       When the package says what it is
       Then it says exactly:
-        | name     | @scope/homelab                         |
-        | version  | 1.4.0                                    |
-        | revision | aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa |
-        | issues   | null                                     |
+        | name        | @scope/homelab                         |
+        | version     | 1.4.0                                    |
+        | revision    | aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa |
+        | committedAt | 2026-12-01                               |
+        | issues      | null                                     |
 
     Scenario Outline: A fork sends its users to its own issue tracker, in either npm form
       Given a package whose manifest is:
@@ -142,6 +144,69 @@ Feature: A fleet is a project of your own, run with the published package
         """
       When the package says what it is
       Then it names no revision
+
+    Scenario Outline: Anything but a calendar date is no commit date
+      Given a package whose manifest is:
+        """
+        {"name":"@scope/homelab","version":"1.4.0","gitHead":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","gitCommittedAt":<date>}
+        """
+      When the package says what it is
+      Then it names no commit date
+
+      Examples:
+        | date         |
+        | "yesterday"  |
+        | "2026-13-01" |
+        | 7            |
+
+    Scenario Outline: A run is told which release it is, and anything else is not one
+      When the release "<told>" is read
+      Then the release is <release>
+
+      Examples:
+        | told                                          | release                                                                          |
+        | 0.23.14:952dd2ba7785aaaaaaaaaaaaaaaaaaaaaaaaaaaa:2026-12-01 | {"version":"0.23.14","revision":"952dd2ba7785aaaaaaaaaaaaaaaaaaaaaaaaaaaa","committedAt":"2026-12-01"} |
+        | 0.0.0-development::                               | {"version":"0.0.0-development","revision":null,"committedAt":null}              |
+        | 0.23.14                                       | null                                                                             |
+        | :aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa:2026-12-01 | null                                                                          |
+
+    Scenario: A checkout names its own commit, that commit's date and the nearest release it can see
+      A fleet-owned checkout stays at the development version, so the release
+      a run names comes from Git: HEAD, its date, and the nearest tag.
+      Given a checkout made on "2026-12-03" at release "1.4.0"
+      When the release this process runs is read from that checkout
+      Then the release names version "1.4.0" committed on "2026-12-03" at that checkout's own commit
+
+    Scenario: A checkout with no tag stays at the development version and still names its commit
+      Given a checkout made on "2026-12-03" at release "none"
+      When the release this process runs is read from that checkout
+      Then the release names version "0.0.0-development" committed on "2026-12-03" at that checkout's own commit
+
+    Scenario: A hand-off that only knows the development version has told this checkout nothing
+      The process that starts the checkout may itself be an unstamped
+      manifest. The checkout then reads its own commit.
+      Given a checkout made on "2026-12-03" at release "1.4.0"
+      And the process was told "0.0.0-development::"
+      When the release this process runs is read from that checkout
+      Then the release names version "1.4.0" committed on "2026-12-03" at that checkout's own commit
+
+    Scenario: A hand-off that names a commit is the release, ahead of the checkout's own
+      Given a checkout made on "2026-12-03" at release "1.4.0"
+      And the process was told "0.23.14:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb:2026-12-01"
+      When the release this process runs is read from that checkout
+      Then the release is {"version":"0.23.14","revision":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb","committedAt":"2026-12-01"}
+
+    Scenario: The date of a commit this checkout holds is its commit date
+      A shallow checkout holds only the commits it fetched, so the commit is
+      one this scenario makes, not one that happens to be in history.
+      Given a checkout made on "2026-12-02" at release "none"
+      When the date of that checkout's own commit is read
+      Then the commit date is "2026-12-02"
+
+    Scenario: A commit this checkout does not hold has no commit date
+      Given the commit "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb" was made on "2026-12-02"
+      When its commit date is read
+      Then it names no commit date
 
   Rule: The worker probe uses the revision it is started in
 

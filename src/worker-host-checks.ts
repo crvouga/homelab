@@ -165,6 +165,7 @@ export async function workerHostChecks(
     );
   }
   checks.push(await rebootPendingCheck(audit.rebootPending, run));
+  checks.push(await updatesPendingCheck(run));
   checks.push(featuresCheck(features, await presentParts(run, user, features)));
   checks.push(
     ...(await recoveryChecks(run, features, {
@@ -203,7 +204,7 @@ async function recoveryChecks(
         : 'The T3 desktop app runs as an enabled session service with automatic crash recovery.'
     )
   );
-  checks.push(await t3HealthCheck(run));
+  checks.push(await t3HealthCheck(run, features.session));
   checks.push(await wipGuardCheck(run));
   checks.push(await t3StabilityCheck(run, userInfo().homedir));
   checks.push(
@@ -268,8 +269,32 @@ export async function serviceRecoveryCheck(run: Runner): Promise<Check> {
   );
 }
 
-/** The server answers its local API now, not merely that a process exists. */
-async function t3HealthCheck(run: Runner): Promise<Check> {
+/** Seconds from this boot until T3's unit became active, or null when the
+ * clock cannot be read. The unit's monotonic start is measured from boot. */
+export async function bootToServingSeconds(
+  run: Runner,
+  session: 'desktop' | 'headless' = 'desktop'
+): Promise<number | null> {
+  const started = await run([
+    'systemctl',
+    '--user',
+    'show',
+    '--property=ActiveEnterTimestampMonotonic',
+    '--value',
+    t3Unit(session),
+  ]);
+  const entered = Number(started.stdout.trim());
+  if (!started.ok || !Number.isSafeInteger(entered) || entered <= 0)
+    return null;
+  return entered / 1_000_000;
+}
+
+/** The server answers its local API now, not merely that a process exists,
+ * with unit activation checked against the boot-serving limit. */
+export async function t3HealthCheck(
+  run: Runner,
+  session: 'desktop' | 'headless' = 'desktop'
+): Promise<Check> {
   const probe = await run(
     [
       'curl',
@@ -281,21 +306,59 @@ async function t3HealthCheck(run: Runner): Promise<Check> {
     ],
     { timeoutMs: 15_000 }
   );
-  let identified = false;
+  const answers = probe.ok && hasEnvironmentIdentity(probe.stdout);
+  const boot = answers
+    ? await bootServing(run, session)
+    : { late: false, summary: '' };
+  const ok = answers && !boot.late;
+  return {
+    id: 'worker:t3-health',
+    status: ok ? 'pass' : 'fail',
+    summary: boot.late
+      ? boot.summary
+      : `${answers ? 'T3 local API answers with its environment identity within 10 seconds.' : 'T3 local API did not answer with its environment identity within 10 seconds.'}${boot.summary}${await hangEvidence(run, userInfo().homedir)}`,
+    ...(!ok
+      ? {
+          remedy: {
+            action: boot.late
+              ? 'The T3 unit activated later than t3Service.bootServingSeconds in ansible/ubuntu/policy.json. Read the journal of the T3 unit and of personal-worker-recovery for what delayed the start after boot.'
+              : 'Apply the approved converge revision over verified SSH, then rerun check --workers. No password prompt or state reset is attempted by health.',
+          },
+        }
+      : {}),
+  };
+}
+
+function hasEnvironmentIdentity(response: string): boolean {
   try {
-    const value: unknown = JSON.parse(probe.stdout);
-    identified =
+    const value: unknown = JSON.parse(response);
+    return (
       typeof value === 'object' &&
       value !== null &&
-      typeof (value as Record<string, unknown>)['environmentId'] === 'string';
+      typeof (value as Record<string, unknown>)['environmentId'] === 'string'
+    );
   } catch {
-    /* Raw responses are never reported. */
+    return false;
   }
-  return check(
-    'worker:t3-health',
-    probe.ok && identified,
-    `T3 local API answers with its environment identity within 10 seconds.${await hangEvidence(run, userInfo().homedir)}`
-  );
+}
+
+/** Compare the unit activation time with the boot-serving deadline. */
+async function bootServing(
+  run: Runner,
+  session: 'desktop' | 'headless'
+): Promise<{ late: boolean; summary: string }> {
+  const limit = policy.t3Service.bootServingSeconds;
+  const serving = await bootToServingSeconds(run, session);
+  if (serving === null) return { late: false, summary: '' };
+  if (serving > limit)
+    return {
+      late: true,
+      summary: `T3_BOOT_SERVING_LATE: The T3 unit activated ${serving} seconds after boot, past the ${limit} seconds a worker is given to serve after a power loss.`,
+    };
+  return {
+    late: false,
+    summary: ` The T3 unit activated ${serving} seconds after boot (at most ${limit}).`,
+  };
 }
 
 const DAY_SECONDS = 86_400;
@@ -325,6 +388,77 @@ export async function rebootPendingCheck(
     remedy: {
       action:
         'Reboot the worker when no agent turn is running (sudo systemctl reboot on the worker), then confirm it returns to ready with homelab check --workers.',
+    },
+  };
+}
+
+/** The updates Ubuntu's own archives offer, which unattended-upgrades installs
+ * by itself (`updates` in `policy.json`). Third-party archives are left out:
+ * Docker and Tailscale stay at their pins. A pending update is normal for a
+ * day; one that is still pending when unattended-upgrades has not run for
+ * `updates.pendingFailDays` means the worker no longer keeps itself up to date.
+ */
+export async function updatesPendingCheck(
+  run: Runner,
+  now = Date.now()
+): Promise<Check> {
+  const id = 'worker:updates-pending';
+  const origins = policy.updates.origins.join('|');
+  const esm = policy.updates.esm ? '|UbuntuESM\\w*' : '';
+  const offered = new RegExp(
+    `^Inst \\S+ .*\\(\\S+ (?:Ubuntu${esm}):[^/\\s]+/\\S*-(?:${origins}|apps-security|infra-security)\\b`
+  );
+  const simulation = await run([
+    'apt-get',
+    '-s',
+    '-o',
+    'Debug::NoLocking=1',
+    'dist-upgrade',
+  ]);
+  if (!simulation.ok)
+    return {
+      id,
+      status: 'warn',
+      summary: 'UPDATES_UNMEASURED: the pending updates could not be listed.',
+      remedy: {
+        action:
+          'Run apt-get -s dist-upgrade on the worker; a package manager that does not answer needs repair before anything updates.',
+      },
+    };
+  const pending = simulation.stdout
+    .split('\n')
+    .filter((line) => offered.test(line)).length;
+  if (pending === 0)
+    return {
+      id,
+      status: 'pass',
+      summary: 'Every update Ubuntu offers is installed.',
+    };
+  const stamp = await run([
+    'stat',
+    '-c',
+    '%Y',
+    '/var/lib/apt/periodic/unattended-upgrades-stamp',
+  ]);
+  const seconds = Number(stamp.stdout.trim());
+  const days =
+    stamp.ok && /^\d+$/.test(stamp.stdout.trim())
+      ? Math.max(0, Math.floor((now / 1000 - seconds) / DAY_SECONDS))
+      : null;
+  if (days !== null && days <= policy.updates.pendingFailDays)
+    return {
+      id,
+      status: 'pass',
+      summary: `${pending} updates will install at the next unattended run, which last ran ${days} days ago.`,
+    };
+  return {
+    id,
+    status: 'fail',
+    summary: `UPDATES_NOT_INSTALLING: ${pending} updates are pending and unattended-upgrades ${days === null ? 'has never run' : `last ran ${days} days ago`}.`,
+    remedy: {
+      action:
+        'Run converge for the worker: it declares the unattended-upgrades policy and the timers that run it. Then read journalctl -u apt-daily-upgrade on the worker if updates stay pending.',
+      command: 'homelab converge --node <worker>',
     },
   };
 }

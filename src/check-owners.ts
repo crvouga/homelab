@@ -162,12 +162,6 @@ export const CHECK_OWNERS: CheckOwner[] = [
       'SSH trust (host keys, keys in the agent, the alias) is set up by a person once per machine; homelab never accepts a host key for you.',
   },
   { pattern: 'login:*', manual: IDENTITY },
-  { pattern: 'provider:*', manual: IDENTITY },
-  {
-    pattern: 'agent:*',
-    manual:
-      'Re-converge the machine with converge; an agent that needs a sign-in is a person’s.',
-  },
   {
     pattern: 't3:desktop-installed',
     manual:
@@ -225,13 +219,6 @@ export const CHECK_OWNERS: CheckOwner[] = [
     manual:
       'The CLI proxy is installed with homelab proxy install and its accounts are signed in by a person.',
   },
-  {
-    pattern: 'accounts:roster-current',
-    manual:
-      'The roster reaches every node with homelab converge --only accounts, run from the manager.',
-  },
-  { pattern: 'accounts:native-login', manual: IDENTITY },
-  { pattern: 'accounts:verification', manual: EVIDENCE },
   { pattern: 'configuration:*', manual: EVIDENCE },
   { pattern: 'source:*', manual: EVIDENCE },
   { pattern: 'bootstrap:*', manual: EVIDENCE },

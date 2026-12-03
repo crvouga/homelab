@@ -14,7 +14,7 @@ rewrites them).
 | The bucket's two keys               | The environment of the `homelab` command; `~/.config/homelab/bucket.json` (0600) on the manager after `state --init`           | The manager only                                 |
 | A node's Vault token                | That node's own Vault session (`~/.vault-token`)                                                                               | That node only; never copied                     |
 | A node's GitHub login               | `gh`'s own store on that node                                                                                                  | `gh`, and git through its credential helper      |
-| Provider accounts (Claude, Codex …) | The CLI proxy's store on the manager                                                                                           | The proxy; nodes hold only the proxy client key  |
+| Provider accounts (Claude, Codex …) | Each machine, signed in by T3 Code; the CLI proxy on the manager holds accounts only to gather usage                           | T3 Code, on that machine                         |
 | Tailscale and T3 pairing            | Each machine, signed in by a person; a replaced worker's T3 is paired by the manager with a one-time code it never writes down | That machine                                     |
 
 ## How they reach each node
@@ -29,11 +29,6 @@ rewrites them).
   (`bootstrap/worker-github.ts`, on standard input, never argv). `sync`
   makes `gh` git's credential helper and writes the declared identity
   (`git` in `fleet.json`, `ansible/github/git.yml`) on every node.
-- **The proxy client key** is read by each node from its own secrets provider
-  whenever a launcher starts an agent. The node keeps the last key it read in
-  `~/.cache/homelab/proxy-client-key` (0600) and uses it only while the
-  provider cannot answer, so an unreachable Vault or an expired session leaves
-  that node's agents working until the Vault checks below are fixed.
 - **The monitoring hub's backup storage keys** are read on the manager by
   `sync` and handed to the hub's playbook in a private variables file.
 
@@ -120,19 +115,18 @@ Every failure code is in [the runbooks](runbooks.md).
 
 <!-- generated: checks -->
 
-| Check                         | Measured in                                         |
-| ----------------------------- | --------------------------------------------------- |
-| `auth:github`                 | `src/github/checks.ts`                              |
-| `auth:vault`                  | `src/auth-checks.ts`, `src/cli/fleet-sync-vault.ts` |
-| `auth:vault-isolation`        | `src/cli/fleet-sync-vault.ts`                       |
-| `worker:credential-renewal`   | `src/worker-host-checks.ts`                         |
-| `worker:git-identity`         | `src/git-identity.ts`                               |
-| `worker:git-push-auth`        | `src/definition.ts`, `src/git-identity.ts`          |
-| `worker:git-signing`          | `src/definition.ts`, `src/git-identity.ts`          |
-| `worker:github-sync`          | `src/worker-access-checks.ts`                       |
-| `worker:proxy-authentication` | `src/worker-access-checks.ts`                       |
-| `worker:rdp-credential`       | `src/screen-sharing.ts`                             |
-| `worker:vault-renewal`        | `src/worker-access-checks.ts`                       |
+| Check                       | Measured in                                         |
+| --------------------------- | --------------------------------------------------- |
+| `auth:github`               | `src/github/checks.ts`                              |
+| `auth:vault`                | `src/auth-checks.ts`, `src/cli/fleet-sync-vault.ts` |
+| `auth:vault-isolation`      | `src/cli/fleet-sync-vault.ts`                       |
+| `worker:credential-renewal` | `src/worker-host-checks.ts`                         |
+| `worker:git-identity`       | `src/git-identity.ts`                               |
+| `worker:git-push-auth`      | `src/definition.ts`, `src/git-identity.ts`          |
+| `worker:git-signing`        | `src/definition.ts`, `src/git-identity.ts`          |
+| `worker:github-sync`        | `src/worker-access-checks.ts`                       |
+| `worker:rdp-credential`     | `src/screen-sharing.ts`                             |
+| `worker:vault-renewal`      | `src/worker-access-checks.ts`                       |
 
 <!-- end: checks -->
 
@@ -140,13 +134,14 @@ Every failure code is in [the runbooks](runbooks.md).
 
 <!-- generated: timers -->
 
-| Timer                            | Declared in                            | Schedule                                      |
-| -------------------------------- | -------------------------------------- | --------------------------------------------- |
-| `personal-fleet-disk-gc.timer`   | `ansible/ubuntu/tasks/resources.yml`   | OnBootSec=10min, OnCalendar={{ gc_calendar }} |
-| `personal-worker-auth.timer`     | `ansible/ubuntu/tasks/credentials.yml` | OnBootSec=2min, OnUnitActiveSec=10min         |
-| `personal-worker-github.timer`   | `ansible/ubuntu/tasks/github.yml`      | OnBootSec=2min, OnUnitActiveSec=10min         |
-| `personal-worker-recovery.timer` | `ansible/ubuntu/tasks/recovery.yml`    | OnBootSec=1min, OnUnitActiveSec=1min          |
-| `personal-worker-recovery.timer` | `ansible/ubuntu/tasks/recovery.yml`    | OnBootSec=5min, OnUnitActiveSec=15min         |
+| Timer                              | Declared in                            | Schedule                                                                                                            |
+| ---------------------------------- | -------------------------------------- | ------------------------------------------------------------------------------------------------------------------- |
+| `personal-fleet-disk-gc.timer`     | `ansible/ubuntu/tasks/resources.yml`   | OnBootSec=10min, OnCalendar={{ gc_calendar }}                                                                       |
+| `personal-fleet-idle-reboot.timer` | `ansible/ubuntu/tasks/updates.yml`     | OnBootSec={{ updates.idleReboot.minUptimeMinutes }}min, OnUnitActiveSec={{ updates.idleReboot.intervalMinutes }}min |
+| `personal-worker-auth.timer`       | `ansible/ubuntu/tasks/credentials.yml` | OnBootSec=2min, OnUnitActiveSec=10min                                                                               |
+| `personal-worker-github.timer`     | `ansible/ubuntu/tasks/github.yml`      | OnBootSec=2min, OnUnitActiveSec=10min                                                                               |
+| `personal-worker-recovery.timer`   | `ansible/ubuntu/tasks/recovery.yml`    | OnBootSec=1min, OnUnitActiveSec=1min                                                                                |
+| `personal-worker-recovery.timer`   | `ansible/ubuntu/tasks/recovery.yml`    | OnBootSec=5min, OnUnitActiveSec=15min                                                                               |
 
 <!-- end: timers -->
 

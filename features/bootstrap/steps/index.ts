@@ -1,4 +1,5 @@
 import { diskGc } from './disk-gc';
+import { idleReboot } from './idle-reboot';
 import { installer } from './installer';
 import { mise } from './mise';
 import { packageSmoke } from './package-smoke';
@@ -23,6 +24,7 @@ export const bootstrap = [
   windows,
   worker,
   diskGc,
+  idleReboot,
   pins,
   projectAction,
   packageSmoke,

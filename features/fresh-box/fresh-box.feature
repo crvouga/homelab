@@ -45,10 +45,9 @@ Feature: A fresh Ubuntu machine becomes a worker over SSH
       | gh     | gh --version     |
       | jq     | jq --version     |
       | vault  | vault version    |
-      | codex  | codex --version  |
-      | claude | claude --version |
+      | tmux   | tmux -V          |
       | go     | go version       |
-    And these packages are installed at the exact version the Ubuntu policy pins for the release:
+    And these packages are installed at the version the Ubuntu policy pins for the release or newer:
       | git             |
       | curl            |
       | ca-certificates |
@@ -62,8 +61,6 @@ Feature: A fresh Ubuntu machine becomes a worker over SSH
       | worker:ubuntu               |
       | worker:sudo                 |
       | worker:package:ansible-core |
-      | agent:claude:version        |
-      | agent:codex:version         |
 
   Scenario: An agent's new worktree needs no trust
     Given the manager has bootstrapped the machine

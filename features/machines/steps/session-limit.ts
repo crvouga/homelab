@@ -2,7 +2,7 @@ import { expect } from 'bun:test';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { basename, dirname, join, resolve } from 'node:path';
+import { basename, join, resolve } from 'node:path';
 import schema from '../../../schema/fleet.schema.json';
 import { conforms } from '../../core/support/json-schema';
 import type { DataTable } from '../../support/gherkin';
@@ -11,11 +11,6 @@ import {
   agentSessionLimit,
   kernelSessionLimit,
 } from '../../../src/agent-session-limit';
-import {
-  REFUSED_EXIT_CODE,
-  admission,
-  refusal,
-} from '../../../src/agents/admission';
 import { machines, type MachinesWorld } from './world';
 
 const { Given, When, Then } = machines;
@@ -35,23 +30,12 @@ interface Limit {
   mount?: string;
   slices: string[];
   exit?: number;
-  /** The launcher's own cgroup and the files beside it. */
-  cgroup?: string;
-  files: Map<string, string>;
-  directories: Map<string, string[]>;
-  message?: string | undefined;
-  asked: boolean;
 }
 const limits = new WeakMap<MachinesWorld, Limit>();
 function limitOf(world: MachinesWorld): Limit {
   let state = limits.get(world);
   if (!state) {
-    state = {
-      slices: [],
-      files: new Map(),
-      directories: new Map(),
-      asked: false,
-    };
+    state = { slices: [] };
     limits.set(world, state);
   }
   return state;
@@ -215,86 +199,4 @@ Then('the unit ends with an error and changes no slice', (world) => {
     '9',
     'max',
   ]);
-});
-
-// ── The launcher's own refusal ──────────────────────────────────────────
-
-const AGENTS = `/${MANAGER}/app.slice/app-t3code.slice/app-t3code-agents.slice`;
-
-Given(
-  'a launcher started in the scope {string} of the slice {string}',
-  (world, scope: string, slice: string) => {
-    limitOf(world).cgroup = `${AGENTS}/${slice}/${scope}`;
-  }
-);
-
-Given(
-  'a launcher started in the cgroup {string} of the user manager',
-  (world, cgroup: string) => {
-    limitOf(world).cgroup = `/${MANAGER}/${cgroup}`;
-  }
-);
-
-Given(
-  'that slice runs {int} agent scopes and its kernel limit reads {string}',
-  (world, scopes: number, limit: string) => {
-    const state = limitOf(world);
-    const slice = join('/sys/fs/cgroup', dirname(state.cgroup!));
-    state.files.set(join(slice, 'cgroup.max.descendants'), `${limit}\n`);
-    state.directories.set(slice, [
-      'cgroup.max.descendants',
-      'cgroup.procs',
-      ...Array.from(
-        { length: scopes },
-        (_, index) => `t3code-claude-0000000${index + 1}.scope`
-      ),
-    ]);
-  }
-);
-
-Given('the kernel limit beside it reads {string}', (world, limit: string) => {
-  const state = limitOf(world);
-  const beside = join('/sys/fs/cgroup', dirname(state.cgroup!));
-  state.files.set(join(beside, 'cgroup.max.descendants'), `${limit}\n`);
-  state.directories.set(
-    beside,
-    Array.from(
-      { length: 9 },
-      (_, index) => `t3code-claude-0000000${index}.scope`
-    )
-  );
-});
-
-When('the launcher asks whether it may start', (world) => {
-  const state = limitOf(world);
-  const found = <Value>(from: Map<string, Value>, path: string): Value => {
-    const value = from.get(path);
-    if (value === undefined) throw new Error(`ENOENT: ${path}`);
-    return value;
-  };
-  const waiting = admission({
-    file: (path) =>
-      path === '/proc/self/cgroup'
-        ? `0::${state.cgroup}\n`
-        : found(state.files, path),
-    directory: (path) => found(state.directories, path),
-  });
-  state.message = waiting && refusal(waiting);
-  state.asked = true;
-});
-
-Then('the launcher starts its agent', (world) => {
-  const state = limitOf(world);
-  expect(state.asked).toBe(true);
-  expect(state.message).toBeUndefined();
-});
-
-Then('the launcher refuses the session', (world) => {
-  expect(limitOf(world).message).toStartWith('AGENT_SESSION_REFUSED: ');
-  // sysexits' EX_TEMPFAIL: T3 shows the code a provider ended with.
-  expect(REFUSED_EXIT_CODE).toBe(75);
-});
-
-Then('the launcher refuses the session, saying:', (world, text: string) => {
-  expect(limitOf(world).message).toBe(text.trim());
 });

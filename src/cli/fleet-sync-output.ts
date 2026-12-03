@@ -2,6 +2,7 @@ import { SLOW_NODE_MS, slowest } from './fleet-sync-timing';
 import { Chalk, type ChalkInstance } from 'chalk';
 import type { ManagerNode, ManagerReport } from '../manager-sync';
 import { selectionText } from '../revision-selection';
+import { releaseLine } from '../package-info';
 import { blocking, type Check, type Status } from '../types';
 
 /** Report columns: each owns the checks whose id matches. A check matches the
@@ -12,9 +13,7 @@ const COLUMNS: { title: string; matches: (id: string) => boolean }[] = [
   { title: 'SSH', matches: (id) => id.startsWith('ssh:') },
   {
     title: 'OS',
-    matches: (id) =>
-      ['ubuntu:baseline', 'configuration:apply'].includes(id) ||
-      id.startsWith('manager:'),
+    matches: (id) => id === 'ubuntu:baseline' || id.startsWith('manager:'),
   },
   {
     title: 'T3',
@@ -24,7 +23,6 @@ const COLUMNS: { title: string; matches: (id: string) => boolean }[] = [
         't3:policy-staged',
         't3:policy-loaded',
         't3:running-version',
-        't3:providers',
         't3:private-route',
         'worker:t3-recovery',
         'worker:t3-health',
@@ -133,6 +131,7 @@ export function managerText(
       `${c.dim('report   ')}  ${options.reportPath} ${c.dim('(full JSON; or rerun with --json)')}`
     );
   lines.push(...selectedLine(c, report));
+  lines.push(...releaseLines(c, report));
   if (report.enrolled?.length)
     lines.push(`${c.dim('enrolled ')}  ${report.enrolled.join(', ')}`);
   if (report.candidates)
@@ -158,6 +157,21 @@ function slowLines(c: ChalkInstance, nodes: ManagerNode[]): string[] {
     );
     return [
       `${c.dim('slowest  ')}  ${node.node} (${duration(node.durationMs!)}): ${named.join(', ')}`,
+    ];
+  });
+}
+
+/** `release    w1 952dd2ba7785 (2026-12-01)`, for a node that does not run
+ * this release: its commit and date, so the older one is visible.
+ */
+function releaseLines(c: ChalkInstance, report: ManagerReport): string[] {
+  const current = report.homelab?.revision ?? null;
+  return report.nodes.flatMap((node) => {
+    const revision = node.homelab?.revision;
+    if (!revision || revision === current) return [];
+    const date = node.homelab?.committedAt ?? 'unknown';
+    return [
+      `${c.dim('release  ')}  ${node.node} ${revision.slice(0, 12)} (${date})`,
     ];
   });
 }
@@ -213,6 +227,7 @@ function header(
     verdict,
     `${c.dim('revision')} ${(report.desiredRevision ?? 'none').slice(0, 12)}`,
   ];
+  if (report.homelab) parts.unshift(c.dim(releaseLine(report.homelab)));
   if (options.durationMs !== undefined)
     parts.push(`${c.dim('in')} ${duration(options.durationMs)}`);
   return parts.join('  ');

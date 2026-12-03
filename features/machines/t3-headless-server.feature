@@ -89,8 +89,53 @@ Feature: A headless worker runs the pinned T3 server, with no display
     And "ansible/ubuntu/t3-headless.yml" declares the unit "t3code-headless.service" with no line containing "graphical-session"
     And "ansible/ubuntu/t3-headless.yml" declares the unit "t3code-headless.service" with no line containing "ozone"
 
-  Scenario: The desktop app's unit is unchanged
+  Scenario: The desktop app's unit keeps its session and stores passwords in a file
+    An unattended worker leaves the login keyring locked. Chromium's
+    password store is basic, a file under T3CODE_HOME, so the desktop app's
+    main thread never calls libsecret and a locked keyring cannot stop T3
+    from serving. The RDP credential stays in the volatile session keyring.
     Then "ansible/ubuntu/t3-desktop.yml" declares the unit "t3code-desktop.service" with these lines:
       | PartOf=graphical-session.target                            |
-      | ExecStart="{{ t3_desktop_dir }}/t3code" --ozone-platform=x11 |
+      | ExecStart="{{ t3_desktop_dir }}/t3code" --ozone-platform=x11 --password-store=basic |
+      | Environment=ELECTRON_PASSWORD_STORE=basic                  |
       | WantedBy=graphical-session.target                          |
+
+  Rule: What bounds and recovers the desktop app bounds and recovers the server
+    The agents T3 starts are transient scopes of the user manager
+    (`systemd-run --user --scope`, in app-t3code-agents.slice), never part of
+    the unit that started them, so their limits, the pressure guard's cgroup
+    paths and a restart of T3 do not depend on which unit runs it. What the
+    unit itself declares is the same for both.
+
+    Scenario Outline: The server's unit declares the stop, recovery and reserve settings of the desktop app
+      Then "ansible/ubuntu/t3-headless.yml" declares the unit "t3code-headless.service" with these lines:
+        | <line> |
+      And "ansible/ubuntu/t3-desktop.yml" declares the unit "t3code-desktop.service" with these lines:
+        | <line> |
+
+      Examples:
+        | line                                                          |
+        | Restart=always                                                |
+        | RestartSec=5                                                  |
+        | KillMode=mixed                                                |
+        | SendSIGKILL=yes                                               |
+        | TimeoutStopSec={{ t3Service.stopTimeoutSeconds }}             |
+        | TimeoutAbortSec={{ t3Service.stopTimeoutSeconds }}            |
+        | CPUWeight=1000                                                |
+        | IOWeight=1000                                                 |
+        | MemoryLow={{ sizing.t3ReservedMiB }}M                         |
+        | OOMScoreAdjust=100                                            |
+        | ManagedOOMPreference=avoid                                    |
+        | Environment=TMPDIR=/var/tmp                                   |
+        | Environment=NODE_OPTIONS=--max-old-space-size={{ sizing.agentBuildMiB }} |
+
+    Scenario: The server's unit delegates nothing, because it has no renderers to bound
+      The desktop app's unit delegates the memory controller and keeps its own
+      processes in a subgroup (`Delegate=memory`, `DelegateSubgroup=app`) so
+      that the Electron renderers can be moved into a subgroup with a memory
+      ceiling (t3-renderers.py, worker:t3-renderers). The server starts no
+      renderer, and that check is asked of desktop workers only.
+      Then "ansible/ubuntu/t3-desktop.yml" declares the unit "t3code-desktop.service" with these lines:
+        | Delegate=memory         |
+        | DelegateSubgroup=app    |
+      And "ansible/ubuntu/t3-headless.yml" declares the unit "t3code-headless.service" with no line containing "Delegate"

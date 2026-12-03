@@ -1,4 +1,4 @@
-import { ansibleAvailable } from '../agents/support/ansible';
+import { ansibleAvailable } from '../support/ansible';
 import { runFeatures } from '../support/gherkin';
 import { MachinesWorld, machines } from './steps/world';
 import './steps/agent-limits';

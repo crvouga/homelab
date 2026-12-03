@@ -305,9 +305,8 @@ Feature: A worker's disk and memory lines scale with the machine
 
     `agentSessionLimit` in the fleet configuration is opt-in. A unit of the
     worker's user manager holds the kernel's limit on the slice T3 starts
-    agents in, 2 scopes above the declared limit, so that a fleet launcher
-    refuses first and can say why. The check reads the number that unit runs
-    with and the one the kernel holds.
+    agents in, 2 scopes above the declared limit. The check reads the number
+    that unit runs with and the one the kernel holds.
 
     Scenario: A worker under its declared limit says what refuses the next session
       When a worker with 60416 MiB of memory and a declared limit of 16 agent sessions measures:

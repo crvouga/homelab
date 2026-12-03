@@ -4,12 +4,21 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { projectConfig, useProjectConfig } from '../../../src/cli/project';
 import { resolveSettings } from '../../../src/cli/settings';
-import { packageInfo, type PackageInfo } from '../../../src/package-info';
+import {
+  commitDate,
+  decodeRelease,
+  packageInfo,
+  RELEASE_ENV,
+  releaseIdentity,
+  type PackageInfo,
+  type ReleaseIdentity,
+} from '../../../src/package-info';
 import type { DataTable } from '../../support/gherkin';
 import {
   ROOT,
   fleetSync,
   nested,
+  setEnv,
   temporary,
   type FleetSyncWorld,
 } from '../support/world';
@@ -25,6 +34,9 @@ interface Project {
   package: string | undefined;
   info: PackageInfo | undefined;
   observedRoot: string | undefined;
+  revision: string | undefined;
+  date: string | null | undefined;
+  release: ReleaseIdentity | null | undefined;
 }
 const projects = new WeakMap<FleetSyncWorld, Project>();
 
@@ -34,6 +46,9 @@ function project(world: FleetSyncWorld): Project {
     found = {
       root: temporary(world, 'fleet-project-'),
       env: {},
+      revision: undefined,
+      date: undefined,
+      release: undefined,
       found: undefined,
       workspace: undefined,
       package: undefined,
@@ -146,6 +161,106 @@ Then('it says exactly:', (world, table: DataTable) => {
 
 Then('its issue tracker is {string}', (world, url: string) => {
   expect(project(world).info?.issues).toBe(url);
+});
+
+Then('it names no commit date', (world) => {
+  expect(project(world).info?.committedAt).toBeNull();
+});
+
+Given(
+  'the commit {string} was made on {string}',
+  (world, revision: string, date: string) => {
+    project(world).revision = revision;
+    project(world).date = date;
+  }
+);
+
+When('its commit date is read', (world) => {
+  project(world).info = {
+    name: '',
+    version: '',
+    revision: null,
+    committedAt: commitDate(project(world).revision!),
+    issues: null,
+  };
+});
+
+When("the date of that checkout's own commit is read", (world) => {
+  project(world).info = {
+    name: '',
+    version: '',
+    revision: null,
+    committedAt: commitDate(project(world).revision!, project(world).package),
+    issues: null,
+  };
+});
+
+Then('the commit date is {string}', (world, date: string) => {
+  expect(project(world).info?.committedAt).toBe(date);
+});
+
+When('the release {string} is read', (world, told: string) => {
+  project(world).release = decodeRelease(told);
+});
+
+Given(
+  'a checkout made on {string} at release {string}',
+  (world, date: string, version: string) => {
+    const root = temporary(world, 'fleet-checkout-');
+    const git = (args: string[]) => {
+      const result = spawnSync('git', args, {
+        cwd: root,
+        encoding: 'utf8',
+        env: {
+          ...process.env,
+          GIT_AUTHOR_DATE: `${date}T00:00:00Z`,
+          GIT_COMMITTER_DATE: `${date}T00:00:00Z`,
+          GIT_AUTHOR_NAME: 'Dev',
+          GIT_AUTHOR_EMAIL: 'dev@example.com',
+          GIT_COMMITTER_NAME: 'Dev',
+          GIT_COMMITTER_EMAIL: 'dev@example.com',
+        },
+      });
+      if (result.status !== 0)
+        throw new Error(result.stderr || `git ${args.join(' ')} failed.`);
+      return result.stdout.trim();
+    };
+    git(['init', '-q']);
+    writeFileSync(
+      join(root, 'package.json'),
+      `${JSON.stringify({ name: '@scope/homelab', version: '0.0.0-development' })}\n`
+    );
+    git(['add', 'package.json']);
+    git(['commit', '-q', '-m', 'checkout']);
+    if (version !== 'none') git(['tag', `v${version}`]);
+    project(world).package = root;
+    project(world).revision = git(['rev-parse', 'HEAD']);
+  }
+);
+
+Given('the process was told {string}', (world, told: string) => {
+  setEnv(world, RELEASE_ENV, told);
+});
+
+When('the release this process runs is read from that checkout', (world) => {
+  project(world).release = releaseIdentity(project(world).package);
+});
+
+Then(
+  "the release names version {string} committed on {string} at that checkout's own commit",
+  (world, version: string, date: string) => {
+    expect(project(world).release).toEqual({
+      version,
+      revision: project(world).revision ?? null,
+      committedAt: date,
+    });
+  }
+);
+
+Then('the release is {word}', (world, release: string) => {
+  expect(project(world).release).toEqual(
+    JSON.parse(release) as ReleaseIdentity | null
+  );
 });
 
 Then('it names no issue tracker', (world) => {

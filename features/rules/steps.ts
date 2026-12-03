@@ -740,16 +740,6 @@ Then(
 );
 
 Then(
-  'its {string} job calls {string} for the commit {string} packed',
-  (world, name: string, path: string, packer: string) => {
-    expect(job(world, name).uses).toBe(`./${path}`);
-    expect(job(world, name).with?.['ref']).toBe(
-      `\${{ needs.${packer}.outputs.commit }}`
-    );
-  }
-);
-
-Then(
   '{string} requires the profile {string}',
   (_world, path: string, profile: string) => {
     expect((parse(read(path)) as { profile?: string }).profile).toBe(profile);
@@ -2123,3 +2113,10 @@ Then('it still fails', (world) => {
 Then('its remedy says {string}', (world, text: string) => {
   expect(blocked.get(world)?.remedy?.action).toContain(text);
 });
+
+Then(
+  'the {string} workflow has no {string} job',
+  async (_world, name: string, jobName: string) => {
+    expect(Object.keys((await workflow(name)).jobs)).not.toContain(jobName);
+  }
+);

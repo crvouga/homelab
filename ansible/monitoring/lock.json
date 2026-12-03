@@ -1,7 +1,7 @@
 {
   "version": "0.21.2",
   "image": "henrygd/beszel:0.21.2@sha256:b0be90bd4aee2993fde763032a5098ce4386fba43cfe5031ec017b8d9e8c97a2",
-  "tunnelImage": "cloudflare/cloudflared:2026.11.2@sha256:55c7e3e8d89d5e8d20b75a82f3602cbf98e06db406e73e282073cfdc5a9a3af6",
+  "tunnelImage": "cloudflare/cloudflared:2026.12.0@sha256:cfe98613e211b393c5dd7dfd7adc4d302a16d87d7601b5f193edf343cc1e0254",
   "agents": {
     "amd64": "0359a4c3b9d800ba865b2be4081c7f0df8ba29a8c5c0ac76e72f490f28496909",
     "arm64": "4f5dcea27c3f9e2ba30218e7d7039f4df548ded1c470df9eefe00975722aad13",

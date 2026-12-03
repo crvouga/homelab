@@ -89,7 +89,7 @@ export async function updatesCheck(
       }
     : {
         id: 't3:updates',
-        status: 'warn',
+        status: 'fail',
         summary: 'T3_UPDATES_UNMANAGED',
         remedy: {
           action: `T3 on this machine may update itself away from the pinned release. Stage the fleet's policy once, as an administrator: ${stage}`,

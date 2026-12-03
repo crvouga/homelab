@@ -144,12 +144,13 @@ are preserved by the hub's backups. Set them once, as the fleet account:
   alerts to 85% used to match the worker warning on disks up to 1706 GiB;
   on larger disks use the 256 GiB free warning floor from the worker policy. Do not add a
   notification destination until one you are allowed to use exists.
-- **T3 restarts are not a Beszel metric.** The pinned agent (0.21.2) reads
+- **T3 restart counts.** The pinned Beszel agent reads
   a fixed set of metrics and has no input for custom ones, so the restarts
   of T3 per 24 hours are not shown next to CPU, memory and pressure there.
   `homelab check` shows them for each worker (`t3Restarts24h`, and `health:
 degraded` above what `worker:t3-stability` allows), and the check fails
-  on the worker. Surfacing them in Beszel needs an upstream feature.
+  on the worker. The exact count in the hub is tracked in [#528](https://github.com/crvouga/homelab/issues/528)
+  and depends on [Beszel custom metrics](https://github.com/henrygd/beszel/issues/2562).
 - **Service alerts are not promised.** Alerting on a failed systemd service has
   not been verified against the pinned release; the agent watches only the
   services in `SERVICE_PATTERNS`, and none of them is relied on for alerting.

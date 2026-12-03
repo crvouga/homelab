@@ -44,14 +44,23 @@
     # the staged policy is restarted so every node offers the same providers,
     # but only while it runs no agent turn (tasks/t3-restart.yml): a busy app
     # keeps its turns and loads the policy at the first idle check.
-    - name: Check whether the desktop app is running
+    # t3_unit names the unit of the worker's session: the desktop app, or on a
+    # headless worker t3code-headless.service (t3-headless.yml).
+    - name: Check whether T3 is running
       become: true
       become_user: '{{ development_user }}'
       environment:
         XDG_RUNTIME_DIR: '/run/user/{{ development_uid }}'
       ansible.builtin.command:
-        argv: [systemctl, --user, is-active, --quiet, t3code-desktop.service]
-      register: t3_desktop_active
+        argv:
+          [
+            systemctl,
+            --user,
+            is-active,
+            --quiet,
+            "{{ t3_unit | default('t3code-desktop.service') }}",
+          ]
+      register: t3_active
       changed_when: false
       check_mode: false
       failed_when: false
@@ -64,7 +73,7 @@
       changed_when: false
       check_mode: false
       failed_when: false
-      when: t3_desktop_active.rc == 0
+      when: t3_active.rc == 0
     - name: Restart T3 when it is idle
       become: true
       become_user: '{{ development_user }}'
@@ -79,5 +88,5 @@
           - "{{ '--force' if t3_restart_busy | default(false) | bool else '--keep-turns' }}"
       changed_when: true
       when:
-        - t3_desktop_active.rc == 0
+        - t3_active.rc == 0
         - t3_policy_loaded.stdout is not search('loaded this policy\.\s*$')

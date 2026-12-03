@@ -2,6 +2,7 @@ import { sshArgs } from './ssh';
 import { record } from './config';
 import { discoverTailnet } from './tailscale';
 import { T3_WATCHDOG_LOG } from './platform/t3-service';
+import policy from '../ansible/ubuntu/policy.json';
 import type { Check, FleetNode, Runner } from './types';
 
 /** Correlate a live SSH-verified server identity with the native manager's authenticated link. */
@@ -158,8 +159,8 @@ const RECOVERING_MS = 180_000;
  */
 const WORKER_PROBE = [
   'if curl --fail --silent --max-time 5 -o /dev/null http://127.0.0.1:3773/.well-known/t3/environment; then echo answers; else echo silent; fi',
-  'for u in t3code-headless.service t3code-desktop.service; do if systemctl --user is-enabled --quiet "$u" 2>/dev/null; then systemctl --user show --property=ActiveState --value "$u"; break; fi; done',
-  `tail -n 4000 "$HOME/${T3_WATCHDOG_LOG}" 2>/dev/null | grep '"event":"restarted"' | tail -n 1`,
+  'state=; for u in t3code-headless.service t3code-desktop.service; do if systemctl --user is-enabled --quiet "$u" 2>/dev/null; then state=$(systemctl --user show --property=ActiveState --value "$u" 2>/dev/null); break; fi; done; printf "%s\\n" "$state"',
+  `tail -n ${policy.t3Service.watchdogLogLines} "$HOME/${T3_WATCHDOG_LOG}" 2>/dev/null | grep '"event":"restarted"' | tail -n 1 || true`,
 ].join('; ');
 
 /** The first cause that explains a link that is listed but not reachable,

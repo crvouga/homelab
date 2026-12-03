@@ -25,7 +25,7 @@
         "build-essential": "12.10ubuntu1",
         "ca-certificates": "20261130ubuntu0.24.04.1",
         "curl": "8.5.0-2ubuntu10.16",
-        "git": "1:2.43.0-1ubuntu7.4",
+        "git": "1:2.43.0-1ubuntu7.5",
         "python3": "3.12.3-0ubuntu2.1",
         "unzip": "6.0-28ubuntu4.1",
         "xz-utils": "5.6.1+really5.4.5-1ubuntu0.4",
@@ -66,7 +66,7 @@
       }
     }
   ],
-  "snapshot": "20261201T000000Z",
+  "snapshot": "20261201T190000Z",
   "packages": {
     "sudo": "1.9.17p2-1ubuntu3.2",
     "openssh-server": "1:10.2p1-2ubuntu3.8",
@@ -77,7 +77,7 @@
     "build-essential": "12.12ubuntu2.26.04.2",
     "ca-certificates": "20261130ubuntu0.26.04.1",
     "curl": "8.18.0-1ubuntu2.8",
-    "git": "1:2.53.0-1ubuntu1.1",
+    "git": "1:2.53.0-1ubuntu1.2",
     "python3": "3.14.3-0ubuntu2",
     "unzip": "6.0-29ubuntu1",
     "xz-utils": "5.8.3-1ubuntu0.1",
@@ -100,7 +100,8 @@
     "restartBackoffBaseSeconds": 120,
     "restartBackoffMaxSeconds": 1800,
     "watchdogLogLines": 4000,
-    "hangSnapshotsKept": 10
+    "hangSnapshotsKept": 10,
+    "bootServingSeconds": 180
   },
   "t3Stability": {
     "maxRestarts24h": 3,
@@ -333,6 +334,16 @@
     "failOffsetSeconds": 30
   },
   "rebootPendingFailDays": 14,
+  "updates": {
+    "origins": ["security", "updates"],
+    "esm": true,
+    "pendingFailDays": 3,
+    "idleReboot": {
+      "idleMinutes": 30,
+      "minUptimeMinutes": 60,
+      "intervalMinutes": 15
+    }
+  },
   "exposure": {
     "tailnetInterface": "tailscale0",
     "tailscalePort": 41641,

@@ -52,6 +52,19 @@
       }
     },
     "desiredRevision": { "type": ["string", "null"] },
+    "homelab": {
+      "description": "The homelab release this run is: its version, the commit it runs from and that commit's date.",
+      "type": "object",
+      "required": ["version", "revision", "committedAt"],
+      "properties": {
+        "version": { "type": "string" },
+        "revision": { "type": ["string", "null"] },
+        "committedAt": {
+          "type": ["string", "null"],
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+        }
+      }
+    },
     "selectedBy": {
       "description": "What selected the desired revision: the installed package, --revision, --rollback, the manager's schedule, the HEAD of the checkout converge was started in, or the revision already approved.",
       "type": "object",
@@ -113,6 +126,16 @@
           },
           "desiredRevision": { "type": ["string", "null"] },
           "appliedRevision": { "type": ["string", "null"] },
+          "homelab": {
+            "description": "The release this node runs. version is null when its commit is not the run's: the commit and its date still name the older one.",
+            "type": "object",
+            "required": ["version", "revision", "committedAt"],
+            "properties": {
+              "version": { "type": ["string", "null"] },
+              "revision": { "type": ["string", "null"] },
+              "committedAt": { "type": ["string", "null"] }
+            }
+          },
           "durationMs": { "type": "number" },
           "earlierChecks": {
             "type": "array",

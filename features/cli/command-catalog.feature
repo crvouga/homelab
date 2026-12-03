@@ -21,7 +21,6 @@ Feature: The command catalog
         | homelab repair --list --json  |
         | homelab --help                      |
         | homelab help                        |
-        | homelab help t3-reconcile           |
         | homelab enroll --help       |
 
     Scenario: Every command in the catalog has help that reads nothing and changes nothing
@@ -44,28 +43,23 @@ Feature: The command catalog
         | state --push    |
         | state --restore |
         | recover         |
-        | converge-local  |
         | repair          |
         | enroll          |
-        | accounts --add  |
         | check-github    |
         | replace         |
         | provision       |
         | park            |
         | resume          |
         | retire          |
-        | t3-reconcile    |
-        | t3-remove       |
         | proxy           |
 
-    Scenario: Every command is a machine command, a T3 command, the proxy, or the catalog
+    Scenario: Every command is a machine command, the proxy, or the catalog
       When the command catalog is read
       Then every command is named like one of:
         | check          |
         | notify         |
         | tailnet        |
         | converge       |
-        | converge-local |
         | state          |
         | history        |
         | recover        |
@@ -74,16 +68,12 @@ Feature: The command catalog
         | workers        |
         | enroll         |
         | repair         |
-        | accounts       |
         | check-github   |
         | replace        |
         | provision      |
         | park           |
         | resume         |
         | retire         |
-        | t3             |
-        | t3-reconcile   |
-        | t3-remove      |
         | proxy          |
         | commands       |
 
@@ -121,7 +111,6 @@ Feature: The command catalog
         | homelab check --timeout not-a-number             |
         | homelab repair --list --local                     |
         | homelab workers --onboard --schema                  |
-        | homelab t3-reconcile --import do-not-echo --dry-run         |
 
   Rule: Run with no command, homelab shows its help; asked for JSON, the command index
 
@@ -160,7 +149,6 @@ Feature: The command catalog
       And in the answer, "agent.support.issues" is null
       And the index says what each of these commands does when run without a flag:
         | command      | default   |
-        | t3-reconcile | apply     |
         | repair       | preview   |
         | check        | read-only |
       And the help of every command in the index ends with "--help"

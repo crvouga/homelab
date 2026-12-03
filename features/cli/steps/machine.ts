@@ -5,7 +5,6 @@ import { join } from 'node:path';
 import { workspace } from '../../support/fixtures';
 import { Command } from 'commander';
 import { executeFleet, type FleetServices } from '../../../src/cli/fleet';
-import { syncNode, type NodeSyncOptions } from '../../../src/cli/node-sync';
 import type { CliOptions } from '../../../src/cli/options';
 import { GLOBAL_OPTIONS } from '../../../src/cli/program';
 import { registerFleet } from '../../../src/cli/register-fleet';
@@ -22,7 +21,6 @@ import {
   listed,
   outcome,
   part,
-  proxy,
   temporary,
   where,
   type CliWorld,
@@ -119,12 +117,6 @@ async function dispatch(
       options,
       where(world),
       services
-    );
-  if (name === 'converge-local')
-    return syncNode(
-      { ...(raw as NodeSyncOptions), roster: proxy(world) },
-      where(world),
-      described.commands.run
     );
   throw new Error(`${name} has no stand-ins to run against.`);
 }

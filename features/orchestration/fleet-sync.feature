@@ -196,23 +196,45 @@ Feature: converge converges every worker on one approved revision
     When converge applies the approved revision
     Then nothing was applied
 
-  Scenario: A missing monitoring account or client pairing leaves a worker incomplete without stopping the others
-    Given deploying a worker reports these checks:
+  Scenario: A missing monitoring account leaves the canary unready without holding the other workers back
+    An account the canary still needs keeps the fleet from being ready, and
+    that worker is not recorded as applied. It does not hold the revision
+    back: a version check that has not run yet, and the rollout marker for a
+    revision that has not been applied, are what the rollout is there to
+    measure. A version check that ran and failed does hold the others.
+    Given deploying "first" reports these checks:
       | id                | status | summary                        |
       | beszel:enrollment | fail   | BESZEL_ACCOUNT_REQUIRED        |
       | t3:end-to-end     | skip   | REQUIRED_ACCEPTANCE_UNVERIFIED |
+    And deploying "second" reports these checks:
+      | id   | status | summary |
+      | done | pass   | fixture |
     When converge applies the approved revision with "first" as its canary
     Then the revision was deployed to these workers, in order:
       | first  |
       | second |
     And the fleet is not ready
-    And no worker is recorded as having the revision applied
+    And no check of "second" says "FLEET_PROMOTION_BLOCKED"
+    And "first" is not recorded as having the revision applied
+    And "second" holds the approved revision
+
+  Scenario: A version check that ran and failed on the canary holds the other workers back
+    Given deploying "first" reports these checks:
+      | id        | status | summary        |
+      | tool:mise | fail   | TOOL_MISMATCH  |
+    And deploying "second" reports these checks:
+      | id   | status | summary |
+      | done | pass   | fixture |
+    When converge applies the approved revision with "first" as its canary
+    Then the revision was deployed to these workers, in order:
+      | first |
+    And the last check of "second" says "FLEET_PROMOTION_BLOCKED"
 
   Scenario: Warnings and skips are reported, and a run in which nothing failed is ready
     Given deploying a worker reports these checks:
       | id                         | status | summary                       |
-      | configuration:apply        | pass   | ok                            |
-      | provider:codex:inference   | warn   | PROVIDER_UPSTREAM_UNAVAILABLE |
+      | workstation:configuration  | pass   | ok                            |
+      | beszel:leftover            | warn   | LEFTOVER_FOUND                |
       | worker:power-loss-recovery | skip   | unobservable                  |
     When converge applies the approved revision
     Then the fleet is ready

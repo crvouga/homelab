@@ -11,7 +11,10 @@ import { inspectBootstrap } from '../../../src/manager-sync';
 import { NODE } from '../../support/fixtures';
 import { parseTailnet, keyExpiryCheck } from '../../../src/tailscale';
 import { workerCapacity } from '../../../src/worker-capacity';
-import { rebootPendingCheck } from '../../../src/worker-host-checks';
+import {
+  rebootPendingCheck,
+  updatesPendingCheck,
+} from '../../../src/worker-host-checks';
 import type { Check } from '../../../src/types';
 import { core, need, root, type CoreWorld } from './world';
 
@@ -49,6 +52,15 @@ When(
   async (world, date: string) => {
     reported(world, [
       await rebootPendingCheck(true, world.commands.run, Date.parse(date)),
+    ]);
+  }
+);
+
+When(
+  /^the pending updates of the worker are checked on "([^"]+)"$/,
+  async (world, date: string) => {
+    reported(world, [
+      await updatesPendingCheck(world.commands.run, Date.parse(date)),
     ]);
   }
 );

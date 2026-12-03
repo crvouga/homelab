@@ -197,14 +197,23 @@ Then(
 );
 
 Then(
-  'these packages are installed at the exact version the Ubuntu policy pins for the release:',
+  'these packages are installed at the version the Ubuntu policy pins for the release or newer:',
+  // A pin is a floor, as worker:package:<name> reads it (PACKAGE_BELOW_PIN):
+  // the bootstrap installs its prerequisites from the live archive before the
+  // snapshot applies, and the baseline never downgrades, so a security update
+  // published after the snapshot is kept.
   async (world, table: DataTable) => {
     const packages = packagePins(ubuntuRelease(RELEASE_UNDER_TEST));
     for (const name of table.list()) {
       const installed = await world.remote(
         `dpkg-query -W -f='\${Version}' ${name}`
       );
-      expect(`${name}=${installed.stdout}`).toBe(`${name}=${packages[name]}`);
+      const atOrAbove = await world.remote(
+        `dpkg --compare-versions '${installed.stdout}' ge '${packages[name]}' && echo yes || echo no`
+      );
+      expect(`${name}=${installed.stdout}: ${atOrAbove.stdout.trim()}`).toBe(
+        `${name}=${installed.stdout}: yes`
+      );
     }
   }
 );
@@ -234,10 +243,10 @@ Then(
   'the pinned tools resolve there without anyone trusting it',
   async (world) => {
     const resolved = await world.remote(
-      `cd "${world.worktree}" && "$HOME/.local/bin/mise" which claude`
+      `cd "${world.worktree}" && "$HOME/.local/bin/mise" which jq`
     );
     expect(resolved.ok).toBe(true);
-    expect(resolved.stdout).toContain('claude');
+    expect(resolved.stdout).toContain('jq');
   }
 );
 

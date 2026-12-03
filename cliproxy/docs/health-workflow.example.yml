@@ -6,20 +6,20 @@ name: CLI proxy health
 # when they run. One workflow, five entry points, deliberately cheap by
 # default:
 #   every 15 min  readiness: free (no inference) + cloud checkpoint freshness
-#   hourly        light: 2 tiny requests per model (about 200 requests a day)
-#   03:41 nightly comprehensive suite (bounded by models.json budgets)
+#   daily 03:17   light: 2 tiny requests per model (about 8 requests a day)
+#   Sundays 03:41 comprehensive suite (bounded by models.json budgets)
 #   manual        any profile, one model or one check, optional force-probe
 # The offline contract (no credentials, no inference) runs in homelab's own
 # CI, not here.
 on:
   schedule:
     - cron: '7,22,37,52 * * * *'
-    - cron: '17 * * * *'
-    - cron: '41 3 * * *'
+    - cron: '17 3 * * *'
+    - cron: '41 3 * * 0'
   workflow_dispatch:
     inputs:
       profile:
-        description: readiness is free; light is the hourly check; nightly is comprehensive; manual adds wrong-key probes and fault simulations.
+        description: readiness is free; light is the daily check; nightly is the weekly comprehensive suite; manual adds wrong-key probes and fault simulations.
         type: choice
         default: light
         options: [liveness, readiness, light, nightly, manual]
@@ -54,7 +54,7 @@ jobs:
     uses: crvouga/homelab/.github/workflows/cliproxy-health.yml@RELEASE_TAG
     with:
       # Inference only on the hourly schedule; the 15-minute one is free.
-      profile: ${{ github.event_name == 'workflow_dispatch' && inputs.profile || github.event.schedule == '41 3 * * *' && 'nightly' || github.event.schedule == '17 * * * *' && 'light' || 'readiness' }}
+      profile: ${{ github.event_name == 'workflow_dispatch' && inputs.profile || github.event.schedule == '41 3 * * 0' && 'nightly' || github.event.schedule == '17 3 * * *' && 'light' || 'readiness' }}
       suite: ${{ inputs.suite || 'all' }}
       model: ${{ inputs.model || '' }}
       check: ${{ inputs.check || '' }}

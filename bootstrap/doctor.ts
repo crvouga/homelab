@@ -33,15 +33,11 @@ const COMMANDS: Record<string, string> = {
   'npm:@yarnpkg/cli-dist': 'yarn',
   'npm:vercel': 'vercel',
   'npm:wrangler': 'wrangler',
-  'aqua:anomalyco/opencode': 'opencode',
   'docker-cli': 'docker',
   opentofu: 'tofu',
   ripgrep: 'rg',
   rust: 'rustc',
   'npm:@devcontainers/cli': 'devcontainer',
-  'http:grok': 'grok',
-  'http:antigravity': 'antigravity',
-  'http:cursor-agent': 'cursor-agent',
 };
 const VERSION_ARGS: Record<string, string[]> = {
   tmux: ['-V'],

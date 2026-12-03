@@ -188,8 +188,7 @@ async function diagnose(
   );
   explainMissingCheckout(reports, root);
   if (!options.local && settings.missingRoster) reports.push(missingRoster());
-  const schedule = scheduleCheck(readHistory(), new Date());
-  if (schedule) reports[0]?.checks.push(schedule);
+  reports[0]?.checks.push(scheduleCheck(readHistory(), new Date()));
   // What each worker is doing, unless only this manager is checked.
   const usage = await usageOf(
     reports,

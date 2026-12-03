@@ -158,37 +158,37 @@ npx @crvouga/homelab state --example > fleet.json
 Then replace every placeholder. Each field, from
 [`schema/fleet.schema.json`](../schema/fleet.schema.json):
 
-| Field                                                 | Value                                                                                                                    |
-| ----------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
-| `version`                                             | `3`                                                                                                                      |
-| `source.repository`                                   | `https://github.com/crvouga/homelab.git`, or your fork if you publish one. Machines only accept code from it.            |
-| `state`                                               | `{ "bucket", "endpoint"?, "region"?, "prefix"? }` or `{ "directory": "/absolute/path" }`. Never credentials.             |
-| `secrets`                                             | See [secrets](#secrets).                                                                                                 |
-| `manager.id`                                          | A short lowercase id, `^[a-z][a-z0-9-]{0,62}$`, e.g. `manager-mac`.                                                      |
-| `manager.os`                                          | `"macOS"`                                                                                                                |
-| `manager.network.tailscaleName`                       | The manager's MagicDNS name: `tailscale status --json` → `.Self.DNSName` without the trailing dot.                       |
-| `manager.network.user`                                | The manager's login name (`id -un`).                                                                                     |
-| `manager.neverSleepOnPower`                           | `true` (workers depend on the manager's services).                                                                       |
-| `workers[].id`                                        | A short lowercase id. The first reachable worker is the canary: a new revision must pass there before the others get it. |
-| `canary`                                              | Optional: the id of the worker to prefer as canary. When it is unreachable, the next reachable worker is used.           |
-| `workers[].ssh`                                       | The worker's alias in the manager's `~/.ssh/config`.                                                                     |
-| `workers[].os`                                        | `"linux"`                                                                                                                |
-| `workers[].network.tailscaleName`                     | The worker's MagicDNS name (from `tailscale status --json` → `.Peer[].DNSName` on the manager).                          |
-| `workers[].network.sshPort`                           | `22` unless the worker's sshd listens elsewhere.                                                                         |
-| `workers[].network.user`                              | The worker account (`ssh WORKER_ALIAS id -un`).                                                                          |
-| `workers[].network.t3Port`                            | `3773`                                                                                                                   |
-| `services.proxy.endpoint`                             | The public HTTPS origin of the CLI proxy, e.g. `https://cli-proxy.example.com`.                                          |
-| `services.monitoring.hubPort`                         | `8443`                                                                                                                   |
-| `services.monitoring.publicUrl`                       | The public HTTPS origin of the monitoring dashboard.                                                                     |
-| `services.monitoring.managerAccount`                  | The email of the monitoring account the manager enrolls machines with.                                                   |
-| `services.monitoring.viewerAccount`                   | The email of the read-only account visitors are signed in as.                                                            |
-| `ubuntu`                                              | `{ "release": "26.04", "architectures": ["amd64", "arm64"] }`: a release of the [support matrix](support-matrix.md).     |
-| `worker.requiredCapabilities`                         | Normally all of `github`, `vault`, `t3`, `toolchain`, `workstation`, `worker`.                                           |
-| `worker.githubLogin`                                  | The GitHub login every worker must be signed in as.                                                                      |
-| `github` (optional)                                   | Who the manager signs in to GitHub as, per-node tokens, required scopes; see [GitHub](github.md).                        |
-| `worker.vaultUser`                                    | The Vault user each worker's token is issued for.                                                                        |
-| `worker.toolchain`, `agentProfile`                    | `"mise.lock"`, `"proxy"` (fixed).                                                                                        |
-| `worker.unattendedSudo`, `persistentT3`, `neverSleep` | `true` (fixed policy).                                                                                                   |
+| Field                                 | Value                                                                                                                    |
+| ------------------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
+| `version`                             | `3`                                                                                                                      |
+| `source.repository`                   | `https://github.com/crvouga/homelab.git`, or your fork if you publish one. Machines only accept code from it.            |
+| `state`                               | `{ "bucket", "endpoint"?, "region"?, "prefix"? }` or `{ "directory": "/absolute/path" }`. Never credentials.             |
+| `secrets`                             | See [secrets](#secrets).                                                                                                 |
+| `manager.id`                          | A short lowercase id, `^[a-z][a-z0-9-]{0,62}$`, e.g. `manager-mac`.                                                      |
+| `manager.os`                          | `"macOS"`                                                                                                                |
+| `manager.network.tailscaleName`       | The manager's MagicDNS name: `tailscale status --json` → `.Self.DNSName` without the trailing dot.                       |
+| `manager.network.user`                | The manager's login name (`id -un`).                                                                                     |
+| `manager.neverSleepOnPower`           | `true` (workers depend on the manager's services).                                                                       |
+| `workers[].id`                        | A short lowercase id. The first reachable worker is the canary: a new revision must pass there before the others get it. |
+| `canary`                              | Optional: the id of the worker to prefer as canary. When it is unreachable, the next reachable worker is used.           |
+| `workers[].ssh`                       | The worker's alias in the manager's `~/.ssh/config`.                                                                     |
+| `workers[].os`                        | `"linux"`                                                                                                                |
+| `workers[].network.tailscaleName`     | The worker's MagicDNS name (from `tailscale status --json` → `.Peer[].DNSName` on the manager).                          |
+| `workers[].network.sshPort`           | `22` unless the worker's sshd listens elsewhere.                                                                         |
+| `workers[].network.user`              | The worker account (`ssh WORKER_ALIAS id -un`).                                                                          |
+| `workers[].network.t3Port`            | `3773`                                                                                                                   |
+| `services.proxy.endpoint`             | The public HTTPS origin of the CLI proxy, e.g. `https://cli-proxy.example.com`.                                          |
+| `services.monitoring.hubPort`         | `8443`                                                                                                                   |
+| `services.monitoring.publicUrl`       | The public HTTPS origin of the monitoring dashboard.                                                                     |
+| `services.monitoring.managerAccount`  | The email of the monitoring account the manager enrolls machines with.                                                   |
+| `services.monitoring.viewerAccount`   | The email of the read-only account visitors are signed in as.                                                            |
+| `ubuntu`                              | `{ "release": "26.04", "architectures": ["amd64", "arm64"] }`: a release of the [support matrix](support-matrix.md).     |
+| `worker.requiredCapabilities`         | Normally all of `github`, `vault`, `t3`, `toolchain`, `workstation`, `worker`.                                           |
+| `worker.githubLogin`                  | The GitHub login every worker must be signed in as.                                                                      |
+| `github` (optional)                   | Who the manager signs in to GitHub as, per-node tokens, required scopes; see [GitHub](github.md).                        |
+| `worker.vaultUser`                    | The Vault user each worker's token is issued for.                                                                        |
+| `worker.toolchain`                    | `"mise.lock"` (fixed).                                                                                                   |
+| `worker.unattendedSudo`, `neverSleep` | `true` (fixed policy).                                                                                                   |
 
 Use the same values in every place they repeat. Validate before going on:
 

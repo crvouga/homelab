@@ -11,7 +11,7 @@ import pathlib
 import re
 
 # Provider credential types that T3 offers once per account.
-ROUTED = ('claude', 'codex', 'antigravity')
+ROUTED = ('claude', 'codex')
 
 
 def prefix(kind, email):
@@ -132,9 +132,8 @@ def classify(credential, entry, now):
 def credentials(auths):
     """[(file name, credential)] for every readable credential, in a stable
     order: by provider, then sign-in email, then file name. Each provider's
-    accounts are numbered in this order, the same order every node lists
-    them in (src/agents/accounts.ts), so an index means one account
-    everywhere."""
+    accounts are numbered in this order, the same order `homelab proxy accounts` lists them in, so an
+    index means one account."""
     found = []
     for path in pathlib.Path(auths).glob('*.json'):
         try:

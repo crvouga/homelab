@@ -54,9 +54,15 @@
 - Diagnostics are read-only. Use stable check IDs and structured remedies;
   never serialize raw subprocess output, environment, SSH config or auth
   responses.
-- Keep the CLI flat: short names such as `converge`, `check`, `t3`,
-  `t3-reconcile`, and `proxy`. Add flags, not aliases or nested groups.
-  Old names (`fleet-*`, `sync`, `t3-apply`, `cliproxy`) are not commands.
+- Keep the CLI flat: short names such as `converge`, `check` and `proxy`.
+  Add flags, not aliases or nested groups. Old names (`fleet-*`, `sync`,
+  `t3-apply`, `t3-reconcile`, `converge-local`, `accounts`, `cliproxy`) are not
+  commands.
+- **Coding agents are not homelab's.** T3 Code installs, updates and signs in
+  every agent CLI on the machine it runs on. homelab pins none, renders no
+  agent profile, starts none through a launcher and writes no provider
+  instance into T3's settings. The CLI proxy only gathers the usage of the
+  accounts added to it; nothing authenticates through it.
 - **Behaviour is specified in Gherkin.** Every test of the TypeScript is a
   scenario under `features/` (read `features/README.md` first): the feature
   says what is true in the product's words and carries its inputs and expected
@@ -66,7 +72,14 @@
   and never contact a real machine. Run `bun run check` before pushing. Verify
   bootstrap changes with `HOMELAB_TEST_FRESH_BOX=1 bun test
 features/fresh-box`, which bootstraps a disposable Ubuntu machine over SSH
-  from the `HEAD` commit; CI runs it on every pull request.
+  from the `HEAD` commit; CI runs it every night, not on a pull request.
+- **CI has hard time limits.** A pull request's checks finish in two minutes,
+  a release in five and the night in thirty; every job is stopped at its
+  tier's limit (`timeout-minutes`, planned by `.github/scripts/affected.ts`).
+  A check that does not fit moves to a slower tier, never to a longer limit.
+  Weigh a new feature directory in `WEIGHT` there, so the shards stay even.
+  A failure of a release or the night is queued as an issue by
+  `.github/scripts/ci-issues.ts`: pick those up before new work.
 - **A pull request merges itself and is released.** Open the pull request ready (a draft is never merged), with a
   Conventional Commits title: it becomes the squash commit and picks the
   version. It merges when the one required check passes, CI runs again on

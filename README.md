@@ -2,8 +2,7 @@
 
 Keeps a set of development machines in sync: one **manager** and many
 **workers**. One command, `converge`, brings every machine to the same
-pinned tools, the same coding agents signed in through one proxy, the same
-uptime policy and the same monitoring. Adding or removing a machine is one
+pinned tools, the same uptime policy and the same monitoring. Adding or removing a machine is one
 entry in `fleet.json`.
 
 Status: extracted from a working three-machine fleet and in daily use there.
@@ -49,9 +48,10 @@ homelab is opinionated. These are part of it, not options:
   happens to it.
 - The fleet state is kept in an **S3-compatible bucket** you own.
 - Machines reach each other over **Tailscale**.
-- Coding agents (Claude Code, Codex, Grok, OpenCode, Antigravity) run through
-  **CLIProxyAPI** on the manager, and **T3 Code** lists one provider per
-  account signed in on the proxy.
+- Coding agents are not homelab's. **T3 Code** installs, updates and signs in
+  each one on the machine it runs on; homelab pins and updates only T3 itself.
+  **CLIProxyAPI** on the manager only gathers the usage of the provider
+  accounts you add to it: no machine signs in through it.
 - Machine policy is **Ansible** (`ansible/`), tool versions are **mise** pins
   (`mise.toml`, `mise.lock`), monitoring is **Beszel**.
 
@@ -289,21 +289,14 @@ project, and which state is not in the bucket yet.
 
 ## Provider accounts
 
-Provider accounts live only on the CLI proxy. `npx @crvouga/homelab accounts`
-lists them with their state; `--add`, `--relogin` and `--remove` change one
-and propagate the result to every node, and `converge --only accounts`
-propagates them without a full sync.
-[docs/accounts.md](docs/accounts.md) explains how.
+A machine signs in to each provider itself, in T3 Code, and T3 keeps those
+agents up to date. homelab installs no agent CLI, renders no agent profile and
+starts no agent through a launcher of its own.
 
-A worker holds no provider sign-in of its own. T3 starts each agent through a
-launcher that signs in on the proxy, and so does everything else on a worker:
-there `claude`, `codex`, `opencode`, `grok` and `antigravity` are the fleet's
-launchers (`agents/bin`), ahead of the pinned CLIs on the `PATH` of every
-shell. A person in a terminal on a worker, or an app that starts an agent over
-SSH, therefore uses the proxy's accounts, picked by the fleet's selection
-policy. The pinned CLI itself is still there, behind the launcher, as
-`~/.local/share/mise/shims/claude`. The manager is your own machine: its
-commands stay the pinned CLIs with whatever sign-in you gave them.
+The CLI proxy on the manager holds provider accounts only to gather their
+usage: `homelab proxy accounts` lists them with their state, and
+`homelab proxy add-account`, `relogin` and `remove-account` change one.
+Nothing on a worker or on the manager authenticates through it.
 
 ## Add or remove a machine
 
@@ -335,8 +328,8 @@ commands stay the pinned CLIs with whatever sign-in you gave them.
    ([a limit on agent sessions](docs/worker-contract.md#a-limit-on-agent-sessions)).
 
 3. Run `converge`. A machine that has only an SSH server and an account
-   with sudo is enough: every pull request proves that against a bare
-   Ubuntu machine, over SSH
+   with sudo is enough: every night proves that against a bare Ubuntu
+   machine, over SSH
    ([`fresh-box.feature`](features/fresh-box/fresh-box.feature)).
 
 A new machine can also join by itself: `npx @crvouga/homelab provision --id ID
@@ -383,17 +376,17 @@ hand, on the manager or on a worker it is about to converge, before anything
 is changed. [docs/state.md](docs/state.md#day-to-day) says how to keep or discard
 one.
 
-| Block      | What it declares                                                    |
-| ---------- | ------------------------------------------------------------------- |
-| `source`   | The Git repository nodes accept code from (this one, or your fork)  |
-| `state`    | The bucket that holds the fleet state; never its credentials        |
-| `secrets`  | Where secrets are kept: `env`, `file`, `sops` or `vault`            |
-| `manager`  | The one macOS manager                                               |
-| `workers`  | The Ubuntu workers                                                  |
-| `services` | The proxy's public origin and the monitoring dashboard and accounts |
-| `worker`   | Policy every worker must meet                                       |
-| `ides`     | The IDEs the fleet runs; `["t3"]` when absent                       |
-| `t3`       | T3 settings every machine holds (`profile`) and `requiredModels`    |
+| Block      | What it declares                                                          |
+| ---------- | ------------------------------------------------------------------------- |
+| `source`   | The Git repository nodes accept code from (this one, or your fork)        |
+| `state`    | The bucket that holds the fleet state; never its credentials              |
+| `secrets`  | Where secrets are kept: `env`, `file`, `sops` or `vault`                  |
+| `manager`  | The one macOS manager                                                     |
+| `workers`  | The Ubuntu workers                                                        |
+| `services` | The proxy's public origin and the monitoring dashboard and accounts       |
+| `worker`   | Policy every worker must meet                                             |
+| `ides`     | The IDEs the fleet runs; `["t3"]` when absent                             |
+| `t3`       | T3 mesh access between enrolled machines, and shared settings (`profile`) |
 
 ### Supported IDEs
 
@@ -423,7 +416,7 @@ and start the app on the manager and enable Remote workspaces under Settings →
 Experimental; it updates itself. Every `converge` then asks the app, through
 its own CLI, for a remote workspace for each worker that has none, named after
 the worker and pointed at the SSH alias `fleet.json` gives it, and measures
-that the manager's own SSH finds Git, `flock` and the fleet's coding agents
+that the manager's own SSH finds Git and `flock`
 there (`super:ssh`, `super:workspace`). The app connects with your SSH
 configuration, so a worker needs an `ssh` alias that works from a terminal on
 the manager. The `super:*` checks only warn, so an app that is closed never
@@ -435,13 +428,8 @@ account’s home. A dry run lists workspaces to create. The fleet records the ID
 of each workspace it creates so retirement or an SSH alias change can remove
 that grouping. Previously existing workspaces stay under their owner’s control.
 
-An agent the app starts on a worker signs in through the CLI proxy, with no
-sign-in on the worker: the app starts an agent by its plain command, and on a
-worker that command is the fleet's launcher (see
-[Provider accounts](#provider-accounts)). `super:ssh` warns
-(`SUPER_AGENTS_NOT_PROXIED`) about a worker where it is still the plain CLI,
-until the next `converge` of that worker. Workspaces on the manager itself
-start the manager's own CLIs, which homelab leaves as they are.
+The agents the app starts are its own and the provider's to install and
+sign in; homelab measures only that Git and flock are there.
 
 What it does not do yet: homelab never removes a workspace, so delete a
 retired worker's in the app. Projects are yours to add to a workspace, and the
@@ -466,25 +454,7 @@ never reaches a report. On Linux, lingering keeps the host after logout;
 the remedy names `loginctl enable-linger` and converge does not run it.
 Retirement runs `paradev hosts remove`. The `paradev:*` checks only warn.
 
-Under `t3.profile`, `fleet.json` names top-level T3 settings every machine
-holds the same, such as tool servers. A setting not named there stays the
-machine's own, and one edited on a machine since `converge` last wrote it
-is reported as `T3_PROFILE_CONFLICT` by the check `t3:profile`, never
-overwritten.
-
-Accounts of one tool are not entitled to the same models. On each per-account
-instance `converge` hides the models of T3's catalogue that its account does
-not serve and lists the preferred default it serves first, so the instance
-shows, and opens on, a model that works. Which catalogue models are hidden
-there is the fleet's: one hidden by hand is shown again while its account
-serves it. Until a sync, the check `t3:models` says what it would change
-(`T3_MODELS_PENDING`). It reports as `T3_MODELS_MISMATCH` only what cannot
-work: a custom model or a T3 default the proxy does not serve, an account that
-serves none of its tool's preferred defaults, and a model in
-`t3.requiredModels` that is missing.
-
-Secrets are asked for by purpose (`proxy-client-key`,
-`monitoring-account-password`, `monitoring-tunnel-token`,
+Secrets are asked for by purpose (`monitoring-account-password`, `monitoring-tunnel-token`,
 `proxy-tunnel-token`); see [`src/secrets.ts`](src/secrets.ts).
 
 `converge` records the configuration it applies in the fleet state, so a
@@ -559,8 +529,7 @@ fleet.json contents.
 | `src/`       | Inventory, orchestration, verification, the report; `src/cli` CLI       |
 | `src/state/` | The fleet state database and its replication to the bucket              |
 | `ansible/`   | Machine policy: `ubuntu/`, `macos/`, `monitoring/`                      |
-| `agents/`    | Agent launchers T3 runs, and their registry                             |
-| `cliproxy/`  | The CLIProxyAPI service: install, audit, backup, model health           |
+| `cliproxy/`  | The CLIProxyAPI service: install, audit, backup, recovery               |
 | `bootstrap/` | Toolchain bootstrap and the manager and worker entry scripts            |
 | `schema/`    | JSON schemas for `fleet.json`, the roster and command output; check IDs |
 | `examples/`  | A complete example configuration                                        |
@@ -593,32 +562,34 @@ package's Python tests. Features run against `examples/fleet.json` and never
 contact a real machine.
 
 Checks run in three tiers ([`ci.yml`](.github/workflows/ci.yml),
-[`nightly.yml`](.github/workflows/nightly.yml)):
+[`nightly.yml`](.github/workflows/nightly.yml)), each inside a hard time
+limit:
 
-| Tier         | When                                             | Goal       | What runs                                                                                                                                                                                                              |
-| ------------ | ------------------------------------------------ | ---------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Pull request | A pull request, or a dispatch off `main`         | 5 minutes  | Format, typecheck, lint and the features the diff affects. Fleet state, workflows, playbooks, the manager, one fresh worker and the proxy run only when the diff reaches them. The monitoring agent does not run here. |
-| Release      | A push to `main`, or a dispatch on `main`        | 10 minutes | The full feature suite, fleet state, workflows, playbooks, the manager on macOS, the monitoring agent, and a fresh worker of the newest Ubuntu on amd64 and arm64.                                                     |
-| Nightly      | 07:17 UTC, or a dispatch of the Nightly workflow | 45 minutes | Every accepted Ubuntu release and architecture, both fresh-worker features, and the monitoring agent.                                                                                                                  |
+| Tier         | When                                             | Limit      | What runs                                                                                                                                                                                                                   |
+| ------------ | ------------------------------------------------ | ---------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Pull request | A pull request, or a dispatch off `main`         | 2 minutes  | Format, typecheck, lint and the features the diff affects, split over four jobs. Fleet state, workflows, playbooks and the proxy run only when the diff reaches them. No machine is started.                                |
+| Release      | A push to `main`, or a dispatch on `main`        | 5 minutes  | The pull request checks over every feature, then the package packed, installed on Node 22 and 24, published and tagged. No machine is started.                                                                              |
+| Nightly      | 07:17 UTC, or a dispatch of the Nightly workflow | 30 minutes | Every accepted Ubuntu release and architecture, both fresh-worker features, the monitoring agent and the manager on macOS. The Ubuntu VM (04:17) and the tailnet test (04:41) are workflows of their own on the same night. |
 
-The minutes are a goal. A job that runs past its goal is not cancelled, and
-the run fails only when a job fails. A pull request aims at five minutes, a
-release at ten and a night at forty-five.
+The limits are hard. Every job of a workflow is stopped when its tier's limit
+is reached and fails like any failed job, so a check that grows past a limit
+is found the day it does. What does not fit moves to a slower tier, never to
+a longer limit: a bare Ubuntu machine over SSH takes six minutes and the
+Ubuntu VM twenty, so they run at night. A failure at night never holds a pull
+request or a release: it is queued as an issue (below) for whoever picks it up.
+The load soak (`soak.yml`) is longer than a night and runs weekly.
 
-A pull request that changes the bootstrap runs one fresh worker: the newest
-Ubuntu, amd64, and the single-machine feature. The night runs the other
-release, arm64 and the multi-machine feature. A job the diff does not affect
-is skipped.
-
-| Check                 | What it proves                                                                                                                     |
-| --------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
-| Check                 | Format, typecheck, lint, the features the diff affects, and the proxy package when it changes                                      |
-| Fleet state           | The pinned Litestream replicates the fleet state to a directory and to an S3 API, and a second manager restores it                 |
-| Fresh worker over SSH | A new Ubuntu machine with only an SSH server and sudo is bootstrapped by the production code over real SSH                         |
-| Workflows             | The workflow files pass `actionlint`                                                                                               |
-| Playbooks             | Every playbook passes `ansible-lint` (production profile) and `--syntax-check`, and every pinned package is in the pinned snapshot |
-| Manager on macOS      | The macOS features, and the manager playbook converged, then re-run and checked with no change                                     |
-| Monitoring agent      | The agent playbook applied on a machine running systemd, and the pinned T3 server's session limit                                  |
+| Check                 | What it proves                                                                                                                        |
+| --------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
+| Format, types, lint   | Prettier, `tsc` and ESLint pass                                                                                                       |
+| Features              | The features the diff affects pass, in four jobs of about the same length                                                             |
+| Python tests          | The VM setup and snapshot examples, and the proxy package when it changes                                                             |
+| Fleet state           | The pinned Litestream replicates the fleet state to a directory and to an S3 API, and a second manager restores it                    |
+| Fresh worker over SSH | (night) A new Ubuntu machine with only an SSH server and sudo is bootstrapped by the production code over real SSH                    |
+| Workflows             | The workflow files pass `actionlint`                                                                                                  |
+| Playbooks             | Every playbook passes `ansible-lint` (production profile, which syntax-checks it), and every pinned package is in the pinned snapshot |
+| Manager on macOS      | (night) The macOS features, and the manager playbook converged, then re-run and checked with no change                                |
+| Monitoring agent      | (night) The agent playbook applied on a machine running systemd, and the pinned T3 server's session limit                             |
 
 The ruleset of `main` requires one check, **Required checks**, which passes
 when every job passed or was skipped, and fails when one failed. A job that
@@ -627,11 +598,12 @@ A failed job opens or updates one issue, `CI failure: <tier> / <job>`, and
 the next green run of that same job and tier closes it. A pull request is
 `pr`, CI on `main` is `release` and a night is `nightly`. The same queue
 covers the workflows that follow: the publish workflow (`publish`), the
-weekly Ubuntu VM (`vm`), the weekly tailnet test (`tailnet`) and catch-up
-(`catch-up`). A publish run that releases nothing, because CI on `main` did
-not pass, changes no issue. The publish workflow calls the Ubuntu VM and
-the tailnet test and queues those failures itself; their weekly runs queue
-their own. Those tests sit outside the ten-minute limit.
+nightly Ubuntu VM (`vm`), the nightly tailnet test (`tailnet`), the weekly
+load soak (`soak`) and catch-up (`catch-up`). A publish run that releases
+nothing, because CI on `main` did not pass, changes no issue. A job that is
+stopped at its limit fails, so it is queued the same way. A release does not
+wait for the Ubuntu VM or the tailnet test: they run every night and queue
+their own failures.
 
 A pull request needs nobody attending
 ([`pull-requests.feature`](features/rules/pull-requests.feature)):

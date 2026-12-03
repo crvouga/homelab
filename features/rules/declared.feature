@@ -181,14 +181,6 @@ Feature: What a machine becomes is declared, once
         | t3   |
         | beszel |
         | ubuntu |
-        | codex |
-        | claude |
-        | gemini |
-        | copilot |
-        | opencode |
-        | grok |
-        | antigravity |
-        | cursor |
 
     Scenario: Renovate moves the tunnel image of the monitoring hub by tag and digest
       Then a custom manager of Renovate reads the tag and digest of "tunnelImage" in "ansible/monitoring/lock.json"

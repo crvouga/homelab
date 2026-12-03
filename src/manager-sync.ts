@@ -34,6 +34,14 @@ export interface ManagerNode extends NodeReport {
   reachability: 'online' | 'offline' | 'missing' | 'conflict' | 'unknown';
   desiredRevision: string | null;
   appliedRevision: string | null;
+  /** The release this node runs, when it was recorded. A node whose revision
+   * is not the run's has no version: the older commit and its date show it.
+   */
+  homelab?: {
+    version: string | null;
+    revision: string | null;
+    committedAt: string | null;
+  };
   durationMs: number;
   diagnostics?: Diagnostic[];
   /** Observations superseded by a later measurement during this run. */
@@ -56,6 +64,12 @@ export interface ManagerReport {
   selectedBy?: RevisionSelection;
   /** The approved revision this run's revision replaces, when it is another. */
   replacedRevision?: string;
+  /** The homelab release this run is: its version, commit and commit date. */
+  homelab?: {
+    version: string;
+    revision: string | null;
+    committedAt: string | null;
+  };
   /** The worker that proved a revision new to the fleet first, when one did. */
   canary?: string;
   /** The workers this run enrolled (added to the roster, or bound to their
@@ -267,9 +281,20 @@ async function applyNodes(
     ? chooseCanary(workers, input.canary, input.nodes)
     : undefined;
   if (canary) report.canary = canary.node;
+  // A T3 restart is scheduled after converge exits, so a manager (or a
+  // canary) whose T3 still runs an older version never gates a rollout.
+  // A version that has not been measured yet is not a failure either, and
+  // neither is `rollout`: that marker only means this revision has not been
+  // applied, which is what the rollout is about to do. Only a version check
+  // that ran and failed holds the other workers back.
   const unverified = (node: ManagerNode) =>
     input.definition.softwarePolicy &&
-    pendingVersions(input.definition, node, input.revision).length > 0;
+    pendingVersions(input.definition, node, input.revision).some(
+      (pending) =>
+        pending !== 'rollout' &&
+        !pending.startsWith('t3') &&
+        node.checks.some((check) => check.id === pending && blocking(check))
+    );
   let blocked =
     report.checks.some(blocking) ||
     report.nodes.some((node) => node.role === 'manager' && unverified(node));
@@ -392,7 +417,7 @@ async function deployNode(
 }
 
 /** Inspection measures single resources. Convergence may measure one again.
- * Within convergence keep per-profile results sharing configuration:apply. */
+ * Within convergence keep results that share an ID. */
 export function reconcileObservations(
   result: ManagerNode,
   final: Check[]

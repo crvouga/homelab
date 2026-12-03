@@ -16,16 +16,11 @@ import {
 import { verifyUbuntuBoot } from './platform/ubuntu-verify';
 import { verifyResourceSafety } from './platform/resource-verify';
 import { convergeT3Route, T3_ROUTE } from './platform/t3-route';
-import { convergeProxy } from './proxy-converge';
 import { IDES } from './ide';
 import { enabled, settingsChecks } from './ide/orchestrate';
 import { idesOf } from './ide/definition';
 import { fleet } from './fleet-config';
 import { disposableStorage } from './definition';
-import { quotaLimited, verifyFleetProviders } from './agents/fleet-verify';
-import { verifyNativeAgents } from './agents/native-verify';
-import { commandsPlay, linkAgentCommands } from './agents/commands';
-import { accountContext, nodeAccountChecks } from './accounts/context';
 import { managedT3, managedT3Desktop } from '../bootstrap/native-t3';
 import {
   convergeT3Service,
@@ -48,17 +43,13 @@ import { convergeGitIdentity } from './git-identity';
 import { workerSelection } from '../bootstrap/worker-tools';
 import { workerExposure } from './exposure';
 import { agentSessionLimit } from './agent-session-limit';
-import {
-  applyAgentProfiles,
-  attempt,
-  configureWorkstation,
-} from './node-converge-shared';
+import { attempt, configureWorkstation } from './node-converge-shared';
 import { loginServer } from './tailnet-control';
 import { tailscaleConfiguration } from './tailscale-configuration';
 import type { Check, Runner } from './types';
 
 /** Ubuntu worker convergence: Ansible owns OS policy, services and recovery; the
- * native T3, proxy and provider owners run only after the baseline passes.
+ * native T3 owner runs only after the baseline passes.
  */
 export async function convergeLinux(
   root: string,
@@ -70,7 +61,7 @@ export async function convergeLinux(
   },
   run: Runner
 ): Promise<Check[]> {
-  const { node, revision } = target;
+  const { node } = target;
   const restartBusy = target.restartBusy === true;
   const audit = await auditUbuntu(run);
   if (!audit.supported || !audit.passwordlessSudo)
@@ -156,41 +147,6 @@ export async function convergeLinux(
   checks.push(
     ...(await attempt('git:configuration', () =>
       convergeGitIdentity(root, fleet.git, run)
-    ))
-  );
-  checks.push(
-    ...(await attempt('configuration:apply', () =>
-      applyAgentProfiles(root, node, revision, run)
-    ))
-  );
-  checks.push(
-    ...(await attempt('agent:commands', async () => [
-      await linkAgentCommands(root, commandsPlay(run)),
-    ]))
-  );
-  checks.push(
-    ...(await attempt('proxy:configuration', () =>
-      convergeProxy(node, revision, run)
-    ))
-  );
-  const providers = await attempt('provider:verification', () =>
-    verifyFleetProviders(node)
-  );
-  checks.push(...providers);
-  const accounts = await accountContext();
-  checks.push(
-    ...(await attempt('accounts:verification', () =>
-      nodeAccountChecks(accounts)
-    ))
-  );
-  checks.push(
-    ...(await attempt('agent:verification', () =>
-      verifyNativeAgents(node, root, run, {
-        outOfQuota: quotaLimited(providers),
-        // Where T3 starts them: the environment of its user service.
-        t3Service: true,
-        ...(accounts ? { accounts } : {}),
-      })
     ))
   );
   checks.push(
@@ -393,6 +349,7 @@ async function convergeT3(
       const staged = await stageT3Policy(root, artifact.path, run, {
         node,
         restartBusy,
+        session,
       });
       return staged.status === 'pass' ? [] : [staged];
     },

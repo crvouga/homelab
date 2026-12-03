@@ -18,8 +18,9 @@ release pins (a dependency of the package), falling back to a Bun on `PATH`.
 
 Machines do not run the package. `sync` rebuilds every machine from one
 git commit of this repository, and the package says which: the Release
-workflow writes the commit it publishes from into the package's `package.json`
-as `gitHead` ([`src/package-info.ts`](../src/package-info.ts) reads it). Run
+workflow writes the commit it publishes from, and that commit's date, into
+the package's `package.json` as `gitHead` and `gitCommittedAt`
+([`src/package-info.ts`](../src/package-info.ts) reads them). Run
 from the package, `sync` fetches that commit from the repository
 `fleet.json` names under `source` into a cache the manager owns, and converges
 the manager and every worker from checkouts of it. So a version of the package
@@ -42,8 +43,9 @@ Release. The commit messages choose the bump:
 | otherwise any `feat:`                          | minor                                |
 | otherwise                                      | patch                                |
 
-`package.json` stays at `0.0.0-development` and carries no `gitHead`; the
-workflow stamps the version and the commit into the package it publishes, so
+`package.json` stays at `0.0.0-development` and carries no `gitHead` or
+`gitCommittedAt`; the workflow stamps the version, the commit and its date
+into the package it publishes, so
 nobody edits a version or runs `npm publish` by hand after the one-time setup
 below. Merges that land while a release runs
 wait, and the newest one releases everything since the last tag. A run that
@@ -55,19 +57,13 @@ and GitHub Release, whether all its jobs or only the failed ones are re-run: a
 `HEAD` that carries its tag but has no GitHub Release is released again.
 
 Nothing is published until the release has been tried. The workflow packs
-the package once, then, for that commit and that tarball:
+the package once, then, for that commit and that tarball, installs it in an
+empty directory, the way a fleet project does, and runs `homelab --version`
+and `homelab state --example` on Node 22 and 24
+([`bootstrap/package-smoke.ts`](../bootstrap/package-smoke.ts)): a broken bin
+path or a file missing from `files` fails here.
 
-- installs the tarball in an empty directory, the way a fleet project does,
-  and runs `homelab --version` and `homelab state --example` on Node
-  22 and 24 ([`bootstrap/package-smoke.ts`](../bootstrap/package-smoke.ts)):
-  a broken bin path or a file missing from `files` fails here;
-- runs the [Ubuntu VM test](../.github/workflows/vm.yml) (a real Ubuntu
-  machine: baseline, a second run, drift, reboot, and the production SSH
-  bootstrap of the commit);
-- runs the [tailnet test](../.github/workflows/tailnet.yml) (a worker joins
-  a self-hosted tailnet unattended and leaves no device behind).
-
-Only when all three pass is that same tarball published, and the GitHub Release
+Only when that passes is that same tarball published, and the GitHub Release
 gets notes written from the Conventional Commits since the last release
 ([`bootstrap/release-notes.ts`](../bootstrap/release-notes.ts)). A commit
 whose change restarts T3 on the workers, and so ends the agent turns running
@@ -76,8 +72,13 @@ first.
 
 There is no `next` channel yet: publishing uses npm Trusted Publishing, which
 can publish but cannot move a dist-tag, and moving one would need an npm
-token stored in CI. The VM test before publishing stands in for the soak a
-`next` channel would give.
+token stored in CI. The real machines (the [Ubuntu VM test](../.github/workflows/vm.yml),
+the [tailnet test](../.github/workflows/tailnet.yml) and the fresh workers of
+the [Nightly workflow](../.github/workflows/nightly.yml)) do not hold a
+release: a release is checked and published within five minutes of the merge,
+and those machines test every night what was published. A failure there is
+queued as an issue (`CI failure: vm / vm`, `CI failure: nightly / fresh-box`,
+...) and is fixed by the next pull request.
 
 A hand-pushed tag still works and publishes exactly that version:
 
@@ -94,13 +95,11 @@ A release that fails publishes nothing, and neither does any merge after it
 until one passes: npm stays at the last version. The failed job opens or
 updates one issue, `CI failure: publish / <job>`, and the next release that
 passes that job closes it. `gh run list --workflow release.yml` finds the
-run. A failed VM test keeps
-its redacted results and the guest's logs as an artifact of the run
-(`gh run download <run>`). The next passing release publishes everything
+run. A failed VM test keeps its redacted results and the guest's logs as an
+artifact of its run (`gh run download <run>`). The next passing release publishes everything
 since the last tag. The same holds for CI on `main`, which the release waits
-for. CI on `main` is the release tier and aims to finish in ten minutes. A
-job that runs longer is not cancelled. The publish workflow then still runs
-the Ubuntu VM and the tailnet test, which sit outside that goal.
+for. CI on `main` is the release tier: every job is stopped after five
+minutes, and a stopped job fails and is queued like any other.
 
 A pull request is merged by a workflow, and a merge made with a workflow's
 own token starts no CI on `main`. [`catch-up.yml`](../.github/workflows/catch-up.yml)

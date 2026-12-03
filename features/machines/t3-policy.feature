@@ -72,6 +72,22 @@ Feature: The policy a worker's T3 has loaded is measured, never assumed
       Then the check fails with "T3_POLICY_RESTART_FAILED"
       And no command with the word "start" was run
 
+  Rule: The unit asked to restart is the one the worker's session runs
+    A headless worker has no desktop app. A play that asked only about the
+    desktop unit would find T3 "not running" there, restart nothing and leave
+    the staged policy unloaded until T3 happened to restart.
+
+    Scenario: A headless worker's policy is loaded by restarting its server
+      When the policy play is given the variables of a worker with the headless session
+      Then the policy play restarts the unit "t3code-headless.service"
+
+    Scenario: A desktop worker's policy is loaded by restarting its app
+      When the policy play is given the variables of a worker with the desktop session
+      Then the policy play restarts the unit "t3code-desktop.service"
+
+    Scenario: The play asks about the unit it is given
+      Then "ansible/ubuntu/t3-policy.yml" asks the unit named by "t3_unit", and the desktop app's unless it is named
+
   Rule: A restart deferred while agent turns run is pending, and says how long it has waited
     The recovery watchdog applies it at the first idle check, and 24 hours
     after it was first deferred at the latest (t3RestartMaxDeferralHours in
@@ -101,11 +117,10 @@ Feature: The policy a worker's T3 has loaded is measured, never assumed
 
   Rule: The staged policy keeps linked environments on
 
-    Scenario: A worker's policy turns linked environments on beside the provider instances it locks
+    Scenario: A worker's policy turns linked environments on and locks nothing else
       The manager pairs with a replaced worker's T3 without a person, which
-      both T3s allow only with linked environments on.
-      When the policy for a worker with the provider instance "codex" is composed
-      Then the policy sets these settings:
-        | setting                   | value              | locked |
-        | linkedEnvironmentsEnabled | true               | true   |
-        | providerInstances.codex   | {"driver":"codex"} | true   |
+      both T3s allow only with linked environments on. The providers a T3
+      offers are its own: the policy names none.
+      Then the managed policy sets these settings:
+        | setting                   | value | locked |
+        | linkedEnvironmentsEnabled | true  | true   |

@@ -288,8 +288,12 @@ Then(
   }
 );
 
-Then('there is no schedule check', (world) => {
-  expect(state(world).check).toBeNull();
+Given('no schedule was ever turned on', () => {
+  // The history of a manager that never had one holds none.
+});
+
+Then("the check's summary starts with {string}", (world, code: string) => {
+  expect(state(world).check?.summary.startsWith(code)).toBe(true);
 });
 
 // ── How often the schedule runs ──────────────────────────────────────────

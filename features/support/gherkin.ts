@@ -202,6 +202,12 @@ export interface RunOptions<W extends World> {
    * an error, so a job that runs one part can never pass by running nothing.
    */
   only?: string | undefined;
+  /** Run this directory's scenarios at once, as far as `maxConcurrency` in
+   * bunfig.toml allows. Only for scenarios that share nothing in the
+   * process (no environment variable, working directory or global they
+   * change): the agents play spends its time waiting on a subprocess.
+   */
+  concurrent?: boolean | undefined;
 }
 
 /** Registers every scenario under `directory` as a test. A step with no
@@ -238,7 +244,11 @@ export function runFeatures<W extends World>(options: RunOptions<W>): void {
     describe(feature.name, () => {
       feature.pickles.forEach((pickle, index) => {
         const tags = pickle.tags.map((tag) => tag.name);
-        const register = options.skip?.(tags) ? test.skip : test;
+        const register = options.skip?.(tags)
+          ? test.skip
+          : options.concurrent
+            ? test.concurrent
+            : test;
         register(
           names[index]!,
           async () => {

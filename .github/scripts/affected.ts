@@ -1,7 +1,12 @@
 /** Which CI tier a run is, and which jobs that tier runs for a diff.
  * The workflow calls this once and every other job reads the outputs.
  * An unknown path fails safe to the full feature suite, never to the
- * nightly fresh-worker matrix. */
+ * nightly machine tests.
+ *
+ * Each tier has a time limit the workflows enforce on every job
+ * (`timeout-minutes`): what does not fit runs in a slower tier. A pull
+ * request runs no machine at all, a release adds nothing a pull request did
+ * not run, and the night runs every real machine. */
 import {
   appendFileSync,
   existsSync,
@@ -16,6 +21,20 @@ const root = join(import.meta.dir, '../..');
 
 export type Tier = 'pr' | 'release' | 'nightly';
 
+/** The minutes a job of the tier may run: a hard limit, never a goal. */
+export const LIMIT_MINUTES: Record<Tier, number> = {
+  pr: 2,
+  release: 5,
+  nightly: 30,
+};
+
+/** One job's share of the feature suite. */
+export interface Shard {
+  name: string;
+  /** `features/<dir>` of each directory the job runs, space separated. */
+  features: string;
+}
+
 export interface FreshCell {
   release: string;
   architecture: string;
@@ -25,6 +44,7 @@ export interface FreshCell {
 
 export interface Plan {
   tier: Tier;
+  limit: number;
   check: boolean;
   state: boolean;
   workflows: boolean;
@@ -39,7 +59,38 @@ export interface Plan {
   features_all: boolean;
   /** `features/<dir>`, the directories `bun test` runs. */
   features: string[];
+  /** The directories of `features`, balanced over the jobs that run them. */
+  shards: Shard[];
   freshMatrix: FreshCell[];
+}
+
+/** Seconds a directory's features take on four cores, rounded. They only
+ * balance the shards: a directory not named here weighs one second. */
+const WEIGHT: Record<string, number> = {
+  agents: 36,
+  github: 16,
+  machines: 14,
+  bootstrap: 12,
+  core: 10,
+  'fleet-sync': 6,
+  monitoring: 5,
+  state: 5,
+  orchestration: 4,
+  rules: 2,
+};
+
+const SHARDS = 4;
+
+function weightOf(feature: string): number {
+  return WEIGHT[feature.replace(/^features\//, '')] ?? 1;
+}
+
+/** What a shard weighs, in the seconds of {@link WEIGHT}. */
+export function shardWeight(shard: Shard): number {
+  return shard.features
+    .split(' ')
+    .filter((feature) => feature !== '')
+    .reduce((sum, feature) => sum + weightOf(feature), 0);
 }
 
 const RUNNER: Record<string, string> = {
@@ -86,7 +137,6 @@ const JOB_FLAGS = [
   ['manager', 'manager'],
   ['fresh', 'fresh-box'],
   ['agent', 'agent-box'],
-  ['proxy', 'proxy-box'],
 ] as const;
 
 export function decideTier(
@@ -143,25 +193,6 @@ function cells(
   return rows;
 }
 
-function newestRelease(): {
-  release: string;
-  architectures: readonly string[];
-} {
-  const release = ubuntu.releases[0];
-  if (!release) throw new Error('The Ubuntu policy accepts no release.');
-  return release;
-}
-
-function prCells(): FreshCell[] {
-  return cells([newestRelease()], ['fresh-box']).filter(
-    (cell) => cell.architecture === 'amd64'
-  );
-}
-
-function releaseCells(): FreshCell[] {
-  return cells([newestRelease()], ['fresh-box']);
-}
-
 function nightlyCells(): FreshCell[] {
   return cells(ubuntu.releases, freshFeatures());
 }
@@ -170,70 +201,83 @@ function everyFeature(): string[] {
   return featureDirs().map((name) => `features/${name}`);
 }
 
+/** Greedy balance, heaviest directory first into the lightest job. A change
+ * that reaches one directory is one job. */
+export function shardsOf(features: readonly string[]): Shard[] {
+  if (features.length === 0) return [];
+  const count = Math.min(SHARDS, features.length);
+  const bins = Array.from({ length: count }, () => ({
+    weight: 0,
+    features: [] as string[],
+  }));
+  for (const feature of [...features].sort(
+    (a, b) => weightOf(b) - weightOf(a) || a.localeCompare(b)
+  )) {
+    const lightest = bins.reduce((best, bin) =>
+      bin.weight < best.weight ? bin : best
+    );
+    lightest.weight += weightOf(feature);
+    lightest.features.push(feature);
+  }
+  return bins.map((bin, index) => ({
+    name: `${index + 1}/${count}`,
+    features: bin.features.sort().join(' '),
+  }));
+}
+
 function fullPr(): Plan {
   return {
     tier: 'pr',
+    limit: LIMIT_MINUTES.pr,
     check: true,
     state: true,
     workflows: true,
     ansible: true,
-    manager: true,
-    manager_tests: true,
-    manager_playbook: true,
-    fresh: true,
+    manager: false,
+    manager_tests: false,
+    manager_playbook: false,
+    fresh: false,
     agent: false,
     proxy: true,
     cliproxy: true,
     features_all: true,
     features: everyFeature(),
-    freshMatrix: prCells(),
+    shards: shardsOf(everyFeature()),
+    freshMatrix: [],
   };
 }
 
 function releasePlan(): Plan {
-  return {
-    tier: 'release',
-    check: true,
-    state: true,
-    workflows: true,
-    ansible: true,
-    manager: true,
-    manager_tests: true,
-    manager_playbook: true,
-    fresh: true,
-    agent: true,
-    proxy: true,
-    cliproxy: true,
-    features_all: true,
-    features: everyFeature(),
-    freshMatrix: releaseCells(),
-  };
+  return { ...fullPr(), tier: 'release', limit: LIMIT_MINUTES.release };
 }
 
+/** The night is the only tier with a real machine: a bare Ubuntu over SSH on
+ * every accepted release and architecture, the monitoring agent on systemd
+ * and the manager on macOS. The Ubuntu VM, the tailnet and the load soak are
+ * workflows of their own on the same night or the week. */
 function nightlyPlan(): Plan {
   return {
     tier: 'nightly',
+    limit: LIMIT_MINUTES.nightly,
     check: false,
     state: false,
     workflows: false,
     ansible: false,
-    manager: false,
-    manager_tests: false,
-    manager_playbook: false,
+    manager: true,
+    manager_tests: true,
+    manager_playbook: true,
     fresh: true,
     agent: true,
     proxy: false,
     cliproxy: false,
     features_all: false,
     features: [],
+    shards: [],
     freshMatrix: nightlyCells(),
   };
 }
 
 interface Selection {
-  fresh: boolean;
-  managerPlaybook: boolean;
-  managerTests: boolean;
   state: boolean;
   workflows: boolean;
   ansible: boolean;
@@ -246,9 +290,6 @@ interface Selection {
 
 function blank(): Selection {
   return {
-    fresh: false,
-    managerPlaybook: false,
-    managerTests: false,
     state: false,
     workflows: false,
     ansible: false,
@@ -315,32 +356,32 @@ function prPlan(changed: readonly string[]): Plan {
 }
 
 function planFrom(selection: Selection): Plan {
-  // Unknown paths run every feature. State and the macOS features follow the
-  // features that were selected, including that full set.
+  // Unknown paths run every feature. State follows the features that were
+  // selected, including that full set.
   if (selection.unknown) selection.featuresAll = true;
   const names = selection.featuresAll
     ? featureDirs()
     : [...selection.features].sort();
-  if (names.includes('machines') || names.includes('ide'))
-    selection.managerTests = true;
   if (names.includes('state')) selection.state = true;
-  const manager = selection.managerTests || selection.managerPlaybook;
+  const features = names.map((name) => `features/${name}`);
   return {
     tier: 'pr',
+    limit: LIMIT_MINUTES.pr,
     check: true,
     state: selection.state,
     workflows: selection.workflows,
     ansible: selection.ansible,
-    manager,
-    manager_tests: selection.managerTests,
-    manager_playbook: selection.managerPlaybook,
-    fresh: selection.fresh,
+    manager: false,
+    manager_tests: false,
+    manager_playbook: false,
+    fresh: false,
     agent: false,
     proxy: selection.proxy,
     cliproxy: selection.cliproxy,
     features_all: selection.featuresAll,
-    features: names.map((name) => `features/${name}`),
-    freshMatrix: selection.fresh ? prCells() : [],
+    features,
+    shards: shardsOf(features),
+    freshMatrix: [],
   };
 }
 
@@ -356,9 +397,6 @@ function note(
 }
 
 function applyPaths(path: string, selection: Selection): void {
-  if (affectsFresh(path)) selection.fresh = true;
-  if (affectsManagerPlaybook(path)) selection.managerPlaybook = true;
-  if (path.startsWith('ansible/macos/')) selection.managerTests = true;
   if (path.startsWith('src/state/')) selection.state = true;
   if (path.startsWith('.github/')) selection.workflows = true;
   if (ansiblePath(path)) selection.ansible = true;
@@ -562,9 +600,18 @@ function matrixFor(plan: Plan): FreshCell[] {
   ];
 }
 
+/** A job that has no shard still needs one row, or an empty matrix fails
+ * the workflow. Its steps skip on the empty list. */
+function shardsFor(plan: Plan): Shard[] {
+  return plan.shards.length > 0
+    ? plan.shards
+    : [{ name: 'none', features: '' }];
+}
+
 function emit(plan: Plan): void {
   const lines = [
     `tier=${plan.tier}`,
+    `limit=${plan.limit}`,
     `check=${plan.check}`,
     `state=${plan.state}`,
     `workflows=${plan.workflows}`,
@@ -578,6 +625,7 @@ function emit(plan: Plan): void {
     `cliproxy=${plan.cliproxy}`,
     `features_all=${plan.features_all}`,
     `features=${plan.features.join(' ')}`,
+    `shards=${JSON.stringify(shardsFor(plan))}`,
     `fresh_matrix=${JSON.stringify(matrixFor(plan))}`,
     '',
   ];

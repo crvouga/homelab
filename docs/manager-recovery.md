@@ -52,8 +52,6 @@ On the new machine, with Git, Node and Docker installed:
    after its last change). Use it only once the old machine is gone: an old
    manager that wakes up afterwards is refused with `FLEET_MANAGER_LEASE_HELD`.
 
-5. Adopt the T3 instances again: `npx homelab t3-reconcile --import ID`.
-
 Workers need nothing: they reach the manager by its Tailscale name, so they
 follow it once the new machine holds that name. If the Tailscale name
 changed, change `manager.network.tailscaleName` in `fleet.json` and run

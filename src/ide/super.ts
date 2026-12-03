@@ -6,34 +6,25 @@ import type { MachineDefinition } from '../definition';
 import { record } from '../config';
 import { fleet } from '../fleet-config';
 import { declaredConnection } from '../ssh-connection';
-import { NATIVE_AGENTS } from '../agents/native-verify';
 
 /** super.engineering, the second supported IDE. It is a desktop app on the
  * manager only: a worker is one of its remote workspaces, reached over the
  * manager's own SSH, where the app installs and updates its helper itself.
  * homelab installs nothing of it. On the manager it asks the app, through
  * the app's CLI, for one remote workspace per worker; of a worker it measures
- * what such a workspace needs. The app starts an agent by its plain command,
- * which on a worker is the fleet's launcher: the sign-in is the CLI proxy's.
+ * what such a workspace needs. Coding agents are the app's own to install.
  */
 
 /** Where the app keeps its data, and its CLI, under the home directory. */
 const APP_HOME = '.super.engineering';
 
-/** What a remote workspace needs on the host, besides a coding agent. */
+/** What a remote workspace needs on the host. */
 const HOST_COMMANDS = ['git', 'flock'];
-const AGENT_COMMANDS = NATIVE_AGENTS.map((agent) => agent.binary);
 
 /** Prints each command the session finds and where, one a line. The app
  * starts agents from a session like this one: no terminal, no login shell.
  */
-const PROBE = `for c in ${[...HOST_COMMANDS, ...AGENT_COMMANDS].join(' ')}; do p=$(command -v "$c" 2>/dev/null) && printf '%s=%s\\n' "$c" "$p"; done; true`;
-
-/** A worker's agent commands are the fleet's launchers, which sign in
- * through the CLI proxy (src/agents/commands.ts): the directory they are
- * found in, under any home directory.
- */
-const LAUNCHERS = '/.local/share/personal/fleet/agent-commands/';
+const PROBE = `for c in ${HOST_COMMANDS.join(' ')}; do p=$(command -v "$c" 2>/dev/null) && printf '%s=%s\\n' "$c" "$p"; done; true`;
 
 const INSTALL =
   'Install super.engineering on the manager (https://super.engineering/download) and start it once, then run converge.';
@@ -324,32 +315,10 @@ export function superIde(inputs: SuperInputs = {}): Ide {
           action: `Worker ${node.id} has no ${missing.join(' or ')} in an SSH session without a terminal. Run converge for that worker: the baseline installs both.`,
         },
       };
-    const agents = AGENT_COMMANDS.filter((command) => found.has(command));
-    if (!agents.length)
-      return {
-        id,
-        status: 'warn',
-        summary: 'SUPER_AGENTS_NOT_FOUND',
-        remedy: {
-          action: `An SSH session without a terminal finds none of ${AGENT_COMMANDS.join(', ')} on worker ${node.id}, so super.engineering can start no agent there. Run converge for that worker: it installs the pinned agents and puts them on that session's PATH.`,
-        },
-      };
-    const own = agents.filter(
-      (command) => !found.get(command)!.includes(LAUNCHERS)
-    );
-    if (own.length)
-      return {
-        id,
-        status: 'warn',
-        summary: 'SUPER_AGENTS_NOT_PROXIED',
-        remedy: {
-          action: `On worker ${node.id} an SSH session without a terminal starts ${own.join(', ')} as the plain CLI, with a sign-in of its own, not through the CLI proxy. Run converge for that worker: it puts the fleet's launchers first on that session's PATH.`,
-        },
-      };
     return {
       id,
       status: 'pass',
-      summary: `super.engineering's SSH session reaches worker ${node.id} and starts ${agents.join(', ')} through the CLI proxy.`,
+      summary: `super.engineering's SSH session reaches worker ${node.id} and finds ${HOST_COMMANDS.join(' and ')}.`,
     };
   };
 

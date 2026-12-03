@@ -17,19 +17,6 @@ access:
     - REPLACE_CLIENT_KEY
 oauth:
   auth-dir: /state/auths
-  # Fleet-owned (applied by `ops declared`): the Antigravity CLI sends its
-  # catalog ids; serve them from the Antigravity account's matching models.
-  model-alias:
-    antigravity:
-      - name: gemini-4-neon-xhigh
-        alias: gemini-4-neon
-        fork: true
-      - name: gemini-3.8-flash-high
-        alias: gemini-3.8-flash
-        fork: true
-      - name: gemini-3.1-flash-lite
-        alias: gemini-3.1-flash-lite-preview
-        fork: true
 routing:
   # Fill first: use one account until its quota is exhausted (it then cools down), then the next.
   # Sessions stay bound to their account while it is available; new sessions start on the first
@@ -48,8 +35,7 @@ upstream:
   claude:
     # Fleet-owned (applied by `ops declared`): the proxy presents itself to
     # Anthropic as this Claude Code version, and Anthropic refuses newer models
-    # to an older one. converge replaces the version with the `claude` pin in
-    # mise.toml on every run, so it follows the harness every node runs.
+    # to an older one. Raise it here, in review, when Anthropic requires it.
     header-defaults:
       user-agent: 'claude-cli/2.1.314 (external, cli)'
       # T3 runs Claude Code under its own entrypoint label.

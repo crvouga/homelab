@@ -7,13 +7,8 @@ import policy from '../ansible/ubuntu/policy.json';
  * limit that refuses every session has no way back from inside T3.
  *
  * `tasks/agent-session-limit.yml` declares it and `worker:agent-sessions`
- * measures it. Two things refuse, and the first is the readable one:
- *
- * - a fleet launcher, started in a scope above the limit, ends with
- *   `AGENT_SESSION_REFUSED` (src/agents/admission.ts);
- * - the kernel refuses a scope `reserve` above the limit, for an agent T3
- *   starts without a fleet launcher. T3 shows that as a provider that
- *   exited with code 1 before it started.
+ * measures it. The kernel refuses a scope `reserve` above the limit; T3 shows
+ * that as a provider that exited with code 1 before it started.
  */
 export const SESSION_LIMIT_MAXIMUM = 512;
 export const SESSION_LIMIT_EXPECTED = `a whole number of agent sessions from 1 to ${SESSION_LIMIT_MAXIMUM}`;

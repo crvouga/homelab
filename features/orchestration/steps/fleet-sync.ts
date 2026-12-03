@@ -1,6 +1,7 @@
 import { expect } from 'bun:test';
 import example from '../../../examples/fleet.json';
 import { parseDefinition } from '../../../src/definition';
+import { pendingVersions } from '../../../src/version-parity';
 import {
   blocksPromotion,
   synchronizeManager,
@@ -170,12 +171,11 @@ When(
       async (node, revision) => {
         world.sync.deployed.push({ worker: node.id, revision });
         if (world.sync.error !== undefined) throw new Error(world.sync.error);
-        return {
-          node: node.id,
-          checks: (world.sync.byWorker[node.id] ?? world.sync.checks).map(
-            (check) => ({ ...check })
-          ),
-        };
+        const reported = (
+          world.sync.byWorker[node.id] ?? world.sync.checks
+        ).map((check) => ({ ...check }));
+        const versions = versionChecks(world, node.id, 'worker', reported);
+        return { node: node.id, checks: [...reported, ...versions] };
       }
     );
     report.checks.push(...active.checks);
@@ -188,6 +188,34 @@ When(
 Given('the manager takes a moment to converge', (world) => {
   world.sync.manager = { sessions: 0, deployed: 0 };
 });
+
+/** Version parity is always required: a node that was converged reports every
+ * version check it is measured by, unless the scenario reports it itself.
+ */
+function versionChecks(
+  world: OrchestrationWorld,
+  node: string,
+  role: 'manager' | 'worker',
+  reported: { id: string }[] = []
+) {
+  const definition = need(world.sync.definition, 'a fleet configuration');
+  const revision = need(world.sync.revision, 'an approved revision');
+  return pendingVersions(
+    definition,
+    {
+      node,
+      role,
+      checks: [],
+      reachability: 'online',
+      desiredRevision: revision,
+      appliedRevision: revision,
+      durationMs: 0,
+    },
+    revision
+  )
+    .filter((id) => !reported.some((check) => check.id === id))
+    .map((id) => ({ id, status: 'pass' as const, summary: 'fixture' }));
+}
 
 /** A manager that converges for a moment, then notes what the run had done
  * to the workers meanwhile.
@@ -202,7 +230,10 @@ async function slowManager(world: OrchestrationWorld): Promise<ManagerNode> {
   return {
     node: 'manager',
     role: 'manager',
-    checks: [{ id: 'manager:identity', status: 'pass', summary: 'fixture' }],
+    checks: [
+      { id: 'manager:identity', status: 'pass', summary: 'fixture' },
+      ...versionChecks(world, 'manager', 'manager'),
+    ],
     reachability: 'online',
     desiredRevision: need(world.sync.revision, 'an approved revision'),
     appliedRevision: need(world.sync.revision, 'an approved revision'),
@@ -302,6 +333,13 @@ Then(
 Then('{string} holds the approved revision', (world, id: string) => {
   expect(worker(world, id).appliedRevision).toBe(world.sync.revision!);
 });
+
+Then(
+  '{string} is not recorded as having the revision applied',
+  (world, id: string) => {
+    expect(worker(world, id).appliedRevision).toBeNull();
+  }
+);
 
 Then(/^the fleet is (ready|not ready)$/, (world, readiness: string) => {
   expect(report(world).ok).toBe(readiness === 'ready');

@@ -4,24 +4,6 @@ Feature: What is measured on a worker
   passes on what was observed, never on what an installer once recorded, and
   it reports what it concluded, not what a command printed.
 
-  Rule: A worker proves its access to the proxy without spending a request on a model
-
-    Scenario: The proxy key reaches the proxy on standard input and nowhere else
-      The worker reads its own key, lists the models of the proxy with it and
-      looks up its own Vault token. The key is in no command line and in no
-      check.
-      Given these commands print:
-        | command            | prints                                                 |
-        | gh                 | example-user                                           |
-        | vault token lookup | {"data":{"renewable":true,"period":86400,"ttl":80000}} |
-        | vault              | PRIVATE_SENTINEL_TOKEN                                 |
-      And every other command prints '{"data":[{"id":"model"}]}'
-      When the access of the worker is checked
-      Then every check passes
-      And no command line contains "PRIVATE_SENTINEL_TOKEN"
-      And every "curl" command was given "Authorization: Bearer PRIVATE_SENTINEL_TOKEN␊" on standard input
-      And nothing reported contains "PRIVATE_SENTINEL_TOKEN"
-
   Rule: Unattended Vault access counts only when the worker's last renewal succeeded and its policy allows the read
 
     Background:
@@ -49,16 +31,6 @@ Feature: What is measured on a worker
         | failed            | Result=exit-code␊ExecMainStatus=1 | fails   | VAULT_RENEWAL_FAILING   |
         | has not run yet   | ExecMainStatus=0                  | passes  | last renewal succeeded  |
 
-    Scenario: A Vault policy that refuses the proxy key is told apart from a missing login
-      The token is valid, so the remedy is the policy, never a new secret.
-      Given the command "vault kv get" fails with the error "Code: 403. Errors: * permission denied PRIVATE_SENTINEL"
-      When the access of the worker is checked
-      Then the check "worker:proxy-authentication" fails
-      And the summary of the check "worker:proxy-authentication" mentions "VAULT_POLICY_PERMISSION_REQUIRED"
-      And the remedy of the check "worker:proxy-authentication" mentions "seeds no secret"
-      And the check "worker:vault-renewal" passes
-      And nothing reported contains "PRIVATE_SENTINEL"
-
     Scenario Outline: A worker whose Vault token <situation> needs its own unattended identity
       Given the command "vault token lookup" <answer>
       When the access of the worker is checked
@@ -72,30 +44,30 @@ Feature: What is measured on a worker
 
   Rule: A secret the worker could not read is one fault, owned by the check of its own Vault login
     Every worker reads its secrets with a Vault session of its own. When that
-    session has lapsed, or Vault does not answer the worker, the proxy key is
+    session has lapsed, or Vault does not answer the worker, a secret is
     neither missing nor forbidden by a policy: "worker:vault-renewal" owns the
-    fault and says which it is, and the check that needed the key names it.
+    fault and says which it is, and the check that needed the secret names it.
     Vault answers a lapsed session with the same 403 as a policy that
     refuses, so the session is asked for before a policy is blamed.
 
     Background:
       Given these commands print:
         | command                                            | prints                          |
-        | gh                                                 | example-user                    |
+        | gh                                                 | another-account                 |
         | systemctl --user show personal-worker-auth.service | Result=success␊ExecMainStatus=0 |
       And every other command prints '{"data":[{"id":"model"}]}'
       And the command "vault token lookup" fails
 
-    Scenario Outline: A worker whose Vault <state> says so once, and its proxy check names that check
+    Scenario Outline: A worker whose Vault <state> says so once, and its GitHub check names that check
       Given the command "vault kv get" fails with the error "<refusal> PRIVATE_SENTINEL"
       And the command "vault status" <status>
       When the access of the worker is checked
       Then the check "worker:vault-renewal" fails
       And the summary of the check "worker:vault-renewal" mentions "<code>"
       And the remedy of the check "worker:vault-renewal" mentions "<remedy>"
-      And the check "worker:proxy-authentication" fails
-      And the summary of the check "worker:proxy-authentication" mentions "SECRET_READ_BLOCKED by worker:vault-renewal"
-      And the remedy of the check "worker:proxy-authentication" mentions "<blocked>"
+      And the check "worker:github-sync" fails
+      And the summary of the check "worker:github-sync" mentions "SECRET_READ_BLOCKED by worker:vault-renewal"
+      And the remedy of the check "worker:github-sync" mentions "<blocked>"
       And nothing reported contains "PRIVATE_SENTINEL"
 
       Examples:
@@ -177,6 +149,36 @@ Feature: What is measured on a worker
       When the worker's service recovery is checked
       Then the check "worker:service-recovery" fails
       And the summary of the check "worker:service-recovery" mentions "WORKER_RECOVERY_TIMER_INACTIVE"
+
+  Rule: T3 serves within the boot limit, and a late start is a failure even when it answers now
+    A power loss is recovered when the local API answers and the unit became
+    active within t3Service.bootServingSeconds of the boot. The unit's
+    monotonic activation timestamp is measured from boot.
+
+    Scenario: A T3 that answers and started soon after boot passes even hours later
+      Given these commands print:
+        | command                                                                                      | prints                                           |
+        | curl --fail --silent --max-time 10 http://127.0.0.1:3773/.well-known/t3/environment         | {"environmentId":"env","serverVersion":"0.1.9"} |
+        | systemctl --user show --property=ActiveEnterTimestampMonotonic --value t3code-desktop.service | 30000000                                         |
+        | cat /proc/uptime                                                                             | 7230.0 80.0                                        |
+      When the health of T3 is checked
+      Then the check "worker:t3-health" passes
+      And the summary of the check "worker:t3-health" mentions "activated 30 seconds after boot"
+
+    Scenario: A T3 that answers later than the boot limit fails with the time
+      Given these commands print:
+        | command                                                                                      | prints                                           |
+        | curl --fail --silent --max-time 10 http://127.0.0.1:3773/.well-known/t3/environment         | {"environmentId":"env","serverVersion":"0.1.9"} |
+        | systemctl --user show --property=ActiveEnterTimestampMonotonic --value t3code-desktop.service | 370000000                                        |
+        | cat /proc/uptime                                                                             | 400.0 10.0                                       |
+      When the health of T3 is checked
+      Then the check "worker:t3-health" fails
+      And the summary of the check "worker:t3-health" mentions "T3_BOOT_SERVING_LATE: The T3 unit activated 370 seconds after boot"
+
+    Scenario: A T3 that does not answer fails, whatever the boot clock says
+      Given the command "curl --fail --silent --max-time 10 http://127.0.0.1:3773/.well-known/t3/environment" fails
+      When the health of T3 is checked
+      Then the check "worker:t3-health" fails
 
   Rule: The running T3 is the release that is installed, and a restart that waits says for how long
     The running server is asked for its version, so no "t3" on the search

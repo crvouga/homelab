@@ -1,5 +1,5 @@
 import { runFeatures } from '../support/gherkin';
-import { ansibleAvailable } from '../agents/support/ansible';
+import { ansibleAvailable } from '../support/ansible';
 import './steps/steps';
 import './steps/git-play';
 import { GithubWorld, github } from './steps/world';
