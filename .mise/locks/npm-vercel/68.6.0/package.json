@@ -2,6 +2,6 @@
   "name": "mise-npm-install",
   "private": true,
   "dependencies": {
-    "vercel": "68.5.0"
+    "vercel": "68.6.0"
   }
 }
