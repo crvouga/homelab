@@ -345,15 +345,16 @@ no one at the machine. `t3Service.bootServingSeconds` (`ansible/ubuntu/policy.js
 `T3_BOOT_SERVING_LATE` when the first successful loopback probe exceeds that limit.
 The boot-time probe keeps its first observation in the worker's runtime
 directory across T3 restarts. Measurement begins on the first boot after
-installation. The tunnel registers once the server answers. The check measures the
-loopback API, which is what the watchdog and the route both need. A desktop
+installation. The watchdog and the external route both need the loopback
+API. A desktop
 worker's unit stores Chromium passwords in a file under `T3CODE_HOME`
 (`--password-store=basic`), so a locked login keyring never blocks the T3
 path; the RDP credential stays in the volatile session keyring. The VM test
 power-cycles the guest without a clean shutdown and requires the loopback
-API to answer within that limit. The optional desktop VM run also checks
-this limit and verifies RDP control while the login keyring is locked.
-Tunnel registration after a power cut requires separate verification.
+API to answer and the production probe to record readiness within that
+limit. The optional desktop VM run also checks this limit and verifies RDP
+control while the login keyring is locked. Fleet acceptance also requires
+checking tunnel registration after a power cut on the deployed worker.
 
 The recovery timer keeps its unit name and watchdog log across upgrades.
 It operates the managed T3 service. A missing desktop session still reports

@@ -105,7 +105,8 @@ The tracked test covers:
   the server's environment and no display. The pinned CLI mints a pairing code
   for the manager, as `homelab` asks it over SSH. The idle probe reads the
   server's state database. After an unclean power cycle on the same disk,
-  the loopback API answers within the declared boot limit.
+  the loopback API answers on a new boot, the production readiness probe
+  records a time within the declared boot limit, and T3 state is preserved.
 - With `FLEET_TEST_DESKTOP=1`, the desktop session: the same worker switched
   to `t3-desktop.yml` keeps `~/.t3` and loses the server's unit, the desktop
   app runs in the auto-login session after a reboot, and a stopped app is
@@ -113,8 +114,8 @@ The tracked test covers:
   listener while busy and hands it to the managed service when idle. Repeated
   applies preserve the healthy PID. A FreeRDP client controls the existing
   desktop after a clean reboot and an unclean power cycle with the login
-  keyring locked. T3 must answer within the same boot limit during the power
-  cycle check. The manager's TLS
+  keyring locked. The desktop power cycle checks the same live API and
+  production readiness evidence. The manager's TLS
   probe runs between two pointer movements on the same authenticated session.
 - Pinned stock Beszel hub, missing native Docker/Compose installation, repeated
   no-op, and container restart after reboot.
