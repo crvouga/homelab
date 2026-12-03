@@ -342,8 +342,10 @@ one:
 After an unclean power loss a worker reaches "T3 answers on loopback" with
 no one at the machine. `t3Service.bootServingSeconds` (`ansible/ubuntu/policy.json`,
 180 seconds from the boot) is that limit, and `worker:t3-health` fails with
-`T3_BOOT_SERVING_LATE` when this boot's T3 unit became active later than
-that. The tunnel registers once the server answers; the check measures the
+`T3_BOOT_SERVING_LATE` when the first successful loopback probe exceeds that limit.
+The boot-time probe keeps its first observation in the worker's runtime
+directory across T3 restarts. Measurement begins on the first boot after
+installation. The tunnel registers once the server answers. The check measures the
 loopback API, which is what the watchdog and the route both need. A desktop
 worker's unit stores Chromium passwords in a file under `T3CODE_HOME`
 (`--password-store=basic`), so a locked login keyring never blocks the T3

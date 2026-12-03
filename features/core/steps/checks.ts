@@ -1,4 +1,5 @@
 import { expect } from 'bun:test';
+import { userInfo } from 'node:os';
 import { agentOomCheck } from '../../../src/platform/agent-oom-check';
 import type { DataTable } from '../../support/gherkin';
 import { failed, succeeded } from '../../support/commands';
@@ -70,6 +71,16 @@ When(
 When("the worker's service recovery is checked", async (world) => {
   reported(world, [await serviceRecoveryCheck(world.commands.run)]);
 });
+
+Given(
+  'the first successful T3 loopback probe was recorded at {int} milliseconds after boot',
+  (world, milliseconds: number) => {
+    world.commands.answer(
+      `cat /run/user/${userInfo().uid}/personal-t3-boot-readiness-ms`,
+      succeeded(String(milliseconds))
+    );
+  }
+);
 
 When('the health of T3 is checked', async (world) => {
   reported(world, [await t3HealthCheck(world.commands.run)]);
