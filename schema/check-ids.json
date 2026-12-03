@@ -2208,7 +2208,7 @@
     },
     {
       "id": "worker:t3-health",
-      "meaning": "T3 local API answers with its environment identity within 10 seconds, and did so within the boot-serving limit this boot.",
+      "meaning": "T3 local API answers with its environment identity within 10 seconds, and the unit activation time is checked against the boot-serving limit.",
       "severity": "required",
       "repair": {
         "manual": "Re-converge the worker with converge: it applies the whole worker policy at the approved revision."

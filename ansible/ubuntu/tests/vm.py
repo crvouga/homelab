@@ -513,9 +513,7 @@ def after_unclean_boot(ssh):
     unclean boot, with nobody logged in and the login keyring never unlocked."""
     limit = json.loads(Path('/workspace/ansible/ubuntu/policy.json').read_text())['t3Service']['bootServingSeconds']
     wait_for(ssh, answers(SERVER), limit, f'the headless T3 server did not answer within {limit} seconds of an unclean boot')
-    started = int(user(ssh, f'systemctl --user show {SERVER} -p ActiveEnterTimestampMonotonic --value').stdout.strip())
-    uptime = float(run(ssh + ['cut -d" " -f1 /proc/uptime']).stdout)
-    serving = uptime - started / 1_000_000
+    serving = float(run(ssh + ['cut -d" " -f1 /proc/uptime']).stdout)
     assert 0 < serving <= limit, f'the server was serving {serving:.0f} seconds after the unclean boot, past {limit}'
     run(ssh + ['test "$(loginctl show-user fleettest -p Linger --value)" = yes'])
     print(f'headless T3 server answered {serving:.0f} seconds after an unclean power cycle', flush=True)

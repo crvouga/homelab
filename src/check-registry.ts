@@ -514,7 +514,7 @@ export const CHECK_MEANINGS: Record<string, string> = {
   'worker:service-recovery': 'Worker services recover after failure.',
   'worker:sudo': 'Designated worker user has noninteractive sudo.',
   'worker:t3-health':
-    'T3 local API answers with its environment identity within 10 seconds, and did so within the boot-serving limit this boot.',
+    'T3 local API answers with its environment identity within 10 seconds, and the unit activation time is checked against the boot-serving limit.',
   'worker:convergence':
     'The worker last applied the approved revision and its last apply succeeded.',
   'worker:pressure-events':

@@ -70,6 +70,20 @@
     - name: Inspect existing service ownership
       ansible.builtin.service_facts:
   tasks:
+    - name: Inspect the retired coding-agent launcher link
+      ansible.builtin.stat:
+        path: '{{ development_home }}/.local/share/personal/fleet/agent-commands'
+        follow: false
+      register: retired_agent_commands
+
+    - name: Remove the fleet-owned coding-agent launcher link
+      ansible.builtin.file:
+        path: '{{ development_home }}/.local/share/personal/fleet/agent-commands'
+        state: absent
+      when:
+        - retired_agent_commands.stat.islnk | default(false)
+        - retired_agent_commands.stat.lnk_target == 'current/agents/bin'
+
     - name: Install the pinned packages
       ansible.builtin.import_tasks: tasks/packages.yml
     - name: Configure Docker
