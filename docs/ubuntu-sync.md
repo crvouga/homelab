@@ -579,7 +579,9 @@ by the client with the worker certificate in `check --workers --json`.
 
 The worker seals the password with systemd credentials and publishes the RDP
 item in the volatile session keyring at startup. Its encrypted login keyring
-can stay locked. The desktop service shares the existing primary display.
+can stay locked: the desktop app stores Chromium passwords in a file
+(`--password-store=basic` on `t3code-desktop.service`), so a locked keyring
+never blocks T3. The desktop service shares the existing primary display.
 The manager checks pre-authentication negotiation and the certificate.
 A client login is needed to confirm authenticated control.
 

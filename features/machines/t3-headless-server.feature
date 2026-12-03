@@ -89,10 +89,16 @@ Feature: A headless worker runs the pinned T3 server, with no display
     And "ansible/ubuntu/t3-headless.yml" declares the unit "t3code-headless.service" with no line containing "graphical-session"
     And "ansible/ubuntu/t3-headless.yml" declares the unit "t3code-headless.service" with no line containing "ozone"
 
-  Scenario: The desktop app's unit is unchanged
+  Scenario: The desktop app's unit keeps its session and stores passwords in a file
+    An unattended worker leaves the login keyring locked. Chromium's
+    password store is basic, a file under T3CODE_HOME, so the desktop app's
+    main thread never calls libsecret and a locked keyring cannot stop T3
+    from serving. The RDP credential stays in the volatile session keyring.
     Then "ansible/ubuntu/t3-desktop.yml" declares the unit "t3code-desktop.service" with these lines:
       | PartOf=graphical-session.target                            |
       | ExecStart="{{ t3_desktop_dir }}/t3code" --ozone-platform=x11 |
+      | Environment=CHROMIUM_FLAGS=--password-store=basic          |
+      | Environment=ELECTRON_PASSWORD_STORE=basic                  |
       | WantedBy=graphical-session.target                          |
 
   Rule: What bounds and recovers the desktop app bounds and recovers the server
