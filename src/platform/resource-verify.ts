@@ -37,6 +37,104 @@ function sliceBytes(mib: number, percent: number): number {
   return Math.floor((mib * percent) / 100) * MIB;
 }
 
+const AGENT_LIMIT_OVERRIDDEN = [
+  'AGENT_LIMIT_OVERRIDDEN',
+  'Run converge to restore the aggregate and per-server T3 agent limits and the per-user task cap, then inspect higher-priority drop-ins if the check still fails.',
+] as [string, string];
+
+type AgentSliceLimits = typeof policy.resourceSafety.agentSlice;
+
+function memTotalMiB(stdout: string): number {
+  return Math.floor(Number(/^MemTotal:\s+(\d+) kB$/m.exec(stdout)?.[1]) / 1024);
+}
+
+function sameNumbers(
+  fields: Record<string, string>,
+  expected: Record<string, number>
+): boolean {
+  return Object.entries(expected).every(
+    ([key, value]) => Number(fields[key]) === value
+  );
+}
+
+/** Every `systemctl show` block has each expected property. */
+function blocksMatch(
+  stdout: string,
+  expected: Record<string, number>
+): boolean {
+  return stdout
+    .trim()
+    .split(/\n\s*\n/)
+    .filter((block) => block.trim())
+    .every((block) =>
+      Object.entries(expected).every(([key, value]) => {
+        const found = new RegExp(`^${key}=(.*)$`, 'm').exec(block)?.[1];
+        return Number(found) === value;
+      })
+    );
+}
+
+function pressureAuto(stdout: string): boolean {
+  return stdout
+    .trim()
+    .split(/\s+/)
+    .filter(Boolean)
+    .every((mode) => mode === 'auto');
+}
+
+async function ancestorTasks(
+  run: Runner,
+  limits: AgentSliceLimits
+): Promise<boolean> {
+  const [parent, login] = await Promise.all([
+    run([
+      'systemctl',
+      '--user',
+      'show',
+      '--property=TasksMax',
+      'app-t3code.slice',
+    ]),
+    run([
+      'systemctl',
+      'show',
+      '--property=TasksMax',
+      '--',
+      `user-${userInfo().uid}.slice`,
+    ]),
+  ]);
+  return (
+    parent.ok &&
+    tasksAdmit(parent.stdout, limits.tasks) &&
+    login.ok &&
+    tasksAdmit(login.stdout, limits.userTasksMax)
+  );
+}
+
+/** A running per-server slice must match the thread budget. None running passes. */
+async function serverSlices(
+  run: Runner,
+  mib: number,
+  limits: AgentSliceLimits
+): Promise<[string, string] | undefined> {
+  const shown = await run([
+    'systemctl',
+    '--user',
+    'show',
+    '--property=MemoryHigh,MemoryMax,TasksMax',
+    'app-t3code-agents-*.slice',
+  ]);
+  if (!shown.ok) return AGENT_LIMIT_OVERRIDDEN;
+  if (!shown.stdout.trim()) return undefined;
+  const expected = {
+    MemoryHigh: sliceBytes(mib, limits.threadHighPercent),
+    MemoryMax: sliceBytes(mib, limits.threadMaxPercent),
+    TasksMax: limits.tasks,
+  };
+  return blocksMatch(shown.stdout, expected)
+    ? undefined
+    : AGENT_LIMIT_OVERRIDDEN;
+}
+
 /** A failure code and remedy, or undefined when the probe passes. */
 type Probe = (run: Runner) => Promise<[string, string] | undefined>;
 
@@ -221,88 +319,25 @@ const agentSliceBounded: Probe = async (run) => {
   if (
     fields['ManagedOOMMemoryPressure'] !== 'auto' ||
     !threads.ok ||
-    threads.stdout
-      .trim()
-      .split(/\s+/)
-      .filter(Boolean)
-      .some((mode) => mode !== 'auto')
+    !pressureAuto(threads.stdout)
   )
     return ['AGENT_PRESSURE_KILL_ENABLED', PRESSURE_POLICY_REMEDY];
-  const mib = Math.floor(
-    Number(/^MemTotal:\s+(\d+) kB$/m.exec(memory.stdout)?.[1]) / 1024
-  );
+  const mib = memTotalMiB(memory.stdout);
   const limits = policy.resourceSafety.agentSlice;
-  const expected = {
-    MemoryHigh: sliceBytes(mib, limits.highPercent),
-    MemoryMax: sliceBytes(mib, limits.maxPercent),
-    MemorySwapMax: limits.swapMiB * MIB,
-    TasksMax: limits.tasks,
-    CPUWeight: limits.weight,
-    IOWeight: limits.weight,
-  };
-  const overridden = [
-    'AGENT_LIMIT_OVERRIDDEN',
-    'Run converge to restore the aggregate and per-server T3 agent limits and the per-user task cap, then inspect higher-priority drop-ins if the check still fails.',
-  ] as [string, string];
   if (
     !memory.ok ||
-    !Object.entries(expected).every(
-      ([key, value]) => Number(fields[key]) === value
-    )
+    !sameNumbers(fields, {
+      MemoryHigh: sliceBytes(mib, limits.highPercent),
+      MemoryMax: sliceBytes(mib, limits.maxPercent),
+      MemorySwapMax: limits.swapMiB * MIB,
+      TasksMax: limits.tasks,
+      CPUWeight: limits.weight,
+      IOWeight: limits.weight,
+    })
   )
-    return overridden;
-  const [parent, login] = await Promise.all([
-    run([
-      'systemctl',
-      '--user',
-      'show',
-      '--property=TasksMax',
-      'app-t3code.slice',
-    ]),
-    run([
-      'systemctl',
-      'show',
-      '--property=TasksMax',
-      '--',
-      `user-${userInfo().uid}.slice`,
-    ]),
-  ]);
-  if (
-    !parent.ok ||
-    !tasksAdmit(parent.stdout, limits.tasks) ||
-    !login.ok ||
-    !tasksAdmit(login.stdout, limits.userTasksMax)
-  )
-    return overridden;
-  const threadsLimits = await run([
-    'systemctl',
-    '--user',
-    'show',
-    '--property=MemoryHigh,MemoryMax,TasksMax',
-    'app-t3code-agents-*.slice',
-  ]);
-  if (!threadsLimits.ok) return overridden;
-  // No T3 server is running: there is no per-server slice to drift.
-  if (!threadsLimits.stdout.trim()) return undefined;
-  const threadExpected = {
-    MemoryHigh: sliceBytes(mib, limits.threadHighPercent),
-    MemoryMax: sliceBytes(mib, limits.threadMaxPercent),
-    TasksMax: limits.tasks,
-  };
-  const blocks = threadsLimits.stdout
-    .trim()
-    .split(/\n\s*\n/)
-    .filter((block) => block.trim());
-  if (
-    blocks.some((block) =>
-      Object.entries(threadExpected).some(([key, value]) => {
-        const found = new RegExp(`^${key}=(.*)$`, 'm').exec(block)?.[1];
-        return Number(found) !== value;
-      })
-    )
-  )
-    return overridden;
-  return undefined;
+    return AGENT_LIMIT_OVERRIDDEN;
+  if (!(await ancestorTasks(run, limits))) return AGENT_LIMIT_OVERRIDDEN;
+  return serverSlices(run, mib, limits);
 };
 
 const swapActive: Probe = async (run) => {
