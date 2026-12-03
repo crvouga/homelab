@@ -821,7 +821,7 @@ Then(
 
 // ── Convergence ──────────────────────────────────────────────────────────
 
-/** Tooling that runs on the developer's machine or in CI, never a fleet machine's. */
+/** Bootstrap tooling that does not change a machine. */
 const NOT_CONVERGENCE = [
   'bootstrap/npm.ts',
   'bootstrap/release-version.ts',
@@ -829,6 +829,7 @@ const NOT_CONVERGENCE = [
   'bootstrap/package-smoke.ts',
   'bootstrap/pins.ts',
   'bootstrap/doctor.ts',
+  'bootstrap/harness-handoff.ts',
   'bootstrap/setup-status.ts',
   'bootstrap/homelab',
   // A checkout entry for T3 project scripts. It warms through bootstrap.sh,

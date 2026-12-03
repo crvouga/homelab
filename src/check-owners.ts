@@ -25,6 +25,11 @@ const PARKING =
 export const CHECK_OWNERS: CheckOwner[] = [
   // Toolchain and workstation: automatic.
   { pattern: 'tool:*', repair: 'workspace' },
+  {
+    pattern: 'tool:harness-*',
+    manual:
+      'The external harness owner supplies the executable and the operator controls its PATH.',
+  },
   { pattern: 'tool:docker-*', repair: 'docker' },
   { pattern: 'tool:github-auth*', repair: 'login:github' },
   { pattern: 'dependencies', repair: 'workspace' },

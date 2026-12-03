@@ -17,6 +17,8 @@ import {
   type GlobalConfigStanding,
 } from './global-config';
 
+import { harnessHandoff } from './harness-handoff';
+
 type Tool = string | { version: string; lazy?: boolean; os?: string[] };
 type Config = {
   min_version?: unknown;
@@ -271,6 +273,35 @@ function installed(tools: Record<string, Tool>): Record<string, Tool> {
   );
 }
 
+export const HANDOFF_REMEDIES = {
+  'harness-path-shadowed':
+    "Put the external owner's executable directory ahead of mise on PATH, then verify a fresh login shell.",
+  'harness-owner-missing':
+    'Use T3 Code or the chosen meta-harness to make its executable available on PATH, then verify a fresh login shell.',
+};
+
+export function harnessHandoffChecks(
+  env = process.env,
+  platform = process.platform
+): Check[] {
+  const { shadowed, missing } = harnessHandoff(env, platform);
+  const groups = {
+    'harness-path-shadowed': shadowed,
+    'harness-owner-missing': missing,
+  } as const;
+  return Object.entries(groups).flatMap(([key, commands]) => {
+    if (!commands.length) return [];
+    const id = key as keyof typeof HANDOFF_REMEDIES;
+    return [
+      {
+        id,
+        status: 'warn',
+        detail: `${commands.join(', ')}: ${HANDOFF_REMEDIES[id]}`,
+      },
+    ];
+  });
+}
+
 export function checkMachine(
   requireDocker = false,
   worker = false,
@@ -290,6 +321,7 @@ export function checkMachine(
     miseCheck(config.min_version),
     worktreeTrustCheck(),
     globalConfigCheck(),
+    ...harnessHandoffChecks(),
     {
       id: 'github-auth',
       status: auth.ok ? 'pass' : 'warn',

@@ -343,8 +343,7 @@ ready_file="$root/toolchain-ready"
 [ ! -L "$status_file" ] && [ ! -L "$ready_file" ] || die FLEET_STATE_PATH_UNSAFE
 # Warm: the same toolchain inputs (tool pins, locks and the setup code itself)
 # passed within a day, so a revision that changes none of them skips the full
-# setup. Changed inputs, a failure or an older stamp run it; agent versions
-# are still checked (and reinstalled on drift) by node convergence.
+# setup. Changed inputs, a failure or an older stamp run it.
 toolchain_key=$(git rev-parse HEAD:mise.toml HEAD:mise.lock HEAD:.mise HEAD:bun.lock HEAD:package.json HEAD:bootstrap 2>/dev/null | tr '\n' ' ')
 [ -n "$toolchain_key" ] || toolchain_key=$revision
 # The tool profiles of the fleet configuration choose what is installed, so a

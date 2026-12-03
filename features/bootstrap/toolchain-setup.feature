@@ -25,6 +25,12 @@ Feature: The shared toolchain is published as the global mise configuration
       And the published "mise.lock" holds "fixture lock"
       And the published ".mise/locks/npm.json" holds "fixture graph"
 
+    Scenario: Publishing preserves a local override for externally owned tools
+      Given the global configuration has been published
+      And a local mise override "external.toml" that holds "[settings]"
+      When the global configuration is published again
+      Then the published "conf.d/external.toml" holds "[settings]"
+
     Scenario: A configuration someone else wrote is refused and left as it is
       Given the global configuration has been published
       And the published "config.toml" has since been replaced with:

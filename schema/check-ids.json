@@ -1593,6 +1593,22 @@
       }
     },
     {
+      "id": "tool:harness-owner-missing",
+      "meaning": "A harness command resolves through mise and no external executable was found on PATH.",
+      "severity": "advisory",
+      "repair": {
+        "manual": "The external harness owner supplies the executable and the operator controls its PATH."
+      }
+    },
+    {
+      "id": "tool:harness-path-shadowed",
+      "meaning": "Mise precedes an external harness executable on PATH.",
+      "severity": "advisory",
+      "repair": {
+        "manual": "The external harness owner supplies the executable and the operator controls its PATH."
+      }
+    },
+    {
       "id": "ubuntu:baseline",
       "meaning": "The Ubuntu baseline policy is applied.",
       "severity": "required",

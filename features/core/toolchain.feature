@@ -57,3 +57,17 @@ Feature: The toolchain of a checkout is checked tool by tool
     And the remedy of the check "tool:global-mise-config" mentions "homelab converge"
     And the remedy of the check "tool:global-mise-config" mentions "project mise.toml"
     And nothing reported contains "private-token"
+
+  Scenario: Handoff reports preserve the command and provide the external owner's remedy
+    Given the doctor of the checkout reports ok, with these checks:
+      | id                    | status | detail                 |
+      | harness-path-shadowed  | warn   | codex: private-token   |
+      | harness-owner-missing  | warn   | claude: private-token  |
+    When the toolchain of the checkout at "/repo" is checked
+    Then the check "tool:harness-path-shadowed" warns
+    And the summary of the check "tool:harness-path-shadowed" mentions "codex"
+    And the remedy of the check "tool:harness-path-shadowed" mentions "ahead of mise"
+    And the check "tool:harness-owner-missing" warns
+    And the summary of the check "tool:harness-owner-missing" mentions "claude"
+    And the remedy of the check "tool:harness-owner-missing" mentions "T3 Code"
+    And nothing reported contains "private-token"

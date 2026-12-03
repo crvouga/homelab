@@ -16,6 +16,7 @@ import {
   workspaceRoot,
 } from './global-config';
 import { configureShellPath } from './shell-path';
+import { harnessHandoffChecks } from './doctor';
 import { installNativeAws } from './native-aws';
 import { installNativeT3 } from './native-t3';
 
@@ -54,6 +55,9 @@ export async function syncTools(
   observe('managed-config');
   const dir = globalConfigDir();
   assertManagedConfig(dir);
+  // Reshimming can remove the only evidence of a command's previous owner.
+  for (const check of harnessHandoffChecks())
+    console.warn(`WARN ${check.id}: ${check.detail}`);
   observe('mise');
   const config = Bun.TOML.parse(
     readFileSync(join(workspaceRoot, 'mise.toml'), 'utf8')

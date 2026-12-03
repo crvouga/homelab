@@ -1,3 +1,5 @@
+import { HANDOFF_REMEDIES } from '../bootstrap/doctor';
+import { HANDOFF_COMMANDS } from '../bootstrap/harness-handoff';
 import { join } from 'node:path';
 import {
   selectionArguments,
@@ -106,6 +108,33 @@ function ownCheck(id: string, status: Check['status']): Check | null {
   };
 }
 
+function handoffCheck(
+  id: keyof typeof HANDOFF_REMEDIES,
+  status: unknown,
+  detail: unknown
+): Check | null {
+  if (status !== 'warn') return null;
+  const listed =
+    typeof detail === 'string' ? detail.split(':', 1)[0]!.split(', ') : [];
+  const commands = HANDOFF_COMMANDS.filter((command) =>
+    listed.includes(command)
+  );
+  const summary =
+    id === 'harness-path-shadowed'
+      ? 'Mise shadows an external harness executable on PATH.'
+      : 'Mise supplies the first harness executable on PATH, and no external executable was found there.';
+  const identified =
+    id === 'harness-path-shadowed'
+      ? { id: 'tool:harness-path-shadowed' }
+      : { id: 'tool:harness-owner-missing' };
+  return {
+    ...identified,
+    status: 'warn',
+    summary: commands.length ? `${commands.join(', ')}. ${summary}` : summary,
+    remedy: { action: HANDOFF_REMEDIES[id] },
+  };
+}
+
 function toolCheck(value: unknown): Check | null {
   if (
     !record(value) ||
@@ -114,6 +143,12 @@ function toolCheck(value: unknown): Check | null {
     !['pass', 'fail', 'warn', 'skip'].includes(String(value['status']))
   )
     return null;
+  if (Object.hasOwn(HANDOFF_REMEDIES, value['id']))
+    return handoffCheck(
+      value['id'] as keyof typeof HANDOFF_REMEDIES,
+      value['status'],
+      value['detail']
+    );
   const own = ownCheck(value['id'], value['status'] as Check['status']);
   if (own) return own;
   const ok = value['status'] === 'pass';
