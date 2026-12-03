@@ -204,7 +204,7 @@ async function recoveryChecks(
         : 'The T3 desktop app runs as an enabled session service with automatic crash recovery.'
     )
   );
-  checks.push(await t3HealthCheck(run));
+  checks.push(await t3HealthCheck(run, features.session));
   checks.push(await wipGuardCheck(run));
   checks.push(await t3StabilityCheck(run, userInfo().homedir));
   checks.push(
@@ -269,8 +269,41 @@ export async function serviceRecoveryCheck(run: Runner): Promise<Check> {
   );
 }
 
-/** The server answers its local API now, not merely that a process exists. */
-async function t3HealthCheck(run: Runner): Promise<Check> {
+/** Seconds from this boot until T3's unit became active, or null when the
+ * clock cannot be read. The unit's monotonic start is measured from the
+ * same boot as `/proc/uptime`. */
+export async function bootToServingSeconds(
+  run: Runner,
+  session: 'desktop' | 'headless' = 'desktop'
+): Promise<number | null> {
+  const started = await run([
+    'systemctl',
+    '--user',
+    'show',
+    '--property=ActiveEnterTimestampMonotonic',
+    '--value',
+    t3Unit(session),
+  ]);
+  const uptime = await run(['cat', '/proc/uptime']);
+  const entered = Number(started.stdout.trim());
+  const up = Number(uptime.stdout.trim().split(/\s+/)[0]);
+  if (
+    !started.ok ||
+    !uptime.ok ||
+    !Number.isFinite(entered) ||
+    !Number.isFinite(up)
+  )
+    return null;
+  // ActiveEnterTimestampMonotonic is microseconds since boot.
+  return Math.max(0, Math.round(up - entered / 1_000_000));
+}
+
+/** The server answers its local API now, not merely that a process exists,
+ * and it did so within the boot-serving limit this boot. */
+export async function t3HealthCheck(
+  run: Runner,
+  session: 'desktop' | 'headless' = 'desktop'
+): Promise<Check> {
   const probe = await run(
     [
       'curl',
@@ -292,11 +325,43 @@ async function t3HealthCheck(run: Runner): Promise<Check> {
   } catch {
     /* Raw responses are never reported. */
   }
-  return check(
-    'worker:t3-health',
-    probe.ok && identified,
-    `T3 local API answers with its environment identity within 10 seconds.${await hangEvidence(run, userInfo().homedir)}`
-  );
+  const boot = await bootServing(run, session);
+  const ok = probe.ok && identified && !boot.late;
+  return {
+    id: 'worker:t3-health',
+    status: ok ? 'pass' : 'fail',
+    summary: boot.late
+      ? boot.summary
+      : `T3 local API answers with its environment identity within 10 seconds.${boot.summary}${await hangEvidence(run, userInfo().homedir)}`,
+    ...(!ok
+      ? {
+          remedy: {
+            action: boot.late
+              ? 'T3 answered, but later than t3Service.bootServingSeconds in ansible/ubuntu/policy.json. Read the journal of the T3 unit and of personal-worker-recovery for what delayed the start after boot.'
+              : 'Apply the approved converge revision over verified SSH, then rerun check --workers. No password prompt or state reset is attempted by health.',
+          },
+        }
+      : {}),
+  };
+}
+
+/** How long after this boot T3 was serving, against the declared limit. */
+async function bootServing(
+  run: Runner,
+  session: 'desktop' | 'headless'
+): Promise<{ late: boolean; summary: string }> {
+  const limit = policy.t3Service.bootServingSeconds;
+  const serving = await bootToServingSeconds(run, session);
+  if (serving === null) return { late: false, summary: '' };
+  if (serving > limit)
+    return {
+      late: true,
+      summary: `T3_BOOT_SERVING_LATE: T3 was serving ${serving} seconds after boot, past the ${limit} seconds a worker is given to serve after a power loss.`,
+    };
+  return {
+    late: false,
+    summary: ` It was serving ${serving} seconds after boot (at most ${limit}).`,
+  };
 }
 
 const DAY_SECONDS = 86_400;

@@ -300,7 +300,7 @@ ssh_keys:
         run(['qemu-img', 'create', '-f', 'qcow2', '-F', 'qcow2', '-b', str(image), str(ROOT / 'guest.qcow2'), '64G' if BOOTSTRAP else '24G'])
     ssh = ['ssh', '-i', str(ROOT / 'client'), '-o', 'IdentitiesOnly=yes', '-o', 'StrictHostKeyChecking=yes', '-o', f'UserKnownHostsFile={ROOT}/known_hosts', '-o', 'BatchMode=yes', '-o', 'ConnectTimeout=3', '-p', '2222', 'fleettest@127.0.0.1']
     log = (ROOT / 'serial.log').open('w')
-    vm = subprocess.Popen(['qemu-system-x86_64', '-enable-kvm', '-cpu', 'host', '-smp', '2', '-m', '4096', '-display', 'none', '-serial', 'stdio', '-drive', f'file={ROOT}/guest.qcow2,if=virtio', '-drive', f'file={ROOT}/seed.img,format=raw,if=virtio', '-netdev', 'user,id=net0,hostfwd=tcp:127.0.0.1:2222-:22' + ''.join(f',hostfwd=tcp:127.0.0.1:{port}-:{port}' for port in (TAILNET_ONLY_PORT, PUBLIC_PORT)), '-device', 'virtio-net-pci,netdev=net0'], stdout=log, stderr=log)
+    vm = guest(log)
     try:
         wait_for(ssh, 'true', 240, 'VM fixture SSH did not become ready; memory verification did not start')
         if BOOTSTRAP:
@@ -411,6 +411,12 @@ done
         assert holds_tailnet_only(ssh), 'the firewall loaded at boot holds no tailnet-only rule for the declared port'
         if t3:
             after_headless_reboot(ssh, t3)
+            # A second boot, this one without a clean shutdown: QEMU is
+            # stopped the way a power toggle stops a machine, then started
+            # again on the same disk. The server must answer within the
+            # declared boot limit with nobody logged in.
+            vm = power_cycle(vm, log, ssh)
+            after_unclean_boot(ssh)
         test_exposure(ssh)
         if t3 and DESKTOP:
             test_desktop(ssh, t3)
@@ -422,7 +428,7 @@ done
             (ROOT / 'boot-policy-evidence.json').write_text(evidence.stdout)
             print('production boot-policy observer passed after VM reboot', flush=True)
         run(ssh + ['systemctl is-active beszel-agent.service && test \"$(sudo cat /var/lib/beszel-agent/fixture-preserved)\" = preserved'])
-        print(json.dumps({'passed': ['Ubuntu baseline apply', 'repeat no-op', 'sudoers validation', 'sleep target masked', 'reboot and fresh SSH', 'uncommitted file preserved', 'sleep/SSH drift repair and injected capacity gate', 'native Beszel agent no-op/crash/reboot with intentionally unreachable fixture hub', 'keys-only sshd without root login, and the fleet firewall loaded at apply and boot with SSH kept open while no tailnet session proves the manager path', 'tailnet-only port: its rule loaded at apply and at boot, worker:exposure passing for a listener on every address and failing for a declared port without a loaded rule, and the port closed on the guest network interface while a public port answers'] + (['headless T3 server: install, no-op, killed process restarted, stopped server started by the recovery timer, started at boot with nobody logged in, managed update policy, its CPU/I/O/memory reserve, agent scopes started from its environment in the agents slice under the managed limits and surviving its restart, the headless browser of the web profile launched from its environment, a pairing code minted by the pinned CLI, the idle probe reading its state'] if t3 else []) + (['desktop T3 app: switch from headless keeping ~/.t3, auto-login after reboot, serving on loopback only, stopped app started by the recovery timer'] if t3 and DESKTOP else []), 'unverified': ['Tailscale', 'closing public SSH over a tailnet session', 'paired T3', 'Beszel agent/private metrics', 'full remote bootstrap'] + ([] if DESKTOP else ['desktop session (FLEET_TEST_DESKTOP=1)'])}), flush=True)
+        print(json.dumps({'passed': ['Ubuntu baseline apply', 'repeat no-op', 'sudoers validation', 'sleep target masked', 'reboot and fresh SSH', 'uncommitted file preserved', 'sleep/SSH drift repair and injected capacity gate', 'native Beszel agent no-op/crash/reboot with intentionally unreachable fixture hub', 'keys-only sshd without root login, and the fleet firewall loaded at apply and boot with SSH kept open while no tailnet session proves the manager path', 'tailnet-only port: its rule loaded at apply and at boot, worker:exposure passing for a listener on every address and failing for a declared port without a loaded rule, and the port closed on the guest network interface while a public port answers'] + (['headless T3 server: install, no-op, killed process restarted, stopped server started by the recovery timer, started at boot with nobody logged in, managed update policy, its CPU/I/O/memory reserve, agent scopes started from its environment in the agents slice under the managed limits and surviving its restart, the headless browser of the web profile launched from its environment, a pairing code minted by the pinned CLI, the idle probe reading its state, answering within the boot limit after an unclean power cycle'] if t3 else []) + (['desktop T3 app: switch from headless keeping ~/.t3, auto-login after reboot, serving on loopback only, stopped app started by the recovery timer'] if t3 and DESKTOP else []), 'unverified': ['Tailscale', 'closing public SSH over a tailnet session', 'paired T3', 'Beszel agent/private metrics', 'full remote bootstrap'] + ([] if DESKTOP else ['desktop session (FLEET_TEST_DESKTOP=1)'])}), flush=True)
     finally:
         # Preserve failure evidence on disk before terminating the disposable VM.
         # This is fixture cleanup, not a claimed power-loss acceptance test.
@@ -481,6 +487,38 @@ def wait_for(ssh, command, seconds, message):
 
 def answers(unit):
     return f'XDG_RUNTIME_DIR=/run/user/1000 systemctl --user is-active --quiet {unit} && curl --fail --silent --max-time 10 http://127.0.0.1:3773/.well-known/t3/environment | grep -q environmentId'
+
+
+def guest(log):
+    return subprocess.Popen(['qemu-system-x86_64', '-enable-kvm', '-cpu', 'host', '-smp', '2', '-m', '4096', '-display', 'none', '-serial', 'stdio', '-drive', f'file={ROOT}/guest.qcow2,if=virtio', '-drive', f'file={ROOT}/seed.img,format=raw,if=virtio', '-netdev', 'user,id=net0,hostfwd=tcp:127.0.0.1:2222-:22' + ''.join(f',hostfwd=tcp:127.0.0.1:{port}-:{port}' for port in (TAILNET_ONLY_PORT, PUBLIC_PORT)), '-device', 'virtio-net-pci,netdev=net0'], stdout=log, stderr=log)
+
+
+def power_cycle(vm, log, ssh):
+    """Stop the guest the way a power toggle does, then start it again on the
+    same disk. A `reboot` lets systemd shut down; this does not. The returned
+    process is the one the fixture's cleanup ends."""
+    vm.terminate()
+    try:
+        vm.wait(timeout=15)
+    except subprocess.TimeoutExpired:
+        vm.kill()
+        vm.wait()
+    started = guest(log)
+    wait_for(ssh, 'true', 240, 'the guest did not answer SSH after an unclean power cycle')
+    return started
+
+
+def after_unclean_boot(ssh):
+    """The headless server serves within t3Service.bootServingSeconds of an
+    unclean boot, with nobody logged in and the login keyring never unlocked."""
+    limit = json.loads(Path('/workspace/ansible/ubuntu/policy.json').read_text())['t3Service']['bootServingSeconds']
+    wait_for(ssh, answers(SERVER), limit, f'the headless T3 server did not answer within {limit} seconds of an unclean boot')
+    started = int(user(ssh, f'systemctl --user show {SERVER} -p ActiveEnterTimestampMonotonic --value').stdout.strip())
+    uptime = float(run(ssh + ['cut -d" " -f1 /proc/uptime']).stdout)
+    serving = uptime - started / 1_000_000
+    assert 0 < serving <= limit, f'the server was serving {serving:.0f} seconds after the unclean boot, past {limit}'
+    run(ssh + ['test "$(loginctl show-user fleettest -p Linger --value)" = yes'])
+    print(f'headless T3 server answered {serving:.0f} seconds after an unclean power cycle', flush=True)
 
 
 def reboot(ssh):

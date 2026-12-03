@@ -205,6 +205,12 @@
           # exhaust; agents use disk-backed /var/tmp (aged by tasks/resources.yml).
           Environment=TMPDIR=/var/tmp
           Environment=NODE_OPTIONS=--max-old-space-size={{ sizing.agentBuildMiB }}
+          # An unattended worker leaves the login keyring locked, and the
+          # desktop app's main thread blocks forever on libsecret when
+          # Chromium's password store is the keyring. basic is a file under
+          # T3CODE_HOME, so a locked keyring never stops T3 from serving.
+          Environment=CHROMIUM_FLAGS=--password-store=basic
+          Environment=ELECTRON_PASSWORD_STORE=basic
           # Serve on loopback only: the route is tailscale serve to 127.0.0.1.
           # The running app rewrites its settings, so they are set before it
           # starts; a failure never keeps T3 from starting (worker:exposure).
