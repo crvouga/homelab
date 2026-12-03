@@ -218,13 +218,21 @@ policy. Host-wide pressure or exhausted swap can still stop a workload.
 Converge migrates the existing slice drop-ins and removes persistent and
 runtime `systemctl set-property` overrides for the declared agent slice
 properties, including pressure mode and its old threshold, on both aggregate
-and existing thread slices. It also removes pressure-property overrides for
-the designated worker user service from system.control. Reloading the user manager applies the policy
-to the active user service and slices without restarting T3 or agents. Overrides on unrelated
-units are preserved. Custom higher-priority drop-ins and ancestor policies
-remain administrator-owned: inspect them if pressure kills persist.
+and existing thread slices. It also removes a task cap on `app-t3code.slice`
+and on the designated user's `user-<uid>.slice` (a stale `TasksMax` there
+rejects forks for the whole login). It writes the declared per-user task cap
+in `user-.slice.d` and removes the `system.control` task cap, which would
+otherwise outrank that drop-in and return on the next `set-property`.
+Reloading applies the cap to the running slice. It removes pressure-property
+overrides for the designated worker user service from system.control.
+Reloading the user manager applies the policy to the active user service and
+slices without restarting T3 or agents. Overrides on unrelated units are
+preserved. Custom higher-priority drop-ins and ancestor policies remain
+administrator-owned: inspect them if pressure kills persist.
 `ubuntu:resource-safety` refuses an aggregate slice still using pressure
-killing; `worker:pressure-events` reports recent systemd-oomd agent kills
+killing, and an aggregate slice, per-server slice, `app-t3code.slice` or
+per-user slice whose task or memory cap is below the policy.
+`worker:pressure-events` reports recent systemd-oomd agent kills
 separately from pressure-guard interventions.
 
 The disposable VM checks this migration with active slices and both forms
