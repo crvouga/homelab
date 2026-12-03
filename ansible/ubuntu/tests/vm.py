@@ -344,7 +344,8 @@ ssh_keys:
         run(ssh + ['mkdir -p baseline && mkdir -p work && printf preserved > work/uncommitted'])
         archive = subprocess.run(['tar', '-C', '/workspace/ansible/ubuntu', '-cf', '-', '.'], capture_output=True, check=True).stdout
         subprocess.run(ssh + ['tar -C baseline -xf -'], input=archive, capture_output=True, check=True)
-        setup = run(ssh + ['cd baseline && ansible-playbook tests/fixture.yml'])
+        fixture_setup = 'cd baseline && ansible-playbook tests/fixture.yml'
+        setup = run(ssh + [fixture_setup])
         (ROOT / 'fixture-setup.log').write_text(setup.stdout + setup.stderr)
         print('fixture setup ready: files installed; package timers disabled; existing transactions finished', flush=True)
         command = "cd baseline && ansible-playbook baseline.yml --extra-vars '" + json.dumps({'development_user': 'fleettest', 'development_uid': 1000, 'development_home': HOME, 'tailscale_address': '100.64.0.2', 'ssh_port': 22, 'worker_exposure': EXPOSURE, 'worker_tool_profiles': ['web']}) + "'"
@@ -377,6 +378,11 @@ done
         # loads, but keeps SSH open rather than lock the test out.
         run(ssh + ['sudo sshd -T | grep -qx "passwordauthentication no" && sudo sshd -T | grep -qx "permitrootlogin no" && sudo nft list table inet personal_fleet | grep -q "policy drop" && sudo nft list table inet personal_fleet | grep -q public-ssh'])
         assert holds_tailnet_only(ssh), 'the firewall the play loaded holds no tailnet-only rule for the declared port'
+        # Baseline enables Ubuntu's update timers. Restore the fixture's
+        # package isolation after its final apply, before the reboot and
+        # memory checks. The play also waits for any transaction that started.
+        setup = run(ssh + [fixture_setup])
+        (ROOT / 'fixture-before-reboot.log').write_text(setup.stdout + setup.stderr)
         # Keep the live migration checks above on the original user manager.
         # Start a fresh one with the baseline's I/O delegation before testing T3.
         reboot(ssh)
