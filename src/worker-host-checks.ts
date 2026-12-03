@@ -204,7 +204,7 @@ async function recoveryChecks(
         : 'The T3 desktop app runs as an enabled session service with automatic crash recovery.'
     )
   );
-  checks.push(await t3HealthCheck(run, features.session));
+  checks.push(await t3HealthCheck(run));
   checks.push(await wipGuardCheck(run));
   checks.push(await t3StabilityCheck(run, userInfo().homedir));
   checks.push(
@@ -269,32 +269,21 @@ export async function serviceRecoveryCheck(run: Runner): Promise<Check> {
   );
 }
 
-/** Seconds from this boot until T3's unit became active, or null when the
- * clock cannot be read. The unit's monotonic start is measured from boot. */
-export async function bootToServingSeconds(
-  run: Runner,
-  session: 'desktop' | 'headless' = 'desktop'
-): Promise<number | null> {
-  const started = await run([
-    'systemctl',
-    '--user',
-    'show',
-    '--property=ActiveEnterTimestampMonotonic',
-    '--value',
-    t3Unit(session),
+/** The retained first successful loopback probe, measured from this boot. */
+async function bootToServingSeconds(run: Runner): Promise<number | null> {
+  const marker = await run([
+    'cat',
+    `/run/user/${userInfo().uid}/personal-t3-boot-readiness-ms`,
   ]);
-  const entered = Number(started.stdout.trim());
-  if (!started.ok || !Number.isSafeInteger(entered) || entered <= 0)
-    return null;
-  return entered / 1_000_000;
+  const value = marker.stdout.trim();
+  const milliseconds = Number(value);
+  return marker.ok && /^\d+$/.test(value) && Number.isSafeInteger(milliseconds)
+    ? milliseconds / 1000
+    : null;
 }
 
-/** The server answers its local API now, not merely that a process exists,
- * with unit activation checked against the boot-serving limit. */
-export async function t3HealthCheck(
-  run: Runner,
-  session: 'desktop' | 'headless' = 'desktop'
-): Promise<Check> {
+/** Check the current server independently of the boot readiness record. */
+export async function t3HealthCheck(run: Runner): Promise<Check> {
   const probe = await run(
     [
       'curl',
@@ -307,9 +296,7 @@ export async function t3HealthCheck(
     { timeoutMs: 15_000 }
   );
   const answers = probe.ok && hasEnvironmentIdentity(probe.stdout);
-  const boot = answers
-    ? await bootServing(run, session)
-    : { late: false, summary: '' };
+  const boot = answers ? await bootServing(run) : { late: false, summary: '' };
   const ok = answers && !boot.late;
   return {
     id: 'worker:t3-health',
@@ -321,7 +308,7 @@ export async function t3HealthCheck(
       ? {
           remedy: {
             action: boot.late
-              ? 'The T3 unit activated later than t3Service.bootServingSeconds in ansible/ubuntu/policy.json. Read the journal of the T3 unit and of personal-worker-recovery for what delayed the start after boot.'
+              ? 'The first successful T3 loopback probe was later than t3Service.bootServingSeconds in ansible/ubuntu/policy.json. Read the journal of the T3 unit and of personal-worker-recovery for what delayed the start after boot.'
               : 'Apply the approved converge revision over verified SSH, then rerun check --workers. No password prompt or state reset is attempted by health.',
           },
         }
@@ -342,22 +329,22 @@ function hasEnvironmentIdentity(response: string): boolean {
   }
 }
 
-/** Compare the unit activation time with the boot-serving deadline. */
+/** Compare the first successful loopback probe with the boot-serving deadline. */
 async function bootServing(
-  run: Runner,
-  session: 'desktop' | 'headless'
+  run: Runner
 ): Promise<{ late: boolean; summary: string }> {
   const limit = policy.t3Service.bootServingSeconds;
-  const serving = await bootToServingSeconds(run, session);
-  if (serving === null) return { late: false, summary: '' };
+  const serving = await bootToServingSeconds(run);
+  if (serving === null)
+    return { late: false, summary: ' Boot readiness was not measured.' };
   if (serving > limit)
     return {
       late: true,
-      summary: `T3_BOOT_SERVING_LATE: The T3 unit activated ${serving} seconds after boot, past the ${limit} seconds a worker is given to serve after a power loss.`,
+      summary: `T3_BOOT_SERVING_LATE: The first successful T3 loopback probe was ${serving} seconds after boot, past the ${limit} seconds a worker is given to serve after a power loss.`,
     };
   return {
     late: false,
-    summary: ` The T3 unit activated ${serving} seconds after boot (at most ${limit}).`,
+    summary: ` The first successful T3 loopback probe was ${serving} seconds after boot (at most ${limit}).`,
   };
 }
 

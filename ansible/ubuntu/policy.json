@@ -101,7 +101,8 @@
     "restartBackoffMaxSeconds": 1800,
     "watchdogLogLines": 4000,
     "hangSnapshotsKept": 10,
-    "bootServingSeconds": 180
+    "bootServingSeconds": 180,
+    "bootProbeIntervalSeconds": 5
   },
   "t3Stability": {
     "maxRestarts24h": 3,
