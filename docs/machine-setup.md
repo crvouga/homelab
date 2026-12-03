@@ -494,3 +494,11 @@ verify the external owner's command from home and a project before removing
 the old installation. Restart login shells after migrating PATH; restart a
 background app only after its active turns have drained. Run setup on the
 manager and every worker to migrate their shell files.
+
+In a fresh Bash or Zsh login shell, run `type -a <command>` from home,
+an ordinary repository, and a new worktree. If the first result is a mise
+shim, look for the external executable in the other results. If one exists,
+add its directory before the shims in the shell startup file and verify the
+command again. If the shim is the only match, use T3 Code or the chosen
+meta-harness to make the executable available before retiring the old install.
+Verify a new turn in T3 Code separately from the shell checks.

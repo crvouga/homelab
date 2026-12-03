@@ -1438,13 +1438,11 @@ def main(argv):
         else:
             log(event='user_cache_cleanup_failed')
     if args.mise:
-        installs = os.path.join(home, '.local', 'share', 'mise', 'installs')
-        before_mise = size_of(installs)
-        prune = [args.mise, 'prune', '--yes']
+        # An unused mise version may still be the only copy of a retired harness.
+        prune = [args.mise, 'prune', '--configs', '--yes']
         if args.user:
             prune = ['runuser', '-u', args.user, '--', 'env', f'HOME={home}'] + prune
         command(prune, args.dry_run, 'mise_prune')
-        categories['mise'] = max(0, before_mise - size_of(installs))
     if not args.home_only and not args.no_docker:
         before_docker = free_bytes('/')
         # A disposable node prunes everything no container uses on every run.
