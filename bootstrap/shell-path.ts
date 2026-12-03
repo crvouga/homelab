@@ -25,7 +25,7 @@ export function miseDataDir(
 
 function persistWindowsPath(bin: string, shims: string): void {
   const script =
-    "$paths = @($env:WORKSPACE_TOOL_SHIMS, $env:WORKSPACE_TOOL_BIN); $old = [Environment]::GetEnvironmentVariable('Path', 'User'); $new = (($paths + ($old -split ';') | Where-Object { $_ } | Select-Object -Unique) -join ';'); [Environment]::SetEnvironmentVariable('Path', $new, 'User')";
+    "$paths = @($env:WORKSPACE_TOOL_BIN, $env:WORKSPACE_TOOL_SHIMS); $old = [Environment]::GetEnvironmentVariable('Path', 'User'); $new = (($paths + ($old -split ';') | Where-Object { $_ } | Select-Object -Unique) -join ';'); [Environment]::SetEnvironmentVariable('Path', $new, 'User')";
   const result = spawnSync(
     'powershell.exe',
     ['-NoProfile', '-Command', script],
@@ -50,20 +50,9 @@ export function configurePosixShellPath(
   home = homedir(),
   zdotdir = process.env['ZDOTDIR'] || home
 ): void {
-  // Earlier releases put a worker's agent launchers before the shims; what
-  // they wrote is removed wherever it stands.
-  const agents = join(
-    home,
-    '.local',
-    'share',
-    'personal',
-    'fleet',
-    'agent-commands'
-  );
   const quote = (value: string) => `'${value.replaceAll("'", "'\\''")}'`;
-  const paths = quote(`${shims}:${bin}`);
-  const legacy = `# homelab toolchain\nexport PATH=${paths}:"$PATH"`;
-  const block = `# homelab toolchain\ncase ":$PATH:" in\n  *${quote(`:${shims}:${bin}:`)}*) ;;\n  *) export PATH=${paths}:"$PATH" ;;\nesac`;
+  const paths = quote(`${bin}:${shims}`);
+  const block = `# homelab toolchain\ncase ":$PATH:" in\n  *${quote(`:${bin}:${shims}:`)}*) ;;\n  *) export PATH=${paths}:"$PATH" ;;\nesac`;
   const targets = new Set([
     join(home, '.profile'),
     ...['.bash_profile', '.bash_login']
@@ -73,41 +62,27 @@ export function configurePosixShellPath(
     join(zdotdir, '.zshenv'),
     join(zdotdir, '.zshrc'),
   ]);
-  // Version managers and vendor installers (nvm, a native Claude installer's
-  // ~/.local/bin) prepend their own directories later in these files; the
-  // last line puts the pinned shims back in front, so every shell and the
-  // apps that inherit its PATH (T3) run the locked tool versions.
-  // Guarded like the block above so nested shells do not grow PATH.
-  const unguarded = `${TAIL_MARKER}\nexport PATH=${quote(shims)}:"$PATH"\n`;
-  const agentsFirst = (marker: string) =>
-    `${marker}\nif [ -d ${quote(agents)} ]; then\n  case "$PATH" in\n    ${quote(agents)}:*) ;;\n    *) export PATH=${quote(agents)}:"$PATH" ;;\n  esac\nfi\n`;
-  const earlierHead = `${block}\n${agentsFirst(AGENTS_MARKER)}`;
-  const shimsOnly = `${TAIL_MARKER}\ncase "$PATH" in\n  ${quote(shims)}:*) ;;\n  *) export PATH=${quote(shims)}:"$PATH" ;;\nesac\n`;
-  const earlierTail = `${TAIL_MARKER}\ncase "$PATH" in\n  ${quote(shims)}:*|${quote(agents)}:${quote(shims)}:*) ;;\n  *) export PATH=${quote(shims)}:"$PATH" ;;\nesac\n${agentsFirst(AGENTS_TAIL_MARKER)}`;
-  const head = block;
-  const tail = shimsOnly;
   for (const path of targets) {
     const current = existsSync(path) ? readFileSync(path, 'utf8') : '';
-    // What this and every earlier release wrote, wherever it stands.
-    const body = [
-      earlierHead,
-      earlierTail,
-      `${block}\n`,
-      legacy,
-      shimsOnly,
-      unguarded,
-    ].reduce((text, earlier) => text.split(earlier).join(''), current);
-    const next = `${head}\n${body.replace(/\n*$/, '\n')}${tail}`;
+    const body = removeManagedPathBlocks(current);
+    // User/vendor PATH edits later in the file keep their precedence. Never
+    // force retired harness shims in front of an externally installed CLI.
+    const next = `${block}\n${body.replace(/\n*$/, '\n')}`;
     if (next === current) continue;
     mkdirSync(dirname(path), { recursive: true });
     writeFileSync(path, next);
   }
 }
 
-const TAIL_MARKER = '# pinned tool shims first (homelab, keep this last)';
-const AGENTS_MARKER = "# a worker's agent commands (homelab)";
-const AGENTS_TAIL_MARKER =
-  "# a worker's agent commands before them (homelab, keep this last)";
+/** Remove complete blocks written by this toolchain and its earlier names,
+ * including old launcher precedence. Leave unmarked user configuration alone.
+ */
+function removeManagedPathBlocks(text: string): string {
+  return text.replace(
+    /^# (?:homelab toolchain|dev-fleet toolchain|crvouga\/workspace toolchain|pinned tool shims first \((?:homelab|dev-fleet|crvouga\/workspace), keep this last\)|a worker's agent commands(?: before them)? \((?:homelab|dev-fleet)(?:, keep this last)?\))\n(?:export PATH=[^\n]*\n?|case [\s\S]*?^esac\n?|if [\s\S]*?^fi\n?)/gm,
+    ''
+  );
+}
 
 export function configureShellPath(): void {
   const bin = join(homedir(), '.local', 'bin');
@@ -119,8 +94,17 @@ export function configureShellPath(): void {
   configurePosixShellPath(bin, shims);
   const fishQuote = (value: string) =>
     `'${value.replaceAll('\\', '\\\\').replaceAll("'", "\\'")}'`;
+  const fish = join(homedir(), '.config/fish/config.fish');
+  if (existsSync(fish)) {
+    const current = readFileSync(fish, 'utf8');
+    const next = current.replace(
+      /^# (?:homelab|dev-fleet|crvouga\/workspace) toolchain\nfish_add_path --prepend [^\n]*\n?/gm,
+      ''
+    );
+    if (next !== current) writeFileSync(fish, next);
+  }
   appendOnce(
-    join(homedir(), '.config/fish/config.fish'),
-    `# homelab toolchain\nfish_add_path --prepend ${fishQuote(shims)} ${fishQuote(bin)}`
+    fish,
+    `# homelab toolchain\nfish_add_path --prepend ${fishQuote(bin)} ${fishQuote(shims)}`
   );
 }
