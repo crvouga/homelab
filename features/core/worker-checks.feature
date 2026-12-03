@@ -153,27 +153,27 @@ Feature: What is measured on a worker
   Rule: T3 serves within the boot limit, and a late start is a failure even when it answers now
     A power loss is recovered when the local API answers and the unit became
     active within t3Service.bootServingSeconds of the boot. The unit's
-    monotonic start and /proc/uptime are the same clock.
+    monotonic activation timestamp is measured from boot.
 
-    Scenario: A T3 that answers and was serving soon after boot passes, and the check names the time
+    Scenario: A T3 that answers and started soon after boot passes even hours later
       Given these commands print:
         | command                                                                                      | prints                                           |
         | curl --fail --silent --max-time 10 http://127.0.0.1:3773/.well-known/t3/environment         | {"environmentId":"env","serverVersion":"0.1.9"} |
         | systemctl --user show --property=ActiveEnterTimestampMonotonic --value t3code-desktop.service | 30000000                                         |
-        | cat /proc/uptime                                                                             | 90.0 80.0                                        |
+        | cat /proc/uptime                                                                             | 7230.0 80.0                                        |
       When the health of T3 is checked
       Then the check "worker:t3-health" passes
-      And the summary of the check "worker:t3-health" mentions "serving 60 seconds after boot"
+      And the summary of the check "worker:t3-health" mentions "activated 30 seconds after boot"
 
     Scenario: A T3 that answers later than the boot limit fails with the time
       Given these commands print:
         | command                                                                                      | prints                                           |
         | curl --fail --silent --max-time 10 http://127.0.0.1:3773/.well-known/t3/environment         | {"environmentId":"env","serverVersion":"0.1.9"} |
-        | systemctl --user show --property=ActiveEnterTimestampMonotonic --value t3code-desktop.service | 30000000                                         |
+        | systemctl --user show --property=ActiveEnterTimestampMonotonic --value t3code-desktop.service | 370000000                                        |
         | cat /proc/uptime                                                                             | 400.0 10.0                                       |
       When the health of T3 is checked
       Then the check "worker:t3-health" fails
-      And the summary of the check "worker:t3-health" mentions "T3_BOOT_SERVING_LATE: T3 was serving 370 seconds after boot"
+      And the summary of the check "worker:t3-health" mentions "T3_BOOT_SERVING_LATE: The T3 unit activated 370 seconds after boot"
 
     Scenario: A T3 that does not answer fails, whatever the boot clock says
       Given the command "curl --fail --silent --max-time 10 http://127.0.0.1:3773/.well-known/t3/environment" fails

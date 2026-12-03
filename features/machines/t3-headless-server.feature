@@ -96,8 +96,7 @@ Feature: A headless worker runs the pinned T3 server, with no display
     from serving. The RDP credential stays in the volatile session keyring.
     Then "ansible/ubuntu/t3-desktop.yml" declares the unit "t3code-desktop.service" with these lines:
       | PartOf=graphical-session.target                            |
-      | ExecStart="{{ t3_desktop_dir }}/t3code" --ozone-platform=x11 |
-      | Environment=CHROMIUM_FLAGS=--password-store=basic          |
+      | ExecStart="{{ t3_desktop_dir }}/t3code" --ozone-platform=x11 --password-store=basic |
       | Environment=ELECTRON_PASSWORD_STORE=basic                  |
       | WantedBy=graphical-session.target                          |
 
