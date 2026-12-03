@@ -1605,7 +1605,7 @@ const GENERATED: Record<string, () => Promise<string>> = {
     const rows: string[][] = [];
     for (const path of await files('ansible/**/*.yml'))
       for (const match of read(path).matchAll(
-        /(personal-[a-z0-9-]+\.timer)'?\n[\s\S]*?\[Timer\]\n([\s\S]*?)\[Install\]/g
+        /^[ \t]*(?:- )?dest: [^\n]*\/(personal-[a-z0-9-]+\.timer)'?\n[\s\S]*?\[Timer\]\n([\s\S]*?)\[Install\]/gm
       ))
         rows.push([
           `\`${match[1]!}\``,

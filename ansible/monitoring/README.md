@@ -223,3 +223,20 @@ References: [agent](https://beszel.dev/guide/agent-installation),
 [systemd](https://beszel.dev/guide/systemd),
 [network monitors](https://beszel.dev/guide/network-monitors),
 [backup API](https://pocketbase.io/docs/api-backups/).
+
+### Worker T3 stability
+
+In a worker's **Systemd Services** panel, a failed `personal-t3-stability`
+means the watchdog crossed the restart or slow-probe limits in
+`ansible/ubuntu/policy.json`, or its log could not be read. The worker
+recomputes the verdict every minute from the latest 24 hours. Beszel
+refreshes service data every ten minutes. A successful measurement clears
+the failure, and Beszel may hide the successful oneshot.
+
+Use `homelab check --workers --json` for the per-worker restart count and
+`worker:t3-stability` for the reason and available hang snapshots. Beszel's
+[service monitoring](https://beszel.dev/guide/systemd) reports service state.
+Its [agent configuration](https://beszel.dev/guide/environment-variables)
+has no custom-metric input, so the numeric restart chart remains open. A
+separate exporter would require a collector and dashboard that support its
+metrics.
