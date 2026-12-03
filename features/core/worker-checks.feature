@@ -150,33 +150,42 @@ Feature: What is measured on a worker
       Then the check "worker:service-recovery" fails
       And the summary of the check "worker:service-recovery" mentions "WORKER_RECOVERY_TIMER_INACTIVE"
 
-  Rule: T3 serves within the boot limit, and a late start is a failure even when it answers now
-    A power loss is recovered when the local API answers and the unit became
-    active within t3Service.bootServingSeconds of the boot. The unit's
-    monotonic activation timestamp is measured from boot.
+  Rule: The first successful T3 response measures boot readiness
+    The retained observation measures elapsed time since boot. The check
+    also probes the current loopback API.
 
-    Scenario: A T3 that answers and started soon after boot passes even hours later
-      Given these commands print:
-        | command                                                                                      | prints                                           |
-        | curl --fail --silent --max-time 10 http://127.0.0.1:3773/.well-known/t3/environment         | {"environmentId":"env","serverVersion":"0.1.9"} |
-        | systemctl --user show --property=ActiveEnterTimestampMonotonic --value t3code-desktop.service | 30000000                                         |
-        | cat /proc/uptime                                                                             | 7230.0 80.0                                        |
+    Background:
+      Given the command "curl --fail --silent --max-time 10 http://127.0.0.1:3773/.well-known/t3/environment" prints '{"environmentId":"env","serverVersion":"0.1.9"}'
+
+    Scenario Outline: A ready T3 keeps its original boot time hours later
+      Given the first successful T3 loopback probe was recorded at 30000 milliseconds after boot
+      And these commands print:
+        | command                                                                                      | prints    |
+        | cat /proc/uptime                                                                             | 7230.0 80 |
+        | systemctl --user show --property=ActiveEnterTimestampMonotonic --value t3code-desktop.service | <entered> |
       When the health of T3 is checked
       Then the check "worker:t3-health" passes
-      And the summary of the check "worker:t3-health" mentions "activated 30 seconds after boot"
+      And the summary of the check "worker:t3-health" mentions "first successful T3 loopback probe was 30 seconds after boot"
 
-    Scenario: A T3 that answers later than the boot limit fails with the time
-      Given these commands print:
-        | command                                                                                      | prints                                           |
-        | curl --fail --silent --max-time 10 http://127.0.0.1:3773/.well-known/t3/environment         | {"environmentId":"env","serverVersion":"0.1.9"} |
-        | systemctl --user show --property=ActiveEnterTimestampMonotonic --value t3code-desktop.service | 370000000                                        |
-        | cat /proc/uptime                                                                             | 400.0 10.0                                       |
+      Examples:
+        | entered    |
+        | 30000000   |
+        | 7200000000 |
+
+    Scenario: A T3 that first answers after the boot limit fails with the time
+      Given the first successful T3 loopback probe was recorded at 370000 milliseconds after boot
       When the health of T3 is checked
       Then the check "worker:t3-health" fails
-      And the summary of the check "worker:t3-health" mentions "T3_BOOT_SERVING_LATE: The T3 unit activated 370 seconds after boot"
+      And the summary of the check "worker:t3-health" mentions "T3_BOOT_SERVING_LATE: The first successful T3 loopback probe was 370 seconds after boot"
 
-    Scenario: A T3 that does not answer fails, whatever the boot clock says
-      Given the command "curl --fail --silent --max-time 10 http://127.0.0.1:3773/.well-known/t3/environment" fails
+    Scenario: A worker upgraded during this boot can report current T3 health
+      When the health of T3 is checked
+      Then the check "worker:t3-health" passes
+      And the summary of the check "worker:t3-health" mentions "Boot readiness was not measured."
+
+    Scenario: A T3 that stops answering fails even after an early start
+      Given the first successful T3 loopback probe was recorded at 30000 milliseconds after boot
+      And the command "curl --fail --silent --max-time 10 http://127.0.0.1:3773/.well-known/t3/environment" fails
       When the health of T3 is checked
       Then the check "worker:t3-health" fails
 

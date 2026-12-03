@@ -19,11 +19,38 @@
     mode: '0755'
   loop:
     - t3-health.sh
+    - t3-boot-readiness.py
     - t3-hang-snapshot.sh
     - t3-listener.py
     - t3-idle.py
     - t3-renderers.py
     - t3-local-only.py
+- name: Declare the boot-time T3 readiness probe
+  ansible.builtin.copy:
+    dest: '{{ development_home }}/.config/systemd/user/personal-t3-boot-readiness.service'
+    owner: '{{ development_user }}'
+    mode: '0600'
+    content: |
+      # Managed by personal converge: ansible/ubuntu/t3-boot-readiness.py
+      [Unit]
+      Description=Record the first successful T3 API probe after boot
+      ConditionPathExists=!%t/personal-t3-boot-readiness-ms
+      [Service]
+      ExecStart=/usr/bin/python3 -I -B /usr/local/lib/personal-fleet/t3-boot-readiness.py %t/personal-t3-boot-readiness-ms {{ t3Service.bootProbeIntervalSeconds }}
+      Restart=on-failure
+      RestartSec={{ t3Service.bootProbeIntervalSeconds }}
+      [Install]
+      WantedBy=default.target
+- name: Enable T3 readiness measurement for the next boot
+  become: true
+  become_user: '{{ development_user }}'
+  environment:
+    XDG_RUNTIME_DIR: '/run/user/{{ development_uid }}'
+  ansible.builtin.systemd_service:
+    scope: user
+    name: personal-t3-boot-readiness.service
+    daemon_reload: true
+    enabled: true
 - name: Declare bounded recovery of the worker T3 desktop app
   ansible.builtin.copy:
     dest: '{{ development_home }}/.config/systemd/user/personal-worker-recovery.service'
