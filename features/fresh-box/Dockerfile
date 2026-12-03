@@ -6,7 +6,7 @@
 # boxes.ts passes the release under test). Test tooling only; never a fleet
 # node image.
 ARG RELEASE=26.04
-FROM ubuntu:26.04@sha256:2431ef40ba297198424288808116592542a461063c4abe97e2bbe048582b8d49 AS ubuntu-26.04
+FROM ubuntu:26.04@sha256:a8417def3fc37c2d8cf513fe69ef871d415a45a27847779fae461c5047710edd AS ubuntu-26.04
 FROM ubuntu:24.04@sha256:261d8cb462e9e7dba34577fd5e443220b1d9cc650157958bbab4523a5c5124e2 AS ubuntu-24.04
 # hadolint ignore=DL3006
 FROM ubuntu-${RELEASE}
