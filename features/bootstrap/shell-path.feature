@@ -1,9 +1,9 @@
-Feature: The pinned tools are first on the PATH of every shell
+Feature: User and vendor commands remain independent of the shared toolchain
   Persistent shims make the same tool commands work in interactive shells,
   in agents and in the apps that inherit a shell's PATH. Setting the PATH up
   is repeatable and never rewrites what a person put in a startup file.
 
-  Rule: Every shell finds the pinned shims first
+  Rule: Every shell finds the toolchain without overriding vendor commands
     In these scenarios {home}, {shims} and {tools} stand for the directories
     of the background, and {pinned directories} for the shims and the tools
     as one PATH entry, quoted for the shell.
@@ -53,11 +53,11 @@ Feature: The pinned tools are first on the PATH of every shell
         """
         fleet-tool; zsh -c 'fleet-tool; print -r -- "$PATH"'
         """
-      And it prints the line "managedmanaged{shims}:{tools}:/usr/bin:/bin"
+      And it prints the line "managedmanaged{tools}:{shims}:/usr/bin:/bin"
       And it prints nothing to standard error
 
     @bash
-    Scenario: Pinned shims stay first even after later PATH edits in the same file
+    Scenario: Vendor PATH edits retain precedence after repeated setup
       A version manager or a vendor's installer prepends its own directory
       later in the file.
       Given "fleet-tool" in the directory "stray" of the home directory prints "stray"
@@ -69,11 +69,11 @@ Feature: The pinned tools are first on the PATH of every shell
       When the shell PATH is set up again
       Then ".bashrc" in the home directory is unchanged
       And a noninteractive Bash with the PATH "/usr/bin:/bin" that reads ".bashrc" on startup can run "fleet-tool"
-      And it prints "managed"
+      And it prints "stray"
 
-  Rule: No agent command comes before the pinned shims
+  Rule: Retired fleet launchers are not added to PATH
     Coding agents are T3's to install and update, so no directory of the
-    fleet's own launchers stands before the shims.
+    fleet's own launchers is added to PATH.
 
     Background:
       Given a home directory with the tool directory "tool's bin" and the shims directory "tool shims"
@@ -85,3 +85,24 @@ Feature: The pinned tools are first on the PATH of every shell
       When the shell PATH is set up
       Then a noninteractive Bash with the PATH "/usr/bin:/bin" that reads ".bashrc" on startup can run "fleet-tool"
       And it prints "managed"
+
+
+    @bash
+    Scenario: An external harness wins over a retired mise shim
+      Given "claude" in the shims directory prints "broken-shim"
+      And "claude" in the directory "tool's bin" of the home directory prints "vendor"
+      And ".bashrc" in the home directory reads:
+        """
+        # user config
+        # pinned tool shims first (dev-fleet, keep this last)
+        case "$PATH" in
+          '{shims}':*) ;;
+          *) export PATH='{shims}':"$PATH" ;;
+        esac
+        """
+      And the shell PATH has been set up
+      When the shell PATH is set up again
+      Then ".bashrc" in the home directory is unchanged
+      And ".bashrc" in the home directory contains "# user config"
+      And a noninteractive Bash with the PATH "/usr/bin:/bin" that reads ".bashrc" on startup can run "claude"
+      And it prints "vendor"

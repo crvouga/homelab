@@ -483,3 +483,14 @@ cannot bind one address is held to the tailnet with `tailnetOnlyPorts`. See
 The source-owned `worker-auth.ts` timer renews the worker's existing Vault token
 and can restore the declared GitHub account from its authorized Vault service
 credential, without copying another machine's login directory.
+
+## Handing agent commands to their external owner
+
+Shell setup removes historical homelab, dev-fleet and workspace PATH blocks,
+places the user bin directory ahead of mise shims, and preserves later vendor
+PATH additions. Coding-agent executables and credentials belong to T3 Code or
+the chosen meta-harness. A removed mise pin does not install a replacement:
+verify the external owner's command from home and a project before removing
+the old installation. Restart login shells after migrating PATH; restart a
+background app only after its active turns have drained. Run setup on the
+manager and every worker to migrate their shell files.
