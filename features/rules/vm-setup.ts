@@ -4,12 +4,16 @@ import {
   vmContainerArguments,
   type VmHost,
 } from '../../ansible/ubuntu/tests/fixture';
+import { buildVmImage } from '../../ansible/ubuntu/tests/run-vm';
 import type { DataTable } from '../support/gherkin';
 import { rules, type RulesWorld } from './steps';
 
 const { Given, When, Then } = rules;
 interface Setup {
   host?: VmHost;
+  localImageId?: string;
+  imageResolution?: string;
+  imageCommands?: string[];
   input?: Parameters<typeof vmContainerArguments>[0];
   problem?: string | undefined;
   arguments?: string[];
@@ -66,4 +70,31 @@ When('the VM container command is prepared', (world) => {
 });
 Then('the VM container arguments are:', (world, table: DataTable) => {
   expect(setup(world).arguments).toEqual(table.list());
+});
+
+Given(
+  'Docker returns {string} for the VM tooling image',
+  (world, id: string) => {
+    setups.set(world, { localImageId: id, imageCommands: [] });
+  }
+);
+When(
+  'the VM tooling image is built from {string} with tag {string}',
+  (world, context: string, tag: string) => {
+    const vm = setup(world);
+    try {
+      vm.imageResolution = buildVmImage(context, tag, (command, capture) => {
+        vm.imageCommands!.push(command.join(' '));
+        return capture ? vm.localImageId! + '\n' : '';
+      });
+    } catch (error) {
+      vm.imageResolution = (error as Error).message;
+    }
+  }
+);
+Then('the VM image resolution reports {string}', (world, result: string) => {
+  expect(setup(world).imageResolution).toBe(result);
+});
+Then('Docker receives these VM image commands:', (world, table: DataTable) => {
+  expect(setup(world).imageCommands).toEqual(table.list());
 });

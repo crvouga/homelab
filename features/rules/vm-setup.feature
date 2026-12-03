@@ -74,3 +74,16 @@ Feature: A disposable VM starts only from a known fixture
       | /fixture/verification:/verification:ro |
       | sha256:fixture |
       | /workspace/ansible/ubuntu/tests/vm.py |
+
+  Scenario Outline: The tooling image is resolved in the local Docker store
+    Given Docker returns "<local ID>" for the VM tooling image
+    When the VM tooling image is built from "/fixture/source/ansible/ubuntu/tests" with tag "personal-fleet-test-tools:fleet-vm-baseline.example"
+    Then the VM image resolution reports "<result>"
+    And Docker receives these VM image commands:
+      | docker build -t personal-fleet-test-tools:fleet-vm-baseline.example /fixture/source/ansible/ubuntu/tests |
+      | docker image inspect --format={{.Id}} personal-fleet-test-tools:fleet-vm-baseline.example |
+
+    Examples:
+      | local ID | result |
+      | sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa | sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa |
+      | temporary-tag | Docker did not report an immutable VM tooling image. |

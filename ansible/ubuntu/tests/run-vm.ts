@@ -12,13 +12,12 @@ import {
   writeFileSync,
 } from 'node:fs';
 import { homedir } from 'node:os';
-import { join, resolve } from 'node:path';
+import { basename, join, resolve } from 'node:path';
 import { hostFixtureProblem, vmContainerArguments } from './fixture';
 
 const MODES = ['baseline', 'bootstrap'] as const;
 type Mode = (typeof MODES)[number];
 const root = resolve(import.meta.dir, '../../..');
-const image = 'personal-fleet-test-tools';
 
 function must(command: string[], capture = false): string {
   const result = spawnSync(command[0]!, command.slice(1), {
@@ -109,19 +108,43 @@ export function run(mode: Mode): number {
       'The checkout changed during VM setup. Commit the fixture, then start a fresh run.'
     );
 
-  const imageFile = join(directory, 'image-id');
-  must([
-    'docker',
-    'build',
-    '--iidfile',
-    imageFile,
-    '-t',
-    image,
-    join(workspace, 'ansible/ubuntu/tests'),
-  ]);
-  const imageId = readFileSync(imageFile, 'utf8').trim();
+  const tag = `personal-fleet-test-tools:${basename(directory)}`;
+  try {
+    const imageId = buildVmImage(
+      join(workspace, 'ansible/ubuntu/tests'),
+      tag,
+      must
+    );
+    writeFileSync(join(directory, 'image-id'), imageId + '\n');
+    return runVmContainer(mode, revision, directory, workspace, imageId);
+  } finally {
+    spawnSync('docker', ['image', 'rm', tag], { cwd: root, stdio: 'ignore' });
+  }
+}
+
+export function buildVmImage(
+  context: string,
+  tag: string,
+  command: typeof must
+): string {
+  command(['docker', 'build', '-t', tag, context]);
+  // BuildKit's export digest can differ from the ID in Docker's local store.
+  const imageId = command(
+    ['docker', 'image', 'inspect', '--format={{.Id}}', tag],
+    true
+  ).trim();
   if (!/^sha256:[a-f0-9]{64}$/.test(imageId))
     throw new Error('Docker did not report an immutable VM tooling image.');
+  return imageId;
+}
+
+function runVmContainer(
+  mode: Mode,
+  revision: string,
+  directory: string,
+  workspace: string,
+  imageId: string
+): number {
   writeFileSync(
     join(directory, 'vm', 'setup.json'),
     JSON.stringify({
