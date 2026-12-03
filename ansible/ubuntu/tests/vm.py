@@ -415,12 +415,16 @@ done
             # stopped the way a power toggle stops a machine, then started
             # again on the same disk. The server must answer within the
             # declared boot limit with nobody logged in.
-            vm = power_cycle(vm, log, ssh)
-            after_unclean_boot(ssh)
+            vm = power_cycle(vm, log)
+            after_unclean_boot(ssh, SERVER)
         test_exposure(ssh)
         if t3 and DESKTOP:
             test_desktop(ssh, t3)
-            test_screen_sharing(ssh)
+            def cut_power():
+                nonlocal vm
+                vm = power_cycle(vm, log)
+
+            test_screen_sharing(ssh, cut_power)
         verification = Path('/verification/verify')
         if verification.exists():
             subprocess.run(ssh + ['cat > verify && chmod 700 verify'], input=verification.read_bytes(), capture_output=True, check=True, timeout=60)
@@ -428,7 +432,7 @@ done
             (ROOT / 'boot-policy-evidence.json').write_text(evidence.stdout)
             print('production boot-policy observer passed after VM reboot', flush=True)
         run(ssh + ['systemctl is-active beszel-agent.service && test \"$(sudo cat /var/lib/beszel-agent/fixture-preserved)\" = preserved'])
-        print(json.dumps({'passed': ['Ubuntu baseline apply', 'repeat no-op', 'sudoers validation', 'sleep target masked', 'reboot and fresh SSH', 'uncommitted file preserved', 'sleep/SSH drift repair and injected capacity gate', 'native Beszel agent no-op/crash/reboot with intentionally unreachable fixture hub', 'keys-only sshd without root login, and the fleet firewall loaded at apply and boot with SSH kept open while no tailnet session proves the manager path', 'tailnet-only port: its rule loaded at apply and at boot, worker:exposure passing for a listener on every address and failing for a declared port without a loaded rule, and the port closed on the guest network interface while a public port answers'] + (['headless T3 server: install, no-op, killed process restarted, stopped server started by the recovery timer, started at boot with nobody logged in, managed update policy, its CPU/I/O/memory reserve, agent scopes started from its environment in the agents slice under the managed limits and surviving its restart, the headless browser of the web profile launched from its environment, a pairing code minted by the pinned CLI, the idle probe reading its state, answering within the boot limit after an unclean power cycle'] if t3 else []) + (['desktop T3 app: switch from headless keeping ~/.t3, auto-login after reboot, serving on loopback only, stopped app started by the recovery timer'] if t3 and DESKTOP else []), 'unverified': ['Tailscale', 'closing public SSH over a tailnet session', 'paired T3', 'Beszel agent/private metrics', 'full remote bootstrap'] + ([] if DESKTOP else ['desktop session (FLEET_TEST_DESKTOP=1)'])}), flush=True)
+        print(json.dumps({'passed': ['Ubuntu baseline apply', 'repeat no-op', 'sudoers validation', 'sleep target masked', 'reboot and fresh SSH', 'uncommitted file preserved', 'sleep/SSH drift repair and injected capacity gate', 'native Beszel agent no-op/crash/reboot with intentionally unreachable fixture hub', 'keys-only sshd without root login, and the fleet firewall loaded at apply and boot with SSH kept open while no tailnet session proves the manager path', 'tailnet-only port: its rule loaded at apply and at boot, worker:exposure passing for a listener on every address and failing for a declared port without a loaded rule, and the port closed on the guest network interface while a public port answers'] + (['headless T3 server: install, no-op, killed process restarted, stopped server started by the recovery timer, started at boot with nobody logged in, managed update policy, its CPU/I/O/memory reserve, agent scopes started from its environment in the agents slice under the managed limits and surviving its restart, the headless browser of the web profile launched from its environment, a pairing code minted by the pinned CLI, the idle probe reading its state, answering within the boot limit after an unclean power cycle'] if t3 else []) + (['desktop T3 app: switch from headless keeping ~/.t3, auto-login after reboot, serving on loopback only, stopped app started by the recovery timer, T3 and RDP recovered after an unclean power cycle with the login keyring locked'] if t3 and DESKTOP else []), 'unverified': ['Tailscale', 'closing public SSH over a tailnet session', 'paired T3', 'Beszel agent/private metrics', 'full remote bootstrap'] + ([] if DESKTOP else ['desktop session (FLEET_TEST_DESKTOP=1)'])}), flush=True)
     finally:
         # Preserve failure evidence on disk before terminating the disposable VM.
         # This is fixture cleanup, not a claimed power-loss acceptance test.
@@ -493,7 +497,7 @@ def guest(log):
     return subprocess.Popen(['qemu-system-x86_64', '-enable-kvm', '-cpu', 'host', '-smp', '2', '-m', '4096', '-display', 'none', '-serial', 'stdio', '-drive', f'file={ROOT}/guest.qcow2,if=virtio', '-drive', f'file={ROOT}/seed.img,format=raw,if=virtio', '-netdev', 'user,id=net0,hostfwd=tcp:127.0.0.1:2222-:22' + ''.join(f',hostfwd=tcp:127.0.0.1:{port}-:{port}' for port in (TAILNET_ONLY_PORT, PUBLIC_PORT)), '-device', 'virtio-net-pci,netdev=net0'], stdout=log, stderr=log)
 
 
-def power_cycle(vm, log, ssh):
+def power_cycle(vm, log):
     """Stop the guest the way a power toggle does, then start it again on the
     same disk. A `reboot` lets systemd shut down; this does not. The returned
     process is the one the fixture's cleanup ends."""
@@ -503,20 +507,18 @@ def power_cycle(vm, log, ssh):
     except subprocess.TimeoutExpired:
         vm.kill()
         vm.wait()
-    started = guest(log)
-    wait_for(ssh, 'true', 240, 'the guest did not answer SSH after an unclean power cycle')
-    return started
+    return guest(log)
 
 
-def after_unclean_boot(ssh):
-    """The headless server serves within t3Service.bootServingSeconds of an
-    unclean boot, with nobody logged in and the login keyring never unlocked."""
+def after_unclean_boot(ssh, unit):
+    """Require the local API to answer within the boot policy's limit."""
     limit = json.loads(Path('/workspace/ansible/ubuntu/policy.json').read_text())['t3Service']['bootServingSeconds']
-    wait_for(ssh, answers(SERVER), limit, f'the headless T3 server did not answer within {limit} seconds of an unclean boot')
+    wait_for(ssh, answers(unit), limit, f'{unit} did not answer within {limit} seconds of an unclean boot')
     serving = float(run(ssh + ['cut -d" " -f1 /proc/uptime']).stdout)
-    assert 0 < serving <= limit, f'the server was serving {serving:.0f} seconds after the unclean boot, past {limit}'
-    run(ssh + ['test "$(loginctl show-user fleettest -p Linger --value)" = yes'])
-    print(f'headless T3 server answered {serving:.0f} seconds after an unclean power cycle', flush=True)
+    assert 0 < serving <= limit, f'{unit} answered {serving:.0f} seconds after the unclean boot, past {limit}'
+    if unit == SERVER:
+        run(ssh + ['test "$(loginctl show-user fleettest -p Linger --value)" = yes'])
+    print(f'{unit} answered {serving:.0f} seconds after an unclean power cycle', flush=True)
 
 
 def reboot(ssh):
@@ -794,7 +796,7 @@ with sqlite3.connect('busy/userdata/statev2.sqlite') as db:
 
 
 
-def test_screen_sharing(ssh):
+def test_screen_sharing(ssh, cut_power):
     """Use a full RDP client against the disposable auto-login desktop."""
     import secrets
     password = secrets.token_urlsafe(32)
@@ -839,8 +841,14 @@ export default class Observer {
     disable() { GLib.Source.remove(this.timer); }
 }
 """)
-    for _ in range(2):
-        reboot(ssh)
+    for unclean in (False, True):
+        if unclean:
+            previous_boot = run(ssh + ['cat /proc/sys/kernel/random/boot_id']).stdout
+            cut_power()
+            after_unclean_boot(ssh, APP)
+            assert run(ssh + ['cat /proc/sys/kernel/random/boot_id']).stdout != previous_boot, 'the desktop guest did not boot again'
+        else:
+            reboot(ssh)
         wait_for(ssh, cert_probe, 90, 'RDP did not recover unattended')
         assert run(ssh + [cert_probe]).stdout.strip() == fingerprint
         assert holds_tailnet_only(ssh)
@@ -879,7 +887,7 @@ python3 rdp-probe.py 127.0.0.1 {TAILNET_ONLY_PORT} >/dev/null
 move_pointer 230 250
 kill -0 "$pid"
 CLIENT"""])
-    print('RDP desktop control verified after drift repair and two reboots with the login keyring locked; the TLS probe preserved the connected client', flush=True)
+    print('RDP desktop control verified after drift repair, reboot and unclean power cycle with the login keyring locked; the TLS probe preserved the connected client', flush=True)
 
 
 def holds_tailnet_only(ssh):
