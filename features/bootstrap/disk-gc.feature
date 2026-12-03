@@ -144,10 +144,10 @@ Feature: The disk GC removes only what a node can rebuild
         | 102400 |
         | 1024   |
 
-    Scenario: Tool versions no configuration uses are pruned by mise
+    Scenario: mise forgets stale configs and keeps installed tools
       Given a stand-in for mise that records how it is run
       When the disk GC runs with the stand-in for mise
-      Then the stand-in for mise was run with "prune --yes"
+      Then the stand-in for mise was run with "prune --configs --yes"
 
     @linux
     Scenario: A worker expires stale host cache files and preserves active and unrelated files

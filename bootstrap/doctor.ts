@@ -218,7 +218,7 @@ export function worktreeTrustCheck(
     id: 'agent-worktree-trust',
     status: missing.length ? 'fail' : 'pass',
     detail: missing.length
-      ? `mise does not trust ${missing.join(', ')}; agent CLIs fail in new worktrees there. Run homelab tools sync.`
+      ? `mise does not trust ${missing.join(', ')}; mise-managed project tools can fail in new worktrees there. Run homelab tools sync.`
       : AGENT_WORKTREE_ROOTS.join(', '),
   };
 }
