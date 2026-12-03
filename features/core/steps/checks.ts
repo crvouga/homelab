@@ -10,6 +10,7 @@ import { workerAccessChecks } from '../../../src/worker-access-checks';
 import {
   serviceRecoveryCheck,
   serviceState,
+  t3HealthCheck,
 } from '../../../src/worker-host-checks';
 import {
   hangEvidence,
@@ -68,6 +69,10 @@ When(
 
 When("the worker's service recovery is checked", async (world) => {
   reported(world, [await serviceRecoveryCheck(world.commands.run)]);
+});
+
+When('the health of T3 is checked', async (world) => {
+  reported(world, [await t3HealthCheck(world.commands.run)]);
 });
 
 When('the release of the running T3 is checked', async (world) => {

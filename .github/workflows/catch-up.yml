@@ -49,13 +49,14 @@ jobs:
           since=$(date -u -d '26 hours ago' +%Y-%m-%dT%H:%M:%SZ)
           gh pr list --repo "$REPO" --state merged --base "$MAIN" --limit 100 \
             --json number,mergedAt,closingIssuesReferences \
-            --jq ".[] | select(.mergedAt >= \"$since\") | .number as \$pr | .closingIssuesReferences[] | select(.repository.owner.login + \"/\" + .repository.name == \"$REPO\") | [.number, \$pr] | @tsv" |
+            --jq ".[] | select(.mergedAt >= \"$since\") | .number as \$pr | .closingIssuesReferences[] | select(.repository.owner.login + \"/\" + .repository.name == \"$REPO\") | [.number, \$pr] | @tsv" > "$RUNNER_TEMP/merged.tsv"
           while read -r issue pr; do
-            gh issue view "$issue" --repo "$REPO" --json state \
-              --jq 'select(.state == "OPEN") | 1' | grep -q 1 || continue
+            open=$(gh issue view "$issue" --repo "$REPO" --json state \
+              --jq 'select(.state == "OPEN") | 1')
+            [ "$open" = 1 ] || continue
             gh issue close "$issue" --repo "$REPO" --reason completed --comment "Fixed by #$pr." ||
               echo "::warning::Issue #$issue could not be closed."
-          done
+          done < "$RUNNER_TEMP/merged.tsv"
   # When this fails, main is not checked and the release never starts.
   # One open issue records that, and the next green run closes it.
   queue:

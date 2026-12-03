@@ -100,7 +100,8 @@
     "restartBackoffBaseSeconds": 120,
     "restartBackoffMaxSeconds": 1800,
     "watchdogLogLines": 4000,
-    "hangSnapshotsKept": 10
+    "hangSnapshotsKept": 10,
+    "bootServingSeconds": 180
   },
   "t3Stability": {
     "maxRestarts24h": 3,

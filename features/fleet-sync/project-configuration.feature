@@ -197,8 +197,10 @@ Feature: A fleet is a project of your own, run with the published package
       Then the release is {"version":"0.23.14","revision":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb","committedAt":"2026-12-01"}
 
     Scenario: The date of a commit this checkout holds is its commit date
-      Given the commit "216147353e65e5a20c1ba588cf27eeb98b5c65f7" was made on "2026-12-02"
-      When its commit date is read
+      A shallow checkout holds only the commits it fetched, so the commit is
+      one this scenario makes, not one that happens to be in history.
+      Given a checkout made on "2026-12-02" at release "none"
+      When the date of that checkout's own commit is read
       Then the commit date is "2026-12-02"
 
     Scenario: A commit this checkout does not hold has no commit date

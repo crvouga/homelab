@@ -89,8 +89,11 @@ a blocking socket send (`wchan` `sock_alloc_send_pskb`) while the local API
 timed out, and every stop waited the full stop timeout (#501). The headless
 server (`t3code-headless.service`) is the same server without any of those
 peers: it starts at boot with nobody logged in, needs no display manager, GPU
-or desktop packages, and waits for no graphical session. Whether it also stops
-the stalls is measured on the canary, not assumed (below).
+or desktop packages, and waits for no graphical session. A desktop worker that
+stays on the desktop app stores Chromium passwords in a file
+(`--password-store=basic`), so the locked login keyring of an unattended
+session cannot block its main thread either. Whether headless also stops the
+stalls is measured on the canary, not assumed (below).
 
 What on a worker needs the desktop app, and what does not. Each row says where
 it is established:
@@ -336,6 +339,19 @@ one:
   stops with `TAILSCALE_UPGRADE_PENDING`, because upgrading an active VPN can
   drop SSH. `converge --maintenance-reboot` upgrades it to the pin in a
   detached unit and waits for the worker to answer again.
+
+After an unclean power loss a worker reaches "T3 answers on loopback" with
+no one at the machine. `t3Service.bootServingSeconds` (`ansible/ubuntu/policy.json`,
+180 seconds from the boot) is that limit, and `worker:t3-health` fails with
+`T3_BOOT_SERVING_LATE` when this boot's T3 unit became active later than
+that. The tunnel registers once the server answers; the check measures the
+loopback API, which is what the watchdog and the route both need. A desktop
+worker's unit stores Chromium passwords in a file under `T3CODE_HOME`
+(`--password-store=basic`), so a locked login keyring never blocks the T3
+path; the RDP credential stays in the volatile session keyring. The VM test
+power-cycles the guest without a clean shutdown and requires the headless
+server to answer within that limit, and the desktop path within the longer
+time a graphical auto-login takes.
 
 A package run cut off by a power loss is finished by the next sync: the
 baseline waits for the APT lock, runs `dpkg --configure -a` once (bounded to

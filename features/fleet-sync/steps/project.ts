@@ -185,6 +185,16 @@ When('its commit date is read', (world) => {
   };
 });
 
+When("the date of that checkout's own commit is read", (world) => {
+  project(world).info = {
+    name: '',
+    version: '',
+    revision: null,
+    committedAt: commitDate(project(world).revision!, project(world).package),
+    issues: null,
+  };
+});
+
 Then('the commit date is {string}', (world, date: string) => {
   expect(project(world).info?.committedAt).toBe(date);
 });
@@ -241,7 +251,7 @@ Then(
   (world, version: string, date: string) => {
     expect(project(world).release).toEqual({
       version,
-      revision: project(world).revision,
+      revision: project(world).revision ?? null,
       committedAt: date,
     });
   }
