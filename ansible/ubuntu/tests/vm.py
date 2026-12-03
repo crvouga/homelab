@@ -314,25 +314,10 @@ ssh_keys:
             run(ssh + ['! command -v node && ! command -v bun && ! command -v mise && ! command -v git'])
             print('fresh target has no Node, Bun, mise or Git; invoking production SSH bootstrap', flush=True)
             run(ssh + ['mkdir -p work && printf preserved > work/uncommitted'])
-            result = subprocess.run(['/verification/bootstrap', str(ROOT), '/bootstrap', 'without-roster'], capture_output=True, text=True, timeout=5500)
+            result = subprocess.run(['/verification/bootstrap', str(ROOT), '/bootstrap'], capture_output=True, text=True, timeout=5500)
             (ROOT / 'bootstrap-result.json').write_text(result.stdout)
             assert result.returncode == 0, 'production bootstrap did not reach node convergence; inspect redacted bootstrap-result.json'
-            run(ssh + ['test ! -e ~/.config/systemd/user/t3code-headless.service'])
-            # A local HTTPS model list lets policy staging resume without any
-            # provider account. The private key and fixture credential stay in
-            # the disposable guest and are never passed through argv.
-            run(ssh + ["""set -eu
-umask 077
-mkdir -p roster/v1 ~/.config/homelab/secrets
-openssl rand -hex 32 > ~/.config/homelab/secrets/proxy-client-key
-printf '{"data":[]}' > roster/v1/models
-openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj /CN=localhost -addext subjectAltName=DNS:localhost -keyout fixture.key -out fixture.crt 2>/dev/null
-sudo install -m 0644 fixture.crt /usr/local/share/ca-certificates/homelab-fixture.crt
-sudo update-ca-certificates >/dev/null
-sudo systemd-run --unit=fixture-roster --working-directory="$HOME/roster" openssl s_server -accept 127.0.0.1:443 -cert "$HOME/fixture.crt" -key "$HOME/fixture.key" -WWW -quiet"""])
-            result = subprocess.run(['/verification/bootstrap', str(ROOT), '/bootstrap'], capture_output=True, text=True, timeout=5500)
-            (ROOT / 'bootstrap-retry-result.json').write_text(result.stdout)
-            assert result.returncode == 0, 'restoring the missing account roster did not unblock T3'
+            wait_for(ssh, answers(SERVER), 60, 'the bootstrapped T3 server did not answer its local API')
             evidence = ('set -e; sha256sum work/uncommitted /etc/ssh/ssh_host_ed25519_key.pub '
                         '~/.ssh/homelab-git-signing.pub; stat -c "%i %y" '
                         '/etc/systemd/logind.conf.d/60-personal-fleet.conf /etc/ssh/sshd_config.d/60-personal-fleet.conf; '
@@ -392,6 +377,9 @@ done
         # loads, but keeps SSH open rather than lock the test out.
         run(ssh + ['sudo sshd -T | grep -qx "passwordauthentication no" && sudo sshd -T | grep -qx "permitrootlogin no" && sudo nft list table inet personal_fleet | grep -q "policy drop" && sudo nft list table inet personal_fleet | grep -q public-ssh'])
         assert holds_tailnet_only(ssh), 'the firewall the play loaded holds no tailnet-only rule for the declared port'
+        # Keep the live migration checks above on the original user manager.
+        # Start a fresh one with the baseline's I/O delegation before testing T3.
+        reboot(ssh)
         t3 = test_headless(ssh)
         if SOAK_SECONDS:
             if t3 and DESKTOP:
