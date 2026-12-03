@@ -752,18 +752,16 @@ with sqlite3.connect('busy/userdata/statev2.sqlite') as db:
 """)
     health = 'T3CODE_HOME=$HOME/busy /bin/sh /usr/local/lib/personal-fleet/t3-health.sh'
     marker = '/run/user/1000/personal-t3-restart-pending'
-    assert 'T3_RESTART_PENDING' in user(ssh, health).stdout
+    assert 'T3_DESKTOP_UNMANAGED' in user(ssh, health + '; test $? -eq 1').stdout
+    assert 'T3_RESTART_PENDING' in user(ssh, health + ' --apply').stdout
     first_deferred = run(ssh + [f'cat {marker}']).stdout
     user(ssh, health + ' --apply')
     assert run(ssh + [f'cat {marker}']).stdout == first_deferred
     run(ssh + [f'test "$({owner})" = {scope}'])
-    # The real timer and the apply now see the application's idle database.
-    # Either may do the handoff. Both must leave one managed listener.
-    tick = subprocess.Popen(ssh + ['systemctl --user start personal-worker-recovery.service'])
-    try:
-        play(ssh, 't3-desktop.yml', **desktop)
-    finally:
-        assert tick.wait(timeout=120) == 0
+    # A tick leaves the standalone app alone even when it has become idle.
+    user(ssh, 'systemctl --user start personal-worker-recovery.service; test $? -eq 1')
+    run(ssh + [f'test "$({owner})" = {scope}'])
+    play(ssh, 't3-desktop.yml', **desktop)
     wait_for(ssh, answers(APP), 150, 'managed app did not take over the idle desktop')
     pid = main_pid(ssh, APP)
     for _ in range(2):

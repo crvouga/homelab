@@ -355,6 +355,19 @@ API to answer within that limit. The optional desktop VM run also checks
 this limit and verifies RDP control while the login keyring is locked.
 Tunnel registration after a power cut requires separate verification.
 
+The recovery timer keeps its unit name and watchdog log across upgrades.
+It operates the managed T3 service. A missing desktop session still reports
+`T3_NO_GRAPHICAL_SESSION`. If graphical auto-login fails, restore the
+graphical session before the desktop worker can serve T3 again. The
+headless worker can recover without a display or login.
+
+A manually started desktop keeps its listener and turns until an explicit
+`converge` adopts it while idle. If convergence found it busy, rerun
+`converge` when its turns finish. Workers still running or enabling the former
+upstream `t3code.service` must finish their turns and stop and disable that
+unit before converging. Convergence removes the fleet's old coding-agent
+launcher link and leaves agent credentials in place.
+
 A package run cut off by a power loss is finished by the next sync: the
 baseline waits for the APT lock, runs `dpkg --configure -a` once (bounded to
 ten minutes) and audits again; only a database still inconsistent stops with

@@ -1,5 +1,5 @@
 ---
-- name: Enable recovery for an already verified T3 desktop app
+- name: Enable recovery for an already verified worker T3 service
   hosts: localhost
   connection: local
   become: true

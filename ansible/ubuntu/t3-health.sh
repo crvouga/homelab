@@ -5,12 +5,8 @@
 # minute by personal-worker-recovery.timer (managed by converge,
 # tasks/recovery.yml), from the stable copy the role installs beside
 # t3-idle.py.
-# - The former upstream server unit (t3code.service) is stopped and
-#   disabled: one T3 per worker.
-# - Desktop only. No graphical session: T3_NO_GRAPHICAL_SESSION; after three
-#   checks in a row the display manager is restarted so auto-login starts
-#   one, three times at most until a session is seen again. A headless
-#   worker has no session to wait for.
+# - Report a conflicting server or a missing desktop session without
+#   operating either the foreign service or the display manager.
 # - Stopped or failed: reset its start limit and start it.
 # - Running but its local API has not answered for three checks in a row:
 #   restart it, since a hung server serves no turns. The first failed check
@@ -32,8 +28,6 @@ fi
 url=http://127.0.0.1:3773/.well-known/t3/environment
 runtime="${XDG_RUNTIME_DIR:?}"
 failures="$runtime/personal-t3-health-failures"
-no_session="$runtime/personal-t3-no-session"
-display_restarts="$runtime/personal-t3-display-restarts"
 pending="$runtime/personal-t3-restart-pending"
 handoff="$runtime/personal-t3-desktop-handoff"
 restarted="$runtime/personal-t3-restarted-for"
@@ -109,34 +103,16 @@ count() {
 
 if systemctl --user is-active --quiet t3code.service ||
   systemctl --user is-enabled --quiet t3code.service; then
-  echo "Retiring the former headless T3 server."
-  if ! systemctl --user disable --now t3code.service; then
-    echo "T3_LEGACY_SERVER_RUNNING"
-    exit 1
-  fi
+  echo "T3_LEGACY_SERVER_RUNNING: retire the former upstream unit after its turns finish."
+  exit 1
 fi
 
 if [ -z "$headless" ] && ! systemctl --user is-active --quiet graphical-session.target; then
   rm -f "$failures"
-  if [ "${1:-}" = --apply ]; then
-    echo "T3_NO_GRAPHICAL_SESSION"
-    exit 0
-  fi
-  seen=$(count "$no_session")
-  echo "T3_NO_GRAPHICAL_SESSION ($seen/$limit)."
-  if [ "$seen" -ge "$limit" ]; then
-    rm -f "$no_session"
-    restarts=$(count "$display_restarts")
-    if [ "$restarts" -le "$limit" ]; then
-      echo "Restarting the display manager so auto-login starts a session ($restarts/$limit)."
-      sudo -n systemctl restart display-manager.service
-    else
-      echo "The display manager was restarted $limit times; a person must log in."
-    fi
-  fi
+  echo "T3_NO_GRAPHICAL_SESSION"
+  [ "${1:-}" = --apply ] && exit 0
   exit 1
 fi
-rm -f "$no_session" "$display_restarts"
 
 if [ -z "$headless" ]; then
   owner=$(python3 -I -B "$here/t3-listener.py") || exit 1
@@ -166,8 +142,9 @@ if [ -z "$headless" ]; then
       ;;
     exposed) record_pending ;;
     app-com.t3tools.T3Code-*.scope)
-      if [ "$(cat "$handoff" 2>/dev/null)" != "$owner" ]; then
-        printf '%s\n' "$owner" > "$handoff" || exit 1
+      if [ "${1:-}" != --apply ]; then
+        echo "T3_DESKTOP_UNMANAGED: converge to adopt the desktop after its turns finish."
+        exit 1
       fi
       if [ "$force" != --force ] && ! python3 -I -B "$here/t3-idle.py" --state "${T3CODE_HOME:-$HOME/.t3}/userdata/statev2.sqlite"; then
         record_pending
@@ -177,15 +154,11 @@ if [ -z "$headless" ]; then
       # Remeasure after the idle probe. An interrupted handoff resumes from
       # the listener that actually exists on the next invocation.
       [ "$(python3 -I -B "$here/t3-listener.py")" = "$owner" ] || exit 1
-      echo "T3_HANDOFF: stopping the idle desktop scope."
+      printf '%s\n' "$owner" > "$handoff" || exit 1
+      echo "T3_HANDOFF: stopping the desktop scope for explicit adoption."
       record_pending
-      if [ "${1:-}" = --apply ]; then
-        systemctl --user stop "$owner" || exit 1
-      else
-        systemctl --user stop --no-block "$owner" || exit 1
-      fi
-      # The application may spend its full stop timeout flushing state.
-      # Leave the stop job in systemd and resume on the next observation.
+      systemctl --user stop "$owner" || exit 1
+      # Confirm the port is free before starting the managed service.
       [ "$(python3 -I -B "$here/t3-listener.py")" = free ] || exit 0
       state=$(systemctl --user show "$owner" -p ActiveState --value)
       case "$state" in active | activating | deactivating) exit 0 ;; esac

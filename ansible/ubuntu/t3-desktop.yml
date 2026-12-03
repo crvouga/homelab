@@ -30,6 +30,8 @@
       - libxtst6
       - xdg-utils
   tasks:
+    - name: Require the former upstream server to be retired
+      ansible.builtin.import_tasks: tasks/check-legacy-t3.yml
     - name: Create the desktop application scope policy directory
       ansible.builtin.file:
         path: /etc/systemd/user/app-com.t3tools.T3Code-.scope.d
@@ -266,19 +268,6 @@
       ansible.builtin.file:
         path: '{{ development_home }}/.config/systemd/user/t3code-headless.service'
         state: absent
-    # One T3 process per worker: the desktop app. The former headless server
-    # (`t3 service install`) is retired; absent on machines that never had it.
-    - name: Retire the former headless T3 server
-      become: true
-      become_user: '{{ development_user }}'
-      environment:
-        XDG_RUNTIME_DIR: '/run/user/{{ development_uid }}'
-      ansible.builtin.systemd_service:
-        scope: user
-        name: t3code.service
-        state: stopped
-        enabled: false
-      failed_when: false
     # Starting needs the auto-login graphical session, which a machine has only
     # after its first reboot; the running state is measured after this play.
     - name: Reconcile the desktop listener with the recovery timer
