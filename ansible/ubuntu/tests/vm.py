@@ -797,6 +797,25 @@ with sqlite3.connect('busy/userdata/statev2.sqlite') as db:
 
 
 
+def assert_login_keyring_locked(ssh):
+    # Read the running Secret Service on the graphical user's bus. SSH does
+    # not reliably inherit that bus address, and the probe must not activate
+    # a replacement service while GNOME is still starting.
+    property_get = ('busctl --address=unix:path=/run/user/1000/bus --auto-start=no --timeout=3s '
+                    'call org.freedesktop.secrets /org/freedesktop/secrets/collection/login '
+                    'org.freedesktop.DBus.Properties Get ss org.freedesktop.Secret.Collection Locked')
+    deadline = time.monotonic() + 30
+    while True:
+        observed = subprocess.run(ssh + [property_get], capture_output=True, text=True, timeout=10)
+        if observed.returncode == 0:
+            assert observed.stdout.strip() == 'v b true', 'unrelated login keyring was unlocked'
+            return
+        if time.monotonic() >= deadline:
+            (ROOT / 'last-failure.log').write_text(observed.stderr)
+            raise AssertionError('login keyring metadata unavailable on the desktop user bus')
+        time.sleep(1)
+
+
 def test_screen_sharing(ssh, cut_power):
     """Use a full RDP client against the disposable auto-login desktop."""
     import secrets
@@ -815,10 +834,6 @@ def test_screen_sharing(ssh, cut_power):
     cert_probe = f'python3 rdp-probe.py 127.0.0.1 {TAILNET_ONLY_PORT}'
     wait_for(ssh, cert_probe, 45, 'RDP did not negotiate TLS')
     fingerprint = run(ssh + [cert_probe]).stdout.strip()
-    # Set a password on the disposable login keyring, then let the next
-    # automatic login leave it locked. The unrelated keyring is checked
-    # through D-Bus metadata only after each reboot.
-    run(ssh + ['gnome-keyring-daemon --unlock >/dev/null'], input=secrets.token_urlsafe(32))
     run(ssh + ['systemctl --user stop gnome-remote-desktop.service && gsettings set org.gnome.desktop.remote-desktop.rdp port 3397'])
     run(ssh + [apply])
     run(ssh + [apply])
@@ -842,6 +857,19 @@ export default class Observer {
     disable() { GLib.Source.remove(this.timer); }
 }
 """)
+    # PAM's login mode creates an encrypted collection in a private session.
+    # Only the saved collection goes into the desktop that will auto-login.
+    run(ssh + ["""set -eu
+seed=$(mktemp -d)
+trap 'rm -rf "$seed"' EXIT
+mkdir -m 700 "$seed/run"
+unset GNOME_KEYRING_CONTROL
+XDG_DATA_HOME="$seed" XDG_RUNTIME_DIR="$seed/run" dbus-run-session -- sh -ec '
+    gnome-keyring-daemon --login >/dev/null
+    gnome-keyring-daemon --start --components=secrets >/dev/null
+'
+install -Dm 600 "$seed/keyrings/login.keyring" "${XDG_DATA_HOME:-$HOME/.local/share}/keyrings/login.keyring"
+"""], input=secrets.token_urlsafe(32))
     for unclean in (False, True):
         if unclean:
             previous_boot = boot_id(ssh)
@@ -852,8 +880,7 @@ export default class Observer {
         wait_for(ssh, cert_probe, 90, 'RDP did not recover unattended')
         assert run(ssh + [cert_probe]).stdout.strip() == fingerprint
         assert holds_tailnet_only(ssh)
-        locked = run(ssh + ['gdbus call --session --dest org.freedesktop.secrets --object-path /org/freedesktop/secrets/collection/login --method org.freedesktop.DBus.Properties.Get org.freedesktop.Secret.Collection Locked']).stdout
-        assert 'true' in locked, 'unrelated login keyring was unlocked'
+        assert_login_keyring_locked(ssh)
         # Launch the client on a separate X display. Move the pointer through
         # that client and observe its effect on the shared GNOME desktop.
         run(ssh + [f"""set -eu
@@ -887,6 +914,7 @@ python3 rdp-probe.py 127.0.0.1 {TAILNET_ONLY_PORT} >/dev/null
 move_pointer 230 250
 kill -0 "$pid"
 CLIENT"""])
+        assert_login_keyring_locked(ssh)
     print('RDP desktop control verified after drift repair, reboot and unclean power cycle with the login keyring locked; the TLS probe preserved the connected client', flush=True)
 
 
