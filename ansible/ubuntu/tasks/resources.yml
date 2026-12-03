@@ -106,6 +106,7 @@
     - /etc/systemd/oomd.conf.d
     - /etc/systemd/system/-.slice.d
     - /etc/systemd/system/user.slice.d
+    - /etc/systemd/system/user-.slice.d
     - '/etc/systemd/system/user@{{ development_uid }}.service.d'
     - /etc/systemd/user/app-t3code-agents.slice.d
     - /etc/systemd/user/app-t3code-agents-.slice.d
@@ -146,6 +147,13 @@
         # Managed by personal converge: user workloads can never take the memory SSH, Tailscale and system services need.
         [Slice]
         MemoryMax={{ resourceSafety.userMemoryMax }}
+    - dest: /etc/systemd/system/user-.slice.d/60-personal-fleet.conf
+      content: |
+        # Managed by personal converge. One login sits above every agent slice.
+        # A lower TasksMax left by set-property rejects forks for the whole
+        # session, so an agent cannot answer thread/resume.
+        [Slice]
+        TasksMax={{ resourceSafety.agentSlice.userTasksMax }}
     - dest: '/etc/systemd/system/user@{{ development_uid }}.service.d/60-personal-fleet.conf'
       content: |
         # Managed by personal converge: Ubuntu hands the user manager cpu, memory and pids only, which leaves
@@ -261,6 +269,10 @@
       MemoryHigh={{ worker_size.memoryMiB | int * item.high | int // 100 }}M
       MemoryMax={{ worker_size.memoryMiB | int * item.max | int // 100 }}M
       MemorySwapMax={{ resourceSafety.agentSlice.swapMiB }}M
+      # One T3 server's slice holds every shared provider and the dev stacks
+      # those providers start. A few thousand tasks, or a high-water mark well
+      # below the aggregate, throttles that provider while the aggregate still
+      # has headroom: fork fails and thread/resume stops answering.
       TasksMax={{ resourceSafety.agentSlice.tasks }}
       # All agents together leave the reserved cores to T3 and the system
       # (the thread slices are bounded by it; an empty quota is no quota).
@@ -294,6 +306,7 @@
       - 50-MemoryMax.conf
       - 50-MemorySwapMax.conf
       - 50-TasksMax.conf
+      - 50-TasksMaxScale.conf
       - 50-CPUWeight.conf
       - 50-IOWeight.conf
       - 50-ManagedOOMMemoryPressure.conf
@@ -306,8 +319,21 @@
     path: '{{ item.path }}'
     state: absent
   loop: '{{ agent_override_files.files }}'
-  when: item.path is match('^.*/(?:app-t3code-agents(?:-[^/]*)?\\.slice|t3code-codex-[^/]+\\.scope)\\.d/50-[^/]+\\.conf$')
+  when: item.path is match('^.*/(?:app-t3code-agents(?:-[^/]*)?\\.slice|t3code-codex-[^/]+\\.scope)\\.d/50-[^/]+\\.conf$') or item.path is match('^.*/app-t3code\\.slice\\.d/50-TasksMax(?:Scale)?\\.conf$')
   register: agent_overrides
+# These files outrank user-.slice.d. Putting TasksMax back into one of
+# them would hide the drop-in again, so this task only removes them.
+# daemon-reload then applies the drop-in to the running slice.
+- name: Remove a stale per-user task cap
+  ansible.builtin.file:
+    path: '{{ item }}'
+    state: absent
+  loop:
+    - '/etc/systemd/system.control/user-{{ development_uid }}.slice.d/50-TasksMax.conf'
+    - '/etc/systemd/system.control/user-{{ development_uid }}.slice.d/50-TasksMaxScale.conf'
+    - '/run/systemd/system.control/user-{{ development_uid }}.slice.d/50-TasksMax.conf'
+    - '/run/systemd/system.control/user-{{ development_uid }}.slice.d/50-TasksMaxScale.conf'
+  register: user_task_overrides
 - name: Restore declared pressure policy over worker user-service overrides
   ansible.builtin.file:
     path: '{{ item.0 }}/systemd/system.control/user@{{ development_uid }}.service.d/50-{{ item.1 }}.conf'
@@ -317,7 +343,7 @@
 - name: Apply slice limits without restarting services
   ansible.builtin.systemd_service:
     daemon_reload: true
-  when: slice_policy.changed or user_service_overrides.changed
+  when: slice_policy.changed or user_service_overrides.changed or user_task_overrides.changed
 - name: Apply agent slice policy to the running user manager without restarting agents
   become: true
   become_user: '{{ development_user }}'

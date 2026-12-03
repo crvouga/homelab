@@ -9,6 +9,7 @@ Feature: An agent that uses too much is slowed first and killed last
   Scenario: An agent scope is slowed before it is killed
     Then an agent scope is slowed at memory.high below the memory.max where the kernel kills it
     And the scopes of detached builds are slowed and bounded the same way
+    And the per-user task cap sits above the agent slices
 
   Scenario: An agent scope cannot take every core
     Then every agent scope has a CPU quota sized from the cores of the worker

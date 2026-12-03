@@ -16,6 +16,27 @@ const PRESSURE_POLICY_REMEDY =
   'Run homelab converge to restore pressure policy for the worker user service and agent slices. The policy reload applies to active agents. Inspect user.control or system.control overrides if pressure killing remains enabled; retrying an agent does not repair the policy.';
 const MIB = 1024 * 1024;
 
+/** `systemctl show` prints one `Key=value` line per property. `infinity` is
+ * above every finite cap. A missing property does not admit. */
+function tasksAdmit(stdout: string, floor: number): boolean {
+  const blocks = stdout
+    .trim()
+    .split(/\n\s*\n/)
+    .filter((block) => block.trim());
+  if (!blocks.length) return false;
+  return blocks.every((block) => {
+    const value = /^TasksMax=(.*)$/m.exec(block)?.[1]?.trim();
+    if (value === 'infinity') return true;
+    const tasks = Number(value);
+    return Number.isSafeInteger(tasks) && tasks >= floor;
+  });
+}
+
+/** Byte caps a slice drop-in writes as `<mib * percent / 100>M`. */
+function sliceBytes(mib: number, percent: number): number {
+  return Math.floor((mib * percent) / 100) * MIB;
+}
+
 /** A failure code and remedy, or undefined when the probe passes. */
 type Probe = (run: Runner) => Promise<[string, string] | undefined>;
 
@@ -212,23 +233,75 @@ const agentSliceBounded: Probe = async (run) => {
   );
   const limits = policy.resourceSafety.agentSlice;
   const expected = {
-    MemoryHigh: Math.floor((mib * limits.highPercent) / 100) * MIB,
-    MemoryMax: Math.floor((mib * limits.maxPercent) / 100) * MIB,
+    MemoryHigh: sliceBytes(mib, limits.highPercent),
+    MemoryMax: sliceBytes(mib, limits.maxPercent),
     MemorySwapMax: limits.swapMiB * MIB,
     TasksMax: limits.tasks,
     CPUWeight: limits.weight,
     IOWeight: limits.weight,
   };
+  const overridden = [
+    'AGENT_LIMIT_OVERRIDDEN',
+    'Run converge to restore the aggregate and per-server T3 agent limits and the per-user task cap, then inspect higher-priority drop-ins if the check still fails.',
+  ] as [string, string];
   if (
     !memory.ok ||
     !Object.entries(expected).every(
       ([key, value]) => Number(fields[key]) === value
     )
   )
-    return [
-      'AGENT_LIMIT_OVERRIDDEN',
-      'Run converge to restore the aggregate T3 agent limits, then inspect higher-priority drop-ins if the check still fails.',
-    ];
+    return overridden;
+  const [parent, login] = await Promise.all([
+    run([
+      'systemctl',
+      '--user',
+      'show',
+      '--property=TasksMax',
+      'app-t3code.slice',
+    ]),
+    run([
+      'systemctl',
+      'show',
+      '--property=TasksMax',
+      '--',
+      `user-${userInfo().uid}.slice`,
+    ]),
+  ]);
+  if (
+    !parent.ok ||
+    !tasksAdmit(parent.stdout, limits.tasks) ||
+    !login.ok ||
+    !tasksAdmit(login.stdout, limits.userTasksMax)
+  )
+    return overridden;
+  const threadsLimits = await run([
+    'systemctl',
+    '--user',
+    'show',
+    '--property=MemoryHigh,MemoryMax,TasksMax',
+    'app-t3code-agents-*.slice',
+  ]);
+  if (!threadsLimits.ok) return overridden;
+  // No T3 server is running: there is no per-server slice to drift.
+  if (!threadsLimits.stdout.trim()) return undefined;
+  const threadExpected = {
+    MemoryHigh: sliceBytes(mib, limits.threadHighPercent),
+    MemoryMax: sliceBytes(mib, limits.threadMaxPercent),
+    TasksMax: limits.tasks,
+  };
+  const blocks = threadsLimits.stdout
+    .trim()
+    .split(/\n\s*\n/)
+    .filter((block) => block.trim());
+  if (
+    blocks.some((block) =>
+      Object.entries(threadExpected).some(([key, value]) => {
+        const found = new RegExp(`^${key}=(.*)$`, 'm').exec(block)?.[1];
+        return Number(found) !== value;
+      })
+    )
+  )
+    return overridden;
   return undefined;
 };
 
