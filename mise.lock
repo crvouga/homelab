@@ -1613,10 +1613,10 @@ backend = "npm:@yarnpkg/cli-dist"
 specifiers = ["4.19.0"]
 
 [[tools."npm:vercel"]]
-version = "68.4.0"
-aube = { path = ".mise/locks/npm-vercel/68.4.0", digest = "sha256:b926c3a3b4070f4868d290404b6f817a17a7f1a1c8d2a1102c9e98112eca27fb" }
+version = "68.5.0"
+aube = { path = ".mise/locks/npm-vercel/68.5.0", digest = "sha256:acb7702f21b240b54230d4827c12f68ca25efd8bf572113d49921bbea38683c1" }
 backend = "npm:vercel"
-specifiers = ["68.4.0"]
+specifiers = ["68.5.0"]
 
 [[tools."npm:wrangler"]]
 version = "4.170.0"
