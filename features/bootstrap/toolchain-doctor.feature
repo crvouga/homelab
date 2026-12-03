@@ -171,3 +171,20 @@ Feature: The doctor checks a machine's toolchain
       And "/srv/local" has been added to the trusted paths of the published configuration
       When the doctor checks the global mise configuration
       Then the check "global-mise-config" passes
+
+  @posix
+  Scenario Outline: An optional harness only warns when the inherited PATH resolves it through mise
+    Given a harness command "<command>" on this PATH:
+      | directory | target          |
+      | <first>   | <first-target>  |
+      | <second>  | <second-target> |
+    When the doctor checks the harness handoff on "<platform>"
+    Then the harness handoff reports "<result>" for "<command>"
+
+    Examples:
+      | platform | command | first        | first-target      | second       | second-target | result                |
+      | darwin   | codex   | custom-shims | mise              | vendor/bin   | executable    | harness-path-shadowed |
+      | linux    | grok    | custom-shims | mise              | vendor/bin   | absent        | harness-owner-missing |
+      | linux    | claude  | local/bin    | data/installs/cli | custom-shims | mise          | harness-owner-missing |
+      | linux    | opencode| local/bin    | executable        | custom-shims | mise          | none                  |
+      | darwin   | gemini  | local/bin    | absent            | custom-shims | absent        | none                  |

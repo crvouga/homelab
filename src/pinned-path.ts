@@ -1,7 +1,7 @@
 import { homedir } from 'node:os';
 import { delimiter, join } from 'node:path';
 
-/** mise shims resolve every agent to the version pinned in the shared lock.
+/** mise shims resolve infrastructure tools to the version in the shared lock.
  * Putting them first keeps an unmanaged copy elsewhere on PATH (a vendor
  * installer in ~/.local/bin, an nvm global) from shadowing the pinned one.
  */

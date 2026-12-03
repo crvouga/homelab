@@ -4,13 +4,15 @@ import {
   mkdirSync,
   readFileSync,
   statSync,
+  symlinkSync,
   utimesSync,
   writeFileSync,
 } from 'node:fs';
-import { dirname, join, resolve } from 'node:path';
+import { delimiter, dirname, join, resolve } from 'node:path';
 import {
   dockerChecks,
   globalConfigCheck,
+  harnessHandoffChecks,
   miseCheck,
   toolChecks,
   worktreeTrustCheck,
@@ -111,6 +113,13 @@ Given(
         `trusted_config_paths = [${JSON.stringify(path)}, `
       )
     );
+  }
+);
+
+Given(
+  'a local mise override {string} that holds {string}',
+  (world, name: string, text: string) => {
+    write(publishedFile(world, `conf.d/${name}`), text);
   }
 );
 
@@ -495,3 +504,61 @@ Then('the installer was run {int} times', (world, count: number) => {
     readFileSync(installer(world).runs, 'utf8').split('\n').filter(Boolean)
   ).toHaveLength(count);
 });
+
+const handoff = part((world) => {
+  const root = world.directory('harness-path-');
+  return { root, path: [] as string[] };
+});
+
+Given(
+  'a harness command {string} on this PATH:',
+  (world, command: string, table: DataTable) => {
+    const { root, path } = handoff(world);
+    for (const { directory = '', target = '' } of table.hashes()) {
+      const entry = join(root, directory);
+      path.push(entry);
+      if (target === 'absent') continue;
+      const candidate = join(entry, command);
+      const program = target === 'executable' ? candidate : join(root, target);
+      write(program, 'fixture');
+      chmodSync(program, 0o755);
+      if (program !== candidate) {
+        mkdirSync(entry, { recursive: true });
+        symlinkSync(program, candidate);
+      }
+    }
+  }
+);
+
+When(
+  'the doctor checks the harness handoff on {string}',
+  (world, platform: NodeJS.Platform) => {
+    const { root, path } = handoff(world);
+    doctor(world).checks = harnessHandoffChecks(
+      {
+        MISE_DATA_DIR: join(root, 'data'),
+        MISE_SHIMS_DIR: join(root, 'custom-shims'),
+        PATH: path.join(delimiter),
+      },
+      platform
+    );
+  }
+);
+
+Then(
+  'the harness handoff reports {string} for {string}',
+  (world, result: string, command: string) => {
+    const { checks } = doctor(world);
+    if (result === 'none') {
+      expect(checks).toEqual([]);
+      return;
+    }
+    expect(checks).toEqual([
+      {
+        id: result,
+        status: 'warn',
+        detail: expect.stringContaining(`${command}: `),
+      },
+    ]);
+  }
+);

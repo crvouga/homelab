@@ -46,8 +46,8 @@ the managed global config/lock/sidecars, set up persistent shims on PATH, and ru
 `bun install --frozen-lockfile`. The published global config also trusts the
 agent worktree roots in `AGENT_WORKTREE_ROOTS` (`bootstrap/global-config.ts`,
 currently `~/.t3/worktrees`): each agent task gets a new checkout, and an
-untrusted `mise.toml` there makes every mise shim, `claude` and `bun` included,
-exit before the agent starts. Entries added locally with
+untrusted `mise.toml` there makes mise-managed project tools such as `bun`
+fail before they start. Entries added locally with
 `mise settings add trusted_config_paths PATH` are kept on every publish.
 Reopen your terminal/editor afterward. To refresh
 an already-open Unix terminal immediately, run `exec "$SHELL" -l`; an installer
@@ -494,6 +494,12 @@ verify the external owner's command from home and a project before removing
 the old installation. Restart login shells after migrating PATH; restart a
 background app only after its active turns have drained. Run setup on the
 manager and every worker to migrate their shell files.
+
+The toolchain doctor and setup warn about harness commands that resolve through
+mise on their inherited PATH. `harness-path-shadowed` means an external
+executable was found later on PATH. `harness-owner-missing` means no external
+executable was found on that PATH. These checks inspect executable paths
+without starting a harness.
 
 In a fresh Bash or Zsh login shell, run `type -a <command>` from home,
 an ordinary repository, and a new worktree. If the first result is a mise

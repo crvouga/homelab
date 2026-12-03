@@ -429,6 +429,10 @@ export const CHECK_MEANINGS: Record<string, string> = {
     'A pinned tool, mise itself (tool:mise, a warning when the machine keeps a newer one) or the global mise configuration (tool:global-mise-config), is as the revision declares.',
   'tool:docker-cli':
     'Not applicable on a worker whose containers feature is off: the Docker CLI is not one of its tools.',
+  'tool:harness-owner-missing':
+    'A harness command resolves through mise and no external executable was found on PATH.',
+  'tool:harness-path-shadowed':
+    'Mise precedes an external harness executable on PATH.',
   'ubuntu:baseline': 'The Ubuntu baseline policy is applied.',
   'ubuntu:boot-policy': 'The no-sleep and session boot policy is active.',
   'ubuntu:lid-policy':
@@ -543,6 +547,8 @@ export const CHECK_MEANINGS: Record<string, string> = {
  * warning, or with `required: false`. Every other check is required: its
  * failure blocks readiness unless the run says the check is out of scope. */
 export const ADVISORY_CHECKS = [
+  'tool:harness-owner-missing',
+  'tool:harness-path-shadowed',
   'beszel:leftover',
   'github:rate-limit',
   'manager:docker',
