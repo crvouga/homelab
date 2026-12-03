@@ -7,6 +7,7 @@ import './steps/session-box';
 import './steps/hub';
 import './steps/backups';
 import './steps/watchdog';
+import './steps/t3-stability';
 
 // The agent's playbook on a disposable systemd machine downloads the pinned
 // agent: run on request.

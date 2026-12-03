@@ -19,6 +19,7 @@
     mode: '0755'
   loop:
     - t3-health.sh
+    - t3-stability.py
     - t3-boot-readiness.py
     - t3-hang-snapshot.sh
     - t3-listener.py
@@ -91,6 +92,48 @@
   ansible.builtin.systemd_service:
     scope: user
     name: personal-worker-recovery.timer
+    daemon_reload: true
+    enabled: true
+    state: started
+# Beszel reads the system manager. Run the verdict as the worker account so
+# Beszel still needs neither access to the worker home nor journal privileges.
+- name: Declare the T3 stability verdict for system monitoring
+  ansible.builtin.copy:
+    dest: /etc/systemd/system/personal-t3-stability.service
+    owner: root
+    group: root
+    mode: '0644'
+    content: |
+      # Managed by personal converge: ansible/ubuntu/t3-stability.py
+      [Unit]
+      Description=T3 watchdog stability verdict
+      [Service]
+      Type=oneshot
+      User={{ development_user }}
+      ExecStart=/usr/bin/python3 -I -B /usr/local/lib/personal-fleet/t3-stability.py "{{ development_home }}/.local/state/personal/t3-watchdog.ndjson" {{ t3Service.watchdogLogLines }} {{ t3Stability.maxRestarts24h }} {{ t3Stability.slowProbeMs }} {{ t3Stability.slowProbeFraction }} {{ t3Stability.minProbes }}
+      TimeoutStartSec=15s
+      MemoryMax=64M
+      NoNewPrivileges=true
+      ProtectSystem=strict
+      ProtectHome=read-only
+      PrivateTmp=true
+- name: Declare periodic T3 stability measurement
+  ansible.builtin.copy:
+    dest: /etc/systemd/system/personal-t3-stability.timer
+    owner: root
+    group: root
+    mode: '0644'
+    content: |
+      # Managed by personal converge: ansible/ubuntu/t3-stability.py
+      [Unit]
+      Description=Update the T3 watchdog stability verdict
+      [Timer]
+      OnCalendar=minutely
+      [Install]
+      WantedBy=timers.target
+- name: Enable the T3 stability verdict timer
+  ansible.builtin.systemd_service:
+    name: personal-t3-stability.timer
     daemon_reload: true
     enabled: true
     state: started
