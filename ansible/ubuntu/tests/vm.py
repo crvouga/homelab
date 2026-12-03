@@ -659,13 +659,14 @@ def test_headless_agents(ssh, server):
     survivor = user(ssh, 'systemctl --user show t3code-headless-survivor.scope -p MainPID --value').stdout.strip()
     user(ssh, f'systemctl --user restart {SERVER}')
     wait_for(ssh, answers(SERVER), 60, 'the restarted headless T3 server did not answer its local API')
-    assert main_pid(ssh, SERVER) != pid, 'the server was not restarted'
+    restarted_pid = main_pid(ssh, SERVER)
+    assert restarted_pid != pid, 'the server was not restarted'
     assert user(ssh, 'systemctl --user show t3code-headless-survivor.scope -p MainPID --value').stdout.strip() == survivor, 'restarting the server ended an agent scope'
     user(ssh, 'systemctl --user stop t3code-headless-survivor.scope')
     # Agents' browser tests need no desktop: the pinned headless shell the web profile
     # installs loads a page with the environment of the server and no display.
     browser = run(ssh + ['ls /opt/personal-fleet/browser/*/*/chrome-headless-shell']).stdout.split()[0]
-    page = run(ssh + [f'python3 in-server-environment.py {pid} {browser} --headless --no-sandbox --disable-gpu --dump-dom about:blank']).stdout
+    page = run(ssh + [f'python3 in-server-environment.py {restarted_pid} {browser} --headless --no-sandbox --disable-gpu --dump-dom about:blank']).stdout
     assert '<html' in page, page
     # Pairing: the manager has the worker mint a code with the pinned CLI over SSH
     # (src/t3/mesh.ts, src/t3/peer-link.ts); the server answers it as the desktop app does.
