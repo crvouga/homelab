@@ -46,14 +46,14 @@ EXPOSURE = {'tailnetOnlyPorts': [{'protocol': 'tcp', 'port': TAILNET_ONLY_PORT}]
 BANNER = 'fleet-exposure-fixture'
 
 
-def run(args, **kwargs):
+def run(args, *, timeout=COMMAND_TIMEOUT, **kwargs):
     try:
-        result = subprocess.run(args, capture_output=True, text=True, timeout=COMMAND_TIMEOUT, **kwargs)
+        result = subprocess.run(args, capture_output=True, text=True, timeout=timeout, **kwargs)
     except subprocess.TimeoutExpired as expired:
         # What the command printed before it was cut off is the evidence.
         partial = ''.join(part.decode(errors='replace') if isinstance(part, bytes) else part or '' for part in (expired.stdout, expired.stderr))
         (ROOT / 'last-failure.log').write_text(partial)
-        raise RuntimeError(f'Disposable VM command did not end within {COMMAND_TIMEOUT} seconds; inspect private artifact last-failure.log') from None
+        raise RuntimeError(f'Disposable VM command did not end within {timeout} seconds; inspect private artifact last-failure.log') from None
     if result.returncode:
         (ROOT / 'last-failure.log').write_text(result.stdout + result.stderr)
         raise RuntimeError('Disposable VM command failed; inspect private artifact last-failure.log')
@@ -141,6 +141,7 @@ with tempfile.TemporaryFile() as f:
     # reclaim and incorrectly report a killed session after containment passed.
     run(ssh + [f'systemd-run --user --unit={QUIET} --slice={THREAD}.slice sleep infinity'])
     unit = BUSY
+    runaway_unit = 't3code-runaway.scope'
     launch = (f'systemd-run --user --unit={unit} --slice={THREAD}.slice '
               '--property=MemoryHigh=24M --property=MemoryMax=256M --property=RuntimeMaxSec=150 ')
     try:
@@ -174,9 +175,11 @@ with tempfile.TemporaryFile() as f:
 from pathlib import Path
 group = Path('/sys/fs/cgroup' + Path('/proc/self/cgroup').read_text().strip().split('::', 1)[1])
 # Transient unit properties can be overridden by the managed prefix drop-in.
-# Apply the scaled fault budget to the live scope, then measure it.
+# Set the high threshold at the hard cap so reclaim throttling cannot stall
+# the OOM trial below the cap. The preceding trials exercise reclaim.
 subprocess.run(['systemctl', '--user', 'set-property', '--runtime', group.name,
-                'MemoryHigh=192M', 'MemoryMax=256M', 'MemorySwapMax=0'], check=True)
+                'MemoryHigh=256M', 'MemoryMax=256M', 'MemorySwapMax=0'], check=True)
+assert int((group / 'memory.high').read_text()) == 256 * 1024 * 1024
 assert int((group / 'memory.max').read_text()) == 256 * 1024 * 1024
 assert int((group / 'memory.swap.max').read_text()) == 0
 policy = subprocess.run(['systemctl', '--user', 'show', group.name, '-p', 'OOMPolicy', '--value'], capture_output=True, text=True, check=True).stdout.strip()
@@ -185,22 +188,22 @@ assert policy == 'continue'
 assert (group / 'memory.oom.group').read_text().strip() == '0'
 before = int(dict(line.split() for line in (group / 'memory.events').read_text().splitlines())['oom_kill'])
 # Commit every page: calloc alone can reserve zero pages without charging the cgroup.
-child = subprocess.run(['python3', '-c', 'x = bytearray(512 * 1024 * 1024); x[::4096] = b"X" * (len(x) // 4096)'])
+child = subprocess.run(['python3', '-c', 'x = bytearray(512 * 1024 * 1024); x[::4096] = b"X" * (len(x) // 4096)'], timeout=30)
 print(json.dumps(dict(child_returncode=child.returncode)), flush=True)
 assert child.returncode == -9, child.returncode
 after = int(dict(line.split() for line in (group / 'memory.events').read_text().splitlines())['oom_kill'])
 assert after > before
 assert int((group / 'memory.peak').read_text()) <= 256 * 1024 * 1024
 """
-        subprocess.run(ssh + ['cat > runaway-fixture.py'], input=runaway.encode(), check=True)
-        containment = run(ssh + [f'systemd-run --user --scope --unit=t3code-runaway --slice={THREAD}.slice '
-                   '--property=MemoryHigh=192M --property=MemoryMax=256M --property=MemorySwapMax=0 '
-                   'python3 -u runaway-fixture.py'])
+        subprocess.run(ssh + ['cat > runaway-fixture.py'], input=runaway.encode(), check=True, timeout=10)
+        containment = run(ssh + [f'systemd-run --user --scope --unit={runaway_unit} --slice={THREAD}.slice '
+                   '--property=MemoryHigh=256M --property=MemoryMax=256M --property=MemorySwapMax=0 '
+                   'python3 -u runaway-fixture.py'], timeout=45)
         (ROOT / 'memory-containment.log').write_text(containment.stdout + containment.stderr)
         pressure_sample(ssh)
         print('SSH and the quiet session stayed live while the hard cap contained a thrashing session', flush=True)
     finally:
-        subprocess.run(ssh + [f'systemctl --user stop {unit} {QUIET}'], capture_output=True, timeout=10)
+        subprocess.run(ssh + [f'systemctl --user stop {unit} {QUIET} {runaway_unit}'], capture_output=True, timeout=10)
 
 
 def test_io_guard(ssh):
