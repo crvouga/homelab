@@ -68,7 +68,7 @@ export async function syncTools(
   await installNativeT3();
   observe('global-config');
   publishGlobalConfig(dir);
-  run(['mise', 'reshim']);
+  run(['mise', 'reshim', '--force']);
   observe('shell');
   configureShellPath();
 }

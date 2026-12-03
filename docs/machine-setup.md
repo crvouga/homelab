@@ -489,8 +489,10 @@ credential, without copying another machine's login directory.
 Shell setup removes historical homelab, dev-fleet and workspace PATH blocks,
 places the user bin directory ahead of mise shims, and preserves later vendor
 PATH additions. Coding-agent executables and credentials belong to T3 Code or
-the chosen meta-harness. A removed mise pin does not install a replacement:
-verify the external owner's command from home and a project before removing
-the old installation. Restart login shells after migrating PATH; restart a
+the chosen meta-harness. Converge removes stale mise shims for the former fleet
+harness commands and keeps the installed files. If `tool:harness-owner-*`
+reports a missing executable after an upgrade, use the external owner to
+install it or add its bin directory to PATH. Verify the bare command from
+home, a project and a new worktree, then launch through T3 Code. Restart login shells after migrating PATH; restart a
 background app only after its active turns have drained. Run setup on the
 manager and every worker to migrate their shell files.

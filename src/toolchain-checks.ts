@@ -1,4 +1,5 @@
 import { join } from 'node:path';
+import { handoffRemedy } from '../bootstrap/harness-handoff';
 import {
   selectionArguments,
   type ToolSelection,
@@ -114,6 +115,8 @@ function toolCheck(value: unknown): Check | null {
     !['pass', 'fail', 'warn', 'skip'].includes(String(value['status']))
   )
     return null;
+  if (value['id'].startsWith('harness-owner-'))
+    return harnessOwnerCheck(value['id'], value['status'], value['detail']);
   const own = ownCheck(value['id'], value['status'] as Check['status']);
   if (own) return own;
   const ok = value['status'] === 'pass';
@@ -137,6 +140,36 @@ function toolCheck(value: unknown): Check | null {
         }
       : {}),
   };
+}
+
+function harnessOwnerCheck(
+  id: string,
+  status: unknown,
+  detail: unknown
+): Check | null {
+  const command = id.slice('harness-owner-'.length);
+  const action = handoffRemedy(command, detail);
+  if (action && status === 'pass' && detail === 'external-owner')
+    return {
+      id: `tool:${id}`,
+      status: 'pass',
+      summary: `An external ${command} executable is available.`,
+    };
+  if (
+    action &&
+    status === 'warn' &&
+    (detail === 'missing-owner' || detail === 'stale-shim')
+  )
+    return {
+      id: `tool:${id}`,
+      status: 'warn',
+      summary:
+        detail === 'missing-owner'
+          ? `No external ${command} executable was found for this handoff.`
+          : `A stale mise shim for ${command} can mask the external executable.`,
+      remedy: { action },
+    };
+  return null;
 }
 
 function doctorArguments(root: string, worker?: ToolSelection): string[] {

@@ -15,7 +15,7 @@ const MARKER = '# Managed by homelab bootstrap/setup.ts\n';
 /**
  * Where agent harnesses create a fresh checkout per task. Every new path would
  * need its own `mise trust`, and an untrusted mise.toml makes every mise shim
- * (claude, codex, bun, ...) exit before the agent starts. mise honours this
+ * (such as bun) exit before the tool starts. mise honours this
  * setting only in the global config, so it is added at publish time and never
  * written into the repository's mise.toml.
  */

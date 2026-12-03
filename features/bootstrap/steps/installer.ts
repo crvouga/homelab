@@ -9,6 +9,7 @@ import {
   writeFileSync,
 } from 'node:fs';
 import { dirname, join } from 'node:path';
+import { harnessHandoffChecks } from '../../../bootstrap/harness-handoff';
 import {
   setupFailureCode,
   setupStatus,
@@ -105,6 +106,7 @@ const shell = part((world) => ({
   zdotdir: undefined as string | undefined,
   /** What each file held after the last `Given` that wrote it. */
   before: new Map<string, string>(),
+  handoff: [] as ReturnType<typeof harnessHandoffChecks>,
   block: '',
   ran: undefined as SpawnSyncReturns<string> | undefined,
 }));
@@ -298,3 +300,30 @@ When(
 Then('mise keeps its data in {string}', (world, directory: string) => {
   expect(located(world).data).toBe(directory);
 });
+
+When('the harness handoff is checked', (world) => {
+  const state = shell(world);
+  state.handoff = harnessHandoffChecks(
+    {
+      MISE_DATA_DIR: join(state.home, 'mise'),
+      PATH: state.tools,
+    },
+    state.home
+  );
+});
+
+Then(
+  'the handoff check for {string} reports {string} with {string}',
+  (world, command: string, status: 'pass' | 'warn', detail: string) => {
+    expect(
+      shell(world).handoff.find(({ id }) => id === `harness-owner-${command}`)
+    ).toEqual({ id: `harness-owner-${command}`, status, detail });
+  }
+);
+
+Given(
+  'the shim for {string} links to {string} in the home directory',
+  (world, command: string, target: string) => {
+    symlinkSync(inHome(world, target), join(shell(world).shims, command));
+  }
+);

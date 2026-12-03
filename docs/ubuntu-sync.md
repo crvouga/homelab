@@ -483,8 +483,8 @@ It limits Docker build cache to a share of the root disk. Under pressure it
 also prunes unused images, build cache and anonymous dangling volumes. It
 trims older children of the development user's cache directories, excluding
 the fleet, mise and package stores. pnpm, npm, Bun and uv prune their own
-stores when over budget or under pressure, and `mise prune` removes tool
-versions no configuration names. It keeps two homelab checkouts under
+stores when over budget or under pressure. The user’s mise installs are
+kept because they can contain externally managed packages. It keeps two homelab checkouts under
 `revisions/` and `manager-runs/` (`diskGcCheckoutsKept`): the one
 `fleet/current` points at and the most recently used other, never one a
 process runs in. Entries of `~/.t3/scratch` nothing was written in for 24

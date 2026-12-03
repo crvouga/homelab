@@ -9,6 +9,7 @@ import { spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { homedir, tmpdir } from 'node:os';
+import { handoffRemedy, harnessHandoffChecks } from './harness-handoff';
 import {
   AGENT_WORKTREE_ROOTS,
   globalConfigDir,
@@ -218,7 +219,7 @@ export function worktreeTrustCheck(
     id: 'agent-worktree-trust',
     status: missing.length ? 'fail' : 'pass',
     detail: missing.length
-      ? `mise does not trust ${missing.join(', ')}; agent CLIs fail in new worktrees there. Run homelab tools sync.`
+      ? `mise does not trust ${missing.join(', ')}; pinned mise tools fail in new worktrees there. Run homelab tools sync.`
       : AGENT_WORKTREE_ROOTS.join(', '),
   };
 }
@@ -290,6 +291,7 @@ export function checkMachine(
     miseCheck(config.min_version),
     worktreeTrustCheck(),
     globalConfigCheck(),
+    ...harnessHandoffChecks(),
     {
       id: 'github-auth',
       status: auth.ok ? 'pass' : 'warn',
@@ -310,7 +312,14 @@ if (import.meta.main) {
   if (process.argv.includes('--json'))
     console.log(JSON.stringify({ ok, checks }, null, 2));
   else
-    for (const check of checks)
-      console.log(`${check.status.toUpperCase()} ${check.id}: ${check.detail}`);
+    for (const check of checks) {
+      const remedy =
+        check.status === 'warn' && check.id.startsWith('harness-owner-')
+          ? handoffRemedy(check.id.slice('harness-owner-'.length), check.detail)
+          : undefined;
+      console.log(
+        `${check.status.toUpperCase()} ${check.id}: ${check.detail}${remedy ? `. ${remedy}` : ''}`
+      );
+    }
   process.exitCode = ok ? 0 : 1;
 }

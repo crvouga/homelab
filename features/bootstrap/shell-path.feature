@@ -106,3 +106,27 @@ Feature: User and vendor commands remain independent of the shared toolchain
       And ".bashrc" in the home directory contains "# user config"
       And a noninteractive Bash with the PATH "/usr/bin:/bin" that reads ".bashrc" on startup can run "claude"
       And it prints "vendor"
+
+  Rule: Upgraded machines report the external owner without running its executable
+
+    @posix
+    Scenario Outline: A former fleet install has <standing>
+      Given a home directory with the tool directory ".local/bin" and the shims directory "mise/shims"
+      And "claude" in the directory "<directory>" of the home directory prints "executable"
+      And "claude" in the directory "mise/installs/claude/old/bin" of the home directory prints "legacy"
+      When the harness handoff is checked
+      Then the handoff check for "claude" reports "<status>" with "<detail>"
+
+      Examples:
+        | standing           | directory   | status | detail         |
+        | an external owner  | .local/bin  | pass   | external-owner |
+        | only a legacy copy | not-on-path | warn   | missing-owner  |
+
+    @posix
+    Scenario: The doctor distinguishes a stale mise shim from a missing external owner
+      Given a home directory with the tool directory ".local/bin" and the shims directory "mise/shims"
+      And "mise" in the directory ".local/bin" of the home directory prints "mise"
+      And "grok" in the directory ".local/bin" of the home directory prints "external"
+      And the shim for "grok" links to ".local/bin/mise" in the home directory
+      When the harness handoff is checked
+      Then the handoff check for "grok" reports "warn" with "stale-shim"

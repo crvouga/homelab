@@ -577,6 +577,7 @@ Then(
 Given('a stand-in for mise that records how it is run', (world) => {
   const state = collector(world);
   state.mise = join(state.home, 'mise');
+  writeFileSync(state.mise + '.log', '');
   writeFileSync(
     state.mise,
     `#!/bin/sh\nprintf '%s\\n' "$*" >> '${state.mise}.log'\n`,
@@ -590,11 +591,15 @@ When('the disk GC runs with the stand-in for mise', (world) => {
   runCollector(world, false);
 });
 
-Then('the stand-in for mise was run with {string}', (world, args: string) => {
-  expect(readFileSync(`${collector(world).mise}.log`, 'utf8')).toBe(
-    `${args}\n`
-  );
-});
+Then(
+  'the stand-in for mise was never run with {string}',
+  (world, command: string) => {
+    const calls = readFileSync(collector(world).mise + '.log', 'utf8').split(
+      '\n'
+    );
+    expect(calls.map((call) => call.split(' ')[0])).not.toContain(command);
+  }
+);
 
 Then(
   /^the cache child "([^"]+)" is (removed|kept)$/,

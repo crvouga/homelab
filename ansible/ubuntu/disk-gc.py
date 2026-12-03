@@ -1437,14 +1437,8 @@ def main(argv):
                               host_temp=evidence['temporary_bytes'], mise_cache=evidence['mise_cache_bytes'])
         else:
             log(event='user_cache_cleanup_failed')
-    if args.mise:
-        installs = os.path.join(home, '.local', 'share', 'mise', 'installs')
-        before_mise = size_of(installs)
-        prune = [args.mise, 'prune', '--yes']
-        if args.user:
-            prune = ['runuser', '-u', args.user, '--', 'env', f'HOME={home}'] + prune
-        command(prune, args.dry_run, 'mise_prune')
-        categories['mise'] = max(0, before_mise - size_of(installs))
+    # The user install tree can contain external tool installations, including
+    # global packages under mise runtimes. Only collect mise's download cache.
     if not args.home_only and not args.no_docker:
         before_docker = free_bytes('/')
         # A disposable node prunes everything no container uses on every run.
