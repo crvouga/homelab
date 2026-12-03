@@ -125,7 +125,7 @@ async function prepare(container: string): Promise<void> {
     (
       await on(
         container,
-        `mkdir -p ${UBUNTU} ${FLEET}/ansible/net ${SUPPORT} /etc/t3code ${PROJECT} /var/tmp/session-box ${HOME}/.config/systemd/user`
+        `mkdir -p ${UBUNTU} ${FLEET}/ansible/net ${FLEET}/src ${SUPPORT} /etc/t3code ${PROJECT} /var/tmp/session-box ${HOME}/.config/systemd/user`
       )
     ).ok
   ).toBe(true);
