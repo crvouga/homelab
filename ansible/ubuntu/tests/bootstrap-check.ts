@@ -27,7 +27,6 @@ await writeFile(
 const config = loadDefinition('/workspace/examples/fleet.json');
 if (!config.worker) throw new Error('Fixture needs declared worker policy.');
 config.worker.features = { containers: true, session: 'headless' };
-config.services.proxy.endpoint = 'https://localhost';
 config.secrets = { provider: 'file' };
 config.git = { name: 'Fixture', email: 'fixture@example.test', signing: 'ssh' };
 const result = await bootstrapRemote(
@@ -55,24 +54,11 @@ const result = await bootstrapRemote(
 process.stdout.write(
   JSON.stringify({ revision, fixture: true, ...result }) + '\n'
 );
-// Missing live auth is expected. Reaching node-level convergence establishes that
-// source transfer, exact checkout and shared tool/dependency bootstrap completed.
-const blocked = process.argv[4] === 'without-roster';
-const required = [
-  'ubuntu:baseline',
-  'git:configuration',
-  ...(blocked ? [] : ['t3:service']),
-];
-process.exitCode =
-  (!blocked ||
-    result.checks.some(
-      (check) =>
-        check.id === 't3:account-roster' &&
-        check.summary === 'T3_ACCOUNT_ROSTER_UNAVAILABLE' &&
-        check.status === 'fail'
-    )) &&
-  required.every((id) =>
-    result.checks.some((check) => check.id === id && check.status === 'pass')
-  )
-    ? 0
-    : 1;
+// The fresh worker must run T3 without provider credentials. Private routing
+// and GitHub authentication are outside this disposable fixture.
+const required = ['ubuntu:baseline', 'git:configuration', 't3:service'];
+process.exitCode = required.every((id) =>
+  result.checks.some((check) => check.id === id && check.status === 'pass')
+)
+  ? 0
+  : 1;
