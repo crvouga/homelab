@@ -163,10 +163,9 @@ removes the desktop unit, installs `t3code-headless.service` from the pinned
 server archive the toolchain already holds, keeps `~/.t3` (environment
 identity, pairing, history), repoints recovery to the new unit and starts it;
 `converge --dry-run` lists what the worker loses. Back to `desktop` is the same
-edit and also keeps `~/.t3`. This repository changes no fleet's
-`fleet.json`: moving the MS-A2 workers is that consumer's change.
+edit and also keeps `~/.t3`. Apply this change in the consumer project.
 
-Canary, before more workers follow: converge one MS-A2 worker, confirm
+Canary, before more workers follow: converge one unattended worker, confirm
 `worker:t3-recovery`, `worker:t3-health`, `worker:t3-protection` and the
 resource checks pass and the manager's link reconnects; open T3's preview
 browser on a thread of that worker; and compare the restarts and slow probes
@@ -343,15 +342,18 @@ one:
 After an unclean power loss a worker reaches "T3 answers on loopback" with
 no one at the machine. `t3Service.bootServingSeconds` (`ansible/ubuntu/policy.json`,
 180 seconds from the boot) is that limit, and `worker:t3-health` fails with
-`T3_BOOT_SERVING_LATE` when this boot's T3 unit became active later than
-that. The tunnel registers once the server answers; the check measures the
+`T3_BOOT_SERVING_LATE` when the first successful loopback probe exceeds that limit.
+The boot-time probe keeps its first observation in the worker's runtime
+directory across T3 restarts. Measurement begins on the first boot after
+installation. The tunnel registers once the server answers. The check measures the
 loopback API, which is what the watchdog and the route both need. A desktop
 worker's unit stores Chromium passwords in a file under `T3CODE_HOME`
 (`--password-store=basic`), so a locked login keyring never blocks the T3
 path; the RDP credential stays in the volatile session keyring. The VM test
-power-cycles the guest without a clean shutdown and requires the headless
-server to answer within that limit, and the desktop path within the longer
-time a graphical auto-login takes.
+power-cycles the guest without a clean shutdown and requires the loopback
+API to answer within that limit. The optional desktop VM run also checks
+this limit and verifies RDP control while the login keyring is locked.
+Tunnel registration after a power cut requires separate verification.
 
 A package run cut off by a power loss is finished by the next sync: the
 baseline waits for the APT lock, runs `dpkg --configure -a` once (bounded to
