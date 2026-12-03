@@ -3,13 +3,17 @@ import { spawnSync, type SpawnSyncReturns } from 'node:child_process';
 import {
   chmodSync,
   existsSync,
+  lstatSync,
   mkdirSync,
   readdirSync,
   readFileSync,
+  readlinkSync,
+  symlinkSync,
   writeFileSync,
 } from 'node:fs';
 import { Database } from 'bun:sqlite';
-import { join, resolve } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
+import { lockedRunner } from '../../support/ansible';
 import { steps, type DataTable } from '../../support/gherkin';
 import { part, type BootstrapWorld } from './world';
 
@@ -250,7 +254,6 @@ const watchdog = part((world) => ({
   headless: false,
   /** The worker's session type is headless (t3code-headless.service). */
   server: false,
-  retires: true,
   session: true,
   desktop: false,
   owner: 'free',
@@ -291,8 +294,8 @@ function watch(world: BootstrapWorld, apply = false): number {
     [
       'case "$*" in',
       `  *"show app-com.t3tools.T3Code-fixture.scope -p ActiveState --value") if test -e "${directory}/stopped-scope"; then echo inactive; else echo deactivating; fi;;`,
-      `  *"stop --no-block app-com.t3tools.T3Code-fixture.scope") touch "${directory}/stopped-scope";;`,
-      `  *"t3code.service") case "$*" in *disable*) exit ${exit(state.retires)};; *) exit ${exit(state.headless)};; esac;;`,
+      `  *"stop app-com.t3tools.T3Code-fixture.scope") touch "${directory}/stopped-scope";;`,
+      `  *"t3code.service") exit ${exit(state.headless)};;`,
       `  *"is-enabled --quiet t3code-headless.service") exit ${exit(state.server)};;`,
       `  *"show --property=ExecStart --value t3code-headless.service") echo "{ path=/home/dev/.local/share/personal/tools/t3-${state.installed}-linux-x64/t3 ; argv[]=/home/dev/.local/share/personal/tools/t3-${state.installed}-linux-x64/t3 serve --mode web ; }";;`,
       `  *"is-active --quiet graphical-session.target") exit ${exit(state.session)};;`,
@@ -347,15 +350,11 @@ function watch(world: BootstrapWorld, apply = false): number {
 }
 
 Given(
-  /^the headless T3 server is (running|stopped)$/,
+  /^the former upstream T3 server is (running|stopped)$/,
   (world, state: string) => {
     watchdog(world).headless = state === 'running';
   }
 );
-
-Given('the headless T3 server cannot be stopped', (world) => {
-  watchdog(world).retires = false;
-});
 
 Given('the worker runs a headless session', (world) => {
   watchdog(world).server = true;
@@ -517,7 +516,7 @@ Then(
   }
 );
 
-Then('it ran {string} {int} times', (world, command: string, times) => {
+Then('it ran {string} {int} times', (world, command: string, times: number) => {
   expect(calls(world).filter((line) => line === command)).toHaveLength(times);
 });
 
@@ -962,5 +961,84 @@ Then(
     expect(
       readFileSync(join(desktopUnit(world), 'cgroup.subtree_control'), 'utf8')
     ).toBe('+memory');
+  }
+);
+
+const launcherMigration = part((world) => ({
+  home: world.directory('legacy-launchers-'),
+}));
+const legacyLauncher = (world: BootstrapWorld): string =>
+  join(
+    launcherMigration(world).home,
+    '.local/share/personal/fleet/agent-commands'
+  );
+
+Given('the old launcher path is missing', () => {});
+Given(
+  'the old launcher path is a symlink to {string}',
+  (world, target: string) => {
+    const path = legacyLauncher(world);
+    mkdirSync(dirname(path), { recursive: true });
+    symlinkSync(target, path);
+  }
+);
+Given(
+  'the old launcher path is a file containing {string}',
+  (world, content: string) => {
+    const path = legacyLauncher(world);
+    mkdirSync(dirname(path), { recursive: true });
+    writeFileSync(path, content);
+  }
+);
+
+When('worker launcher cleanup runs twice', async (world) => {
+  const { home } = launcherMigration(world);
+  const playbook = join(home, 'migration.yml');
+  writeFileSync(
+    playbook,
+    JSON.stringify([
+      {
+        name: 'Retire launchers in the disposable worker home',
+        hosts: 'localhost',
+        connection: 'local',
+        gather_facts: false,
+        vars: { development_home: home },
+        tasks: [
+          {
+            'ansible.builtin.import_tasks': join(
+              checkout,
+              'ansible/ubuntu/tasks/retire-agent-launchers.yml'
+            ),
+          },
+        ],
+      },
+    ])
+  );
+  const run = lockedRunner(home);
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const result = await run(['ansible-playbook', playbook], {
+      timeoutMs: 40_000,
+    });
+    if (!result.ok)
+      throw new Error([result.reason, result.stdout, result.stderr].join('\n'));
+    if (attempt === 1) expect(result.stdout).toContain('changed=0');
+  }
+});
+
+Then('the old launcher path remains missing', (world) => {
+  expect(
+    lstatSync(legacyLauncher(world), { throwIfNoEntry: false })
+  ).toBeUndefined();
+});
+Then(
+  'the old launcher path remains a symlink to {string}',
+  (world, target: string) => {
+    expect(readlinkSync(legacyLauncher(world))).toBe(target);
+  }
+);
+Then(
+  'the old launcher path remains a file containing {string}',
+  (world, content: string) => {
+    expect(readFileSync(legacyLauncher(world), 'utf8')).toBe(content);
   }
 );

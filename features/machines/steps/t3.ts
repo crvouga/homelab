@@ -369,9 +369,13 @@ Given('that revision has been pruned', async (world) => {
 When('the recovery unit runs', (world) => {
   const bin = join(world.directory, 'bin');
   mkdirSync(bin, { recursive: true });
-  // A healthy desktop app in a graphical session.
+  // A healthy managed headless service, with no conflicting upstream unit.
   for (const name of ['systemctl', 'curl', 'flock']) {
-    writeFileSync(join(bin, name), '#!/bin/sh\nexit 0\n');
+    const command =
+      name === 'systemctl'
+        ? 'case "$*" in *" t3code.service") exit 3 ;; esac\n'
+        : '';
+    writeFileSync(join(bin, name), `#!/bin/sh\n${command}exit 0\n`);
     chmodSync(join(bin, name), 0o755);
   }
   const [shell, script] = execStart().split(' ');

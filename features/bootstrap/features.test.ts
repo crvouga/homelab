@@ -1,10 +1,12 @@
 import { existsSync } from 'node:fs';
+import { ansibleAvailable } from '../support/ansible';
 import { runFeatures } from '../support/gherkin';
 import { BootstrapWorld, bootstrap } from './steps';
 import { pwsh } from './steps/windows';
 
 // What a tagged scenario needs and this machine may not have.
 const missing: Record<string, boolean> = {
+  '@ansible': !ansibleAvailable,
   '@linux': process.platform !== 'linux',
   '@systemd': !process.env['HOMELAB_TEST_SYSTEMD'],
   '@bash': !existsSync('/bin/bash'),

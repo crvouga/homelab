@@ -73,49 +73,24 @@ Feature: The watchdog keeps a worker's T3 up, responsive and on its installed re
       When the watchdog runs
       Then it runs "systemctl --user restart t3code-desktop.service"
 
-  Rule: The former headless server is retired, then the desktop app recovered
-    One T3 runs on a worker. A headless server still there is stopped and
-    disabled, and the desktop app gets the same recovery as anywhere else.
+  Rule: The watchdog only operates services that the fleet manages
 
-    Scenario: A worker that still runs the headless server ends with the desktop app started
-      Given the headless T3 server is running
-      And the T3 desktop service is stopped
-      When the watchdog runs
-      Then it exits with 0
-      And it runs "systemctl --user disable --now t3code.service" before "systemctl --user start t3code-desktop.service"
-
-    Scenario: A headless server that cannot be stopped is reported and nothing is started next to it
-      Given the headless T3 server is running
-      And the headless T3 server cannot be stopped
+    Scenario: The former upstream server keeps its sessions
+      Given the former upstream T3 server is running
       And the T3 desktop service is stopped
       When the watchdog runs
       Then it exits with 1
       And it says "T3_LEGACY_SERVER_RUNNING"
+      And it does not run "systemctl --user disable --now t3code.service"
       And it starts and restarts nothing
 
-  Rule: Without a graphical session the display manager is restarted, a bounded number of times
-    The desktop app needs the auto-login graphical session. Three checks in a
-    row without one restart the display manager so auto-login starts one;
-    after three such restarts a person must log in.
-
-    Background:
+    Scenario: A missing session stays visible without restarting the display manager
       Given there is no graphical session
       And the T3 desktop service is stopped
-
-    Scenario: A missing session is reported and the app is not started into nothing
-      When the watchdog runs
+      When the watchdog runs 15 times
       Then it exits with 1
       And it says "T3_NO_GRAPHICAL_SESSION"
       And it starts and restarts nothing
-
-    Scenario: The third check without a session restarts the display manager
-      Given the watchdog has run 2 times
-      When the watchdog runs
-      Then it runs "sudo -n systemctl restart display-manager.service"
-
-    Scenario: The display manager is restarted three times at most
-      When the watchdog runs 15 times
-      Then it ran "sudo -n systemctl restart display-manager.service" 3 times
 
   Rule: A restart that ends agent turns waits until T3 runs none
 
@@ -287,24 +262,35 @@ Feature: The watchdog keeps a worker's T3 up, responsive and on its installed re
       When the watchdog runs
       Then it runs "systemctl --user restart t3code-headless.service"
 
-  Rule: The managed desktop starts only after a known listener owner releases the port
+  Rule: Only converge adopts an existing desktop listener
+
+    Scenario: An idle standalone desktop is left alone by the watchdog
+      Given the T3 desktop service is stopped
+      And the desktop listener belongs to "app-com.t3tools.T3Code-fixture.scope"
+      And T3 runs no agent turn
+      When the watchdog runs 2 times
+      Then it exits with 1
+      And it says "T3_DESKTOP_UNMANAGED"
+      And it does not run "systemctl --user stop app-com.t3tools.T3Code-fixture.scope"
+      And it does not run "systemctl --user stop --no-block app-com.t3tools.T3Code-fixture.scope"
+      And it starts and restarts nothing
 
     Scenario: A busy desktop in an application scope keeps its turn and its pending restart
       Given the T3 desktop service is stopped
       And the desktop listener belongs to "app-com.t3tools.T3Code-fixture.scope"
       And T3 runs an agent turn
-      When the watchdog runs 2 times
+      When sync resumes desktop recovery
       Then it says "T3_RESTART_PENDING"
       And the pending restart is kept
-      And it does not run "systemctl --user stop --no-block app-com.t3tools.T3Code-fixture.scope"
+      And it does not run "systemctl --user stop app-com.t3tools.T3Code-fixture.scope"
       And it starts and restarts nothing
 
     Scenario: An idle desktop releases the listener before the managed desktop starts
       Given the T3 desktop service is stopped
       And the desktop listener belongs to "app-com.t3tools.T3Code-fixture.scope"
       And T3 runs no agent turn
-      When the watchdog runs
-      Then it runs "systemctl --user stop --no-block app-com.t3tools.T3Code-fixture.scope" before "systemctl --user start t3code-desktop.service"
+      When sync resumes desktop recovery
+      Then it runs "systemctl --user stop app-com.t3tools.T3Code-fixture.scope" before "systemctl --user start t3code-desktop.service"
       And the pending restart is cleared
 
     Scenario: Recovery preserves a listener whose owner cannot be established
