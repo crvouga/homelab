@@ -152,9 +152,12 @@
         MemoryLow={{ sizing.t3ReservedMiB }}M
     - dest: '/etc/systemd/system/user-{{ development_uid }}.slice.d/60-personal-fleet.conf'
       content: |
-        # Managed by personal converge. Propagate reclaim protection to T3.
+        # Managed by personal converge. Propagate reclaim protection to T3 and
+        # keep TasksMax here too: a same-named drop-in on user-<uid>.slice
+        # overrides user-.slice.d/60-personal-fleet.conf in systemd.
         [Slice]
         MemoryLow={{ sizing.t3ReservedMiB }}M
+        TasksMax={{ resourceSafety.agentSlice.userTasksMax }}
     - dest: /etc/systemd/system/user-.slice.d/60-personal-fleet.conf
       content: |
         # Managed by personal converge. One login sits above every agent slice.
