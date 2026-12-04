@@ -207,10 +207,11 @@
           # exhaust; agents use disk-backed /var/tmp (aged by tasks/resources.yml).
           Environment=TMPDIR=/var/tmp
           Environment=NODE_OPTIONS=--max-old-space-size={{ sizing.agentBuildMiB }}
-          # An unattended worker leaves the login keyring locked, and the
-          # desktop app's main thread blocks forever on libsecret when
-          # Chromium's password store is the keyring. basic is a file under
-          # T3CODE_HOME, so a locked keyring never stops T3 from serving.
+          # An unattended worker leaves the login keyring locked. Chromium's
+          # basic password store keeps T3 off libsecret, and disabling
+          # DbusSecretPortal keeps Electron's async key provider off the XDG
+          # Secret portal so GNOME Keyring never blocks in an unlock prompt
+          # while GNOME Remote Desktop reads its session RDP credential.
           Environment=ELECTRON_PASSWORD_STORE=basic
           # Serve on loopback only: the route is tailscale serve to 127.0.0.1.
           # The running app rewrites its settings, so they are set before it
@@ -219,7 +220,7 @@
           ExecStartPre=-/usr/bin/python3 -I -B /usr/local/lib/personal-fleet/t3-local-only.py --home %h/.t3
           # Native Wayland hangs before the first window on Asahi (16K pages);
           # XWayland works on every GNOME worker, so use it everywhere.
-          ExecStart="{{ t3_desktop_dir }}/t3code" --ozone-platform=x11 --password-store=basic
+          ExecStart="{{ t3_desktop_dir }}/t3code" --ozone-platform=x11 --password-store=basic --disable-features=DbusSecretPortal
           KillMode=mixed
           # A server that hangs does not stop on SIGTERM: do not wait the 90 s
           # default before it is killed. Agent scopes (t3code-*.scope) are
@@ -237,6 +238,7 @@
           ManagedOOMPreference=avoid
           [Install]
           WantedBy=graphical-session.target
+      register: t3_desktop_unit
     # Repoint recovery now: a timer still running an older revision's script
     # would restart the headless server right after its approved migration.
     - name: Repoint recovery to this revision
@@ -281,7 +283,7 @@
           - /usr/local/lib/personal-fleet/t3-health.sh
           - --apply
           - >-
-            {{ '--stage' if t3_desktop_was_active.rc == 0 and t3_desktop_updated is changed
+            {{ '--stage' if t3_desktop_was_active.rc == 0 and (t3_desktop_updated is changed or t3_desktop_unit is changed)
             else '--check' }}
           - "{{ '--force' if t3_restart_busy | default(false) | bool else '--keep-turns' }}"
       register: t3_recovery
