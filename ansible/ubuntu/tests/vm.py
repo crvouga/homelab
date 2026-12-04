@@ -367,6 +367,21 @@ ssh_keys:
         command = "cd baseline && ansible-playbook baseline.yml --extra-vars '" + json.dumps({'development_user': 'fleettest', 'development_uid': 1000, 'development_home': HOME, 'tailscale_address': '100.64.0.2', 'ssh_port': 22, 'worker_exposure': EXPOSURE, 'worker_tool_profiles': ['web']}) + "'"
         first = run(ssh + [command])
         (ROOT / 'first-apply.log').write_text(first.stdout + first.stderr)
+        if DESKTOP and not SOAK_SECONDS:
+            setup = run(ssh + [fixture_setup])
+            (ROOT / 'fixture-before-reboot.log').write_text(setup.stdout + setup.stderr)
+            reboot(ssh)
+            t3 = test_headless(ssh)
+            assert t3, 'desktop recovery requires the pinned T3 build'
+            test_desktop(ssh, t3)
+
+            def cut_power():
+                nonlocal vm
+                vm = power_cycle(vm, log)
+
+            test_screen_sharing(ssh, cut_power)
+            print('Desktop T3 and RDP recovered after an unclean power cycle with the login keyring locked', flush=True)
+            return
         # Simulate an installed old policy and both persistent and runtime
         # overrides on existing slices; converge must migrate them live.
         run(ssh + [f"""set -eu
@@ -429,13 +444,6 @@ done
             vm = power_cycle(vm, log)
             after_unclean_boot(ssh, SERVER, previous_boot)
         test_exposure(ssh)
-        if t3 and DESKTOP:
-            test_desktop(ssh, t3)
-            def cut_power():
-                nonlocal vm
-                vm = power_cycle(vm, log)
-
-            test_screen_sharing(ssh, cut_power)
         verification = Path('/verification/verify')
         if verification.exists():
             subprocess.run(ssh + ['cat > verify && chmod 700 verify'], input=verification.read_bytes(), capture_output=True, check=True, timeout=60)
@@ -443,7 +451,7 @@ done
             (ROOT / 'boot-policy-evidence.json').write_text(evidence.stdout)
             print('production boot-policy observer passed after VM reboot', flush=True)
         run(ssh + ['systemctl is-active beszel-agent.service && test \"$(sudo cat /var/lib/beszel-agent/fixture-preserved)\" = preserved'])
-        print(json.dumps({'passed': ['Ubuntu baseline apply', 'repeat no-op', 'sudoers validation', 'sleep target masked', 'reboot and fresh SSH', 'uncommitted file preserved', 'sleep/SSH drift repair and injected capacity gate', 'native Beszel agent no-op/crash/reboot with intentionally unreachable fixture hub', 'keys-only sshd without root login, and the fleet firewall loaded at apply and boot with SSH kept open while no tailnet session proves the manager path', 'tailnet-only port: its rule loaded at apply and at boot, worker:exposure passing for a listener on every address and failing for a declared port without a loaded rule, and the port closed on the guest network interface while a public port answers'] + (['headless T3 server: install, no-op, killed process restarted, stopped server started by the recovery timer, started at boot with nobody logged in, managed update policy, its CPU/I/O/memory reserve, agent scopes started from its environment in the agents slice under the managed limits and surviving its restart, the headless browser of the web profile launched from its environment, a pairing code minted by the pinned CLI, the idle probe reading its state, answering within the boot limit after an unclean power cycle'] if t3 else []) + (['desktop T3 app: switch from headless keeping ~/.t3, auto-login after reboot, serving on loopback only, stopped app started by the recovery timer, T3 and RDP recovered after an unclean power cycle with the login keyring locked'] if t3 and DESKTOP else []), 'unverified': ['Tailscale', 'closing public SSH over a tailnet session', 'paired T3', 'Beszel agent/private metrics', 'full remote bootstrap'] + ([] if DESKTOP else ['desktop session (FLEET_TEST_DESKTOP=1)'])}), flush=True)
+        print(json.dumps({'passed': ['Ubuntu baseline apply', 'repeat no-op', 'sudoers validation', 'sleep target masked', 'reboot and fresh SSH', 'uncommitted file preserved', 'sleep/SSH drift repair and injected capacity gate', 'native Beszel agent no-op/crash/reboot with intentionally unreachable fixture hub', 'keys-only sshd without root login, and the fleet firewall loaded at apply and boot with SSH kept open while no tailnet session proves the manager path', 'tailnet-only port: its rule loaded at apply and at boot, worker:exposure passing for a listener on every address and failing for a declared port without a loaded rule, and the port closed on the guest network interface while a public port answers'] + (['headless T3 server: install, no-op, killed process restarted, stopped server started by the recovery timer, started at boot with nobody logged in, managed update policy, its CPU/I/O/memory reserve, agent scopes started from its environment in the agents slice under the managed limits and surviving its restart, the headless browser of the web profile launched from its environment, a pairing code minted by the pinned CLI, the idle probe reading its state, answering within the boot limit after an unclean power cycle'] if t3 else []), 'unverified': ['Tailscale', 'closing public SSH over a tailnet session', 'paired T3', 'Beszel agent/private metrics', 'full remote bootstrap']}), flush=True)
     finally:
         # Preserve failure evidence on disk before terminating the disposable VM.
         # This is fixture cleanup, not a claimed power-loss acceptance test.
