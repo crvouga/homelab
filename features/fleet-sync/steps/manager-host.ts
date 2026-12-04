@@ -1,5 +1,5 @@
 import { expect } from 'bun:test';
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, unlinkSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import policy from '../../../ansible/macos/policy.json';
 import {
@@ -197,6 +197,27 @@ Given('the macOS manager is a laptop with no autorestart setting', (world) => {
 });
 Given('FileVault is on on the macOS manager', (world) => {
   world.commands.answer('fdesetup status', succeeded('FileVault is On.\n'));
+});
+Given('the Docker Desktop settings file is {word}', (world, state: string) => {
+  const settings = join(home(world), policy.dockerDesktop.settings);
+  unlinkSync(settings);
+  // A directory at the settings path reliably fails a file read, even as root.
+  if (state === 'unreadable') mkdirSync(settings);
+  else expect(state).toBe('missing');
+});
+Given(
+  'the Docker Desktop settings contain {string}',
+  (world, settings: string) => {
+    writeFileSync(join(home(world), policy.dockerDesktop.settings), settings);
+  }
+);
+Then('the serialized check excludes {string}', (world, text: string) => {
+  expect(world.checks[0]).toBeDefined();
+  expect(JSON.stringify(world.checks[0])).not.toContain(text);
+});
+Then("the serialized check excludes the manager's home path", (world) => {
+  expect(world.checks[0]).toBeDefined();
+  expect(JSON.stringify(world.checks[0])).not.toContain(home(world));
 });
 When(
   phrase('the boot recovery of the ', HOST, ' manager is measured'),
