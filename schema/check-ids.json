@@ -2327,6 +2327,14 @@
       }
     },
     {
+      "id": "worker:unattended-recovery",
+      "meaning": "Kernel panic/lockup auto-reboot, systemd hardware watchdog, unattended GRUB boot, connectivity self-healing watchdog and remote-access OOM protection are configured.",
+      "severity": "required",
+      "repair": {
+        "manual": "Re-converge the worker with converge: it applies the whole worker policy at the approved revision."
+      }
+    },
+    {
       "id": "worker:updates-pending",
       "meaning": "The updates Ubuntu offers are installed, or unattended-upgrades ran recently enough to install them.",
       "severity": "required",

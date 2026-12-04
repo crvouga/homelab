@@ -23,6 +23,11 @@
       [Service]
       Restart=always
       RestartSec=5
+      {% if item in (remoteAccessServices | default(['ssh', 'tailscaled'])) %}
+      OOMScoreAdjust=-1000
+      CPUWeight=1000
+      IOWeight=1000
+      {% endif %}
   loop: '{{ worker_always_on_services | default(alwaysOnServices) }}'
   register: recovery_dropins
 - name: Reload unit definitions without restarting running services
@@ -42,3 +47,60 @@
     state: started
   loop: "{{ (['chrony.service', 'systemd-timesyncd.service'] | select('in', ansible_facts.services) | list)[:1] }}"
   when: ansible_facts.virtualization_type not in ['docker', 'container', 'podman', 'lxc', 'systemd-nspawn']
+# Self-healing connectivity watchdog: recovers a remote worker whose tailscaled,
+# network manager or NIC/Wi-Fi driver wedges while the kernel stays alive.
+- name: Create the directory of the installed fleet recovery scripts
+  ansible.builtin.file:
+    path: /usr/local/lib/personal-fleet
+    state: directory
+    owner: root
+    group: root
+    mode: '0755'
+- name: Install the connectivity watchdog outside pruned revisions
+  ansible.builtin.copy:
+    src: '{{ playbook_dir }}/connectivity-watchdog.py'
+    dest: '{{ unattendedRecovery.connectivityWatchdog.script }}'
+    owner: root
+    group: root
+    mode: '0755'
+- name: Declare the connectivity watchdog service and its timer
+  ansible.builtin.copy:
+    dest: '{{ item.dest }}'
+    owner: root
+    group: root
+    mode: '0644'
+    content: '{{ item.content }}'
+  loop:
+    - dest: /etc/systemd/system/personal-fleet-connectivity-watchdog.service
+      content: |
+        # Managed by personal converge: ansible/ubuntu/connectivity-watchdog.py
+        [Unit]
+        Description=Recover worker tailnet and network connectivity when unattended
+        [Service]
+        Type=oneshot
+        RuntimeDirectory=personal-fleet-connectivity-watchdog
+        RuntimeDirectoryPreserve=yes
+        ExecStart=/usr/bin/python3 -I -B {{ unattendedRecovery.connectivityWatchdog.script }} --state /run/personal-fleet-connectivity-watchdog/state.json --restart-after-minutes {{ unattendedRecovery.connectivityWatchdog.restartAfterMinutes }} --reboot-after-minutes {{ unattendedRecovery.connectivityWatchdog.rebootAfterMinutes }} --min-uptime-minutes {{ unattendedRecovery.connectivityWatchdog.minUptimeMinutes }}
+        TimeoutStartSec=90s
+        MemoryMax=64M
+        MemorySwapMax=0
+        OOMScoreAdjust=-1000
+    - dest: /etc/systemd/system/personal-fleet-connectivity-watchdog.timer
+      content: |
+        # Managed by personal converge: ansible/ubuntu/connectivity-watchdog.py
+        [Unit]
+        Description=Check worker tailnet connectivity every {{ unattendedRecovery.connectivityWatchdog.intervalSeconds }} seconds
+        [Timer]
+        OnBootSec=5min
+        OnUnitActiveSec={{ unattendedRecovery.connectivityWatchdog.intervalSeconds }}s
+        [Install]
+        WantedBy=timers.target
+  loop_control:
+    label: '{{ item.dest }}'
+  register: connectivity_watchdog_units
+- name: Enable the connectivity watchdog timer
+  ansible.builtin.systemd_service:
+    name: personal-fleet-connectivity-watchdog.timer
+    daemon_reload: '{{ connectivity_watchdog_units.changed }}'
+    enabled: true
+    state: started

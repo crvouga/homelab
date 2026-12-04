@@ -14,6 +14,7 @@ import './steps/t3';
 import './steps/tailscale';
 import './steps/workers';
 import './steps/ubuntu-baseline';
+import './steps/unattended-recovery';
 
 runFeatures({
   directory: import.meta.dir,

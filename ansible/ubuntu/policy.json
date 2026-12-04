@@ -111,6 +111,24 @@
     "minProbes": 60
   },
   "alwaysOnServices": ["ssh", "tailscaled", "docker", "beszel-agent"],
+  "remoteAccessServices": ["ssh", "tailscaled"],
+  "unattendedRecovery": {
+    "kernelPanicSeconds": 10,
+    "panicOnOops": 1,
+    "softlockupPanic": 1,
+    "runtimeWatchdogSec": "60s",
+    "rebootWatchdogSec": "5min",
+    "grubTimeoutSeconds": 3,
+    "sshMaxSessions": 32,
+    "sshMaxStartups": "32:30:100",
+    "connectivityWatchdog": {
+      "script": "/usr/local/lib/personal-fleet/connectivity-watchdog.py",
+      "intervalSeconds": 60,
+      "restartAfterMinutes": 5,
+      "rebootAfterMinutes": 30,
+      "minUptimeMinutes": 60
+    }
+  },
   "powerLossRecovery": {
     "settings": [
       "RestoreACPowerLoss",
