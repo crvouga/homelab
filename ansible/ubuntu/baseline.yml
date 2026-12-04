@@ -91,6 +91,9 @@
     - name: Apply the power policy
       ansible.builtin.import_tasks: tasks/power.yml
       tags: [power]
+    - name: Apply hardware-specific quiet operation policy
+      ansible.builtin.import_tasks: tasks/quiet.yml
+      tags: [quiet]
     - name: Configure the development user
       ansible.builtin.import_tasks: tasks/user.yml
     # After the user lingers: the limit is a unit of the user's own manager.

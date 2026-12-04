@@ -1,0 +1,81 @@
+---
+- name: Restore the pre-quiet frequency policy
+  hosts: all
+  become: true
+  gather_facts: false
+  tasks:
+    - name: Inspect the CPU frequency driver
+      ansible.builtin.slurp:
+        src: /sys/devices/system/cpu/cpufreq/policy0/scaling_driver
+      register: quiet_driver
+    - name: Inspect the hardware product
+      ansible.builtin.slurp:
+        src: /sys/class/dmi/id/product_name
+      register: quiet_product
+      failed_when: false
+    - name: Inspect the CPU model
+      ansible.builtin.slurp:
+        src: /proc/cpuinfo
+      register: quiet_cpu_model
+    - name: Restore AMD policy ownership
+      when:
+        - (quiet_driver.content | b64decode | trim) == 'amd-pstate-epp'
+        - quiet_product.content is defined
+        - (quiet_product.content | b64decode | trim) == 'MS-A2'
+        - "'9955HX' in (quiet_cpu_model.content | b64decode)"
+      block:
+        - name: Inspect the quiet AMD unit
+          ansible.builtin.stat:
+            path: /etc/systemd/system/homelab-quiet-amd.service
+          register: quiet_amd_installed
+        - name: Disable quiet AMD policy
+          ansible.builtin.systemd_service:
+            name: homelab-quiet-amd.service
+            enabled: false
+            state: stopped
+          when: quiet_amd_installed.stat.exists
+        - name: Remove quiet AMD policy
+          ansible.builtin.file:
+            path: /etc/systemd/system/homelab-quiet-amd.service
+            state: absent
+        - name: Restore the original power profile owner
+          ansible.builtin.systemd_service:
+            name: power-profiles-daemon.service
+            masked: false
+            enabled: true
+            state: started
+            daemon_reload: true
+        - name: Restore AMD balanced profile
+          ansible.builtin.command:
+            argv: [powerprofilesctl, set, balanced]
+          changed_when: true
+    - name: Restore Apple frequency policy
+      when:
+        - (quiet_driver.content | b64decode | trim) == 'apple-cpufreq'
+        - quiet_product.content is defined
+        - (quiet_product.content | b64decode | trim) == 'Mac14,13'
+      block:
+        - name: Inspect the quiet Apple unit
+          ansible.builtin.stat:
+            path: /etc/systemd/system/homelab-quiet-apple.service
+          register: quiet_apple_installed
+        - name: Disable quiet Apple policy
+          ansible.builtin.systemd_service:
+            name: homelab-quiet-apple.service
+            enabled: false
+            state: stopped
+          when: quiet_apple_installed.stat.exists
+        - name: Remove quiet Apple policy
+          ansible.builtin.file:
+            path: /etc/systemd/system/homelab-quiet-apple.service
+            state: absent
+        - name: Restore ondemand on Apple frequency domains
+          ansible.builtin.command:
+            argv:
+              - /usr/bin/python3
+              - '-c'
+              - "from pathlib import Path; [(p/'scaling_governor').write_text('ondemand') for p in Path('/sys/devices/system/cpu/cpufreq').glob('policy*') if (p/'scaling_driver').read_text().strip() == 'apple-cpufreq']"
+          changed_when: true
+        - name: Reload systemd after removing quiet policy
+          ansible.builtin.systemd_service:
+            daemon_reload: true
