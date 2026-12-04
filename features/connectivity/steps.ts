@@ -236,3 +236,20 @@ Then('the worker route evidence is:', (world, table: DataTable) => {
     }))
   );
 });
+
+Then(
+  'the summary for connectivity check {string} includes {string}',
+  (world, id: string, value: string) => {
+    expect(world.checks.find((check) => check.id === id)?.summary).toContain(
+      value
+    );
+  }
+);
+Then(
+  'the remedy for connectivity check {string} includes {string}',
+  (world, id: string, value: string) => {
+    expect(
+      world.checks.find((check) => check.id === id)?.remedy?.action
+    ).toContain(value);
+  }
+);

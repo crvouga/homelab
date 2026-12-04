@@ -1,3 +1,4 @@
+import { workerUplink, workerDns } from './worker-uplink';
 import { record } from './config';
 import { sshArgs } from './ssh';
 import type { Check, Runner } from './types';
@@ -150,5 +151,7 @@ export function workerRouteChecks(
         ? () => application(run, t3ConnectOrigin, t3EnvironmentId)
         : undefined
     ),
+    workerUplink(worker, run),
+    workerDns(worker, run),
   ]);
 }

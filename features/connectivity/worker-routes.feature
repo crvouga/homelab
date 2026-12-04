@@ -1,6 +1,14 @@
 Feature: Worker route readiness is measured independently
   Background:
-    Given the connectivity command containing "tailscale ping --c=1 --timeout=5s 100.64.0.2" answers:
+    Given the connectivity command containing "python3 - worker-uplink" answers:
+      """
+      pass
+      """
+    And the connectivity command containing "getent ahosts registry.npmjs.org" answers:
+      """
+      resolved
+      """
+    And the connectivity command containing "tailscale ping --c=1 --timeout=5s 100.64.0.2" answers:
       """
       pong from worker-one (100.64.0.2) via DERP in 12ms
       """
@@ -26,6 +34,8 @@ Feature: Worker route readiness is measured independently
       | ssh:command-readiness  | fail   | timeout | true     |
       | t3:private-https        | pass   | pass    | true     |
       | t3:connect-https        | pass   | pass    | true     |
+      | worker:outbound-route   | pass     | pass        | true     |
+      | worker:outbound-dns     | pass     | pass        | true     |
     And every connectivity subprocess has a deadline of at most 10000 milliseconds
     And every SSH connectivity probe requires strict trust and a fresh unattended session
     And the connectivity report excludes "private diagnostic detail"
@@ -49,6 +59,8 @@ Feature: Worker route readiness is measured independently
       | ssh:command-readiness  | pass     | pass     | true     |
       | t3:private-https        | pass     | pass     | true     |
       | t3:connect-https        | <status> | <result> | true     |
+      | worker:outbound-route   | pass     | pass        | true     |
+      | worker:outbound-dns     | pass     | pass        | true     |
     And the connectivity report excludes "private diagnostic detail"
 
     Examples:
@@ -70,3 +82,25 @@ Feature: Worker route readiness is measured independently
       | ssh:command-readiness  | pass   | pass        | true     |
       | t3:private-https        | pass   | pass        | true     |
       | t3:connect-https        | skip   | unavailable | false    |
+      | worker:outbound-route   | pass     | pass        | true     |
+      | worker:outbound-dns     | pass     | pass        | true     |
+
+  Scenario: A worker reaches the tailnet while its preferred internet uplink and DNS are down
+    Given the connectivity command containing "homelab-ssh-ready" answers:
+      """
+      homelab-ssh-ready
+      """
+    And the connectivity command containing "python3 - worker-uplink" answers:
+      """
+      fail eno1 100 wlan0 600
+      """
+    And the connectivity command containing "getent ahosts registry.npmjs.org" answers:
+      """
+      unresolved
+      """
+    When the manager measures routes to "worker-one" with enrolled environment "env-one" and tailnet IP "100.64.0.2"
+    Then connectivity check "worker:outbound-dns" is "warn"
+    And connectivity check "worker:outbound-route" is "warn"
+    And the summary for connectivity check "worker:outbound-route" includes "succeeded over wlan0 (metric 600)"
+    And the remedy for connectivity check "worker:outbound-route" includes "eno1 (metric 100)"
+    And worker route readiness is "degraded"

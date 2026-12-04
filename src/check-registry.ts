@@ -385,6 +385,9 @@ export const CHECK_MEANINGS: Record<string, string> = {
   't3:end-to-end': 'T3 relay and peer access, which need an operator test.',
   't3:link':
     "The manager's T3 link to a replaced or retired worker's old environment is gone, and the manager's T3 is paired with a replacement's new environment.",
+  'worker:outbound-route':
+    'The worker reaches public HTTPS over its selected route.',
+  'worker:outbound-dns': 'The worker resolves the public npm registry.',
   'ssh:command-readiness':
     'A fresh SSH session can execute a command within its deadline.',
   't3:private-https': 'The worker T3 application answers over private HTTPS.',
@@ -576,6 +579,8 @@ export const ADVISORY_CHECKS = [
   'ubuntu:disk-gc',
   'worker:auto-park',
   'worker:idle',
+  'worker:outbound-dns',
+  'worker:outbound-route',
   'worker:parked-online',
   'worker:public-reachability',
   'worker:t3-deadline-restarts',
