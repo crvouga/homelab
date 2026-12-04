@@ -173,6 +173,16 @@ export const CHECK_OWNERS: CheckOwner[] = [
       'Run converge to install the verified desktop and switch a running manager desktop to that release.',
   },
   {
+    pattern: 't3:private-https',
+    manual:
+      'Check the worker’s private Serve route and listener, then run converge to reconcile fleet policy.',
+  },
+  {
+    pattern: 't3:connect-https',
+    manual:
+      'Check the declared t3ConnectOrigin and restore the existing managed link in T3 Code.',
+  },
+  {
     pattern: 't3:*',
     manual:
       'Approve first T3 pairing in interactive converge or with t3.pairOnEnrollment; a replaced worker is paired by replace or the next converge, and converge applies the rest.',

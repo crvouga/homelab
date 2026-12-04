@@ -220,6 +220,11 @@
               }
             }
           },
+          "t3ConnectOrigin": {
+            "type": "string",
+            "pattern": "^https://[A-Za-z0-9.-]{1,253}$",
+            "description": "This worker’s existing managed T3 Connect HTTPS origin. Used by check --workers. Do not include credentials."
+          },
           "agentSessionLimit": {
             "type": "integer",
             "minimum": 1,

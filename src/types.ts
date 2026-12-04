@@ -26,6 +26,8 @@ export interface FleetConfig {
 }
 
 export interface Check {
+  /** Outcome of an independently measured readiness probe. */
+  result?: 'pass' | 'fail' | 'timeout' | 'unavailable';
   /** Explicitly out-of-scope checks do not affect required readiness. */
   required?: boolean;
   /** Measured enclosing phase duration; omitted when not observed. */
@@ -66,6 +68,7 @@ export interface Snapshot {
 
 export interface NodeReport {
   node: string;
+  routeReadiness?: 'ready' | 'degraded' | 'unreachable' | 'unavailable';
   checks: Check[];
   snapshot?: Snapshot;
 }

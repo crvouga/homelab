@@ -2,7 +2,7 @@ import { spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { isAbsolute, join } from 'node:path';
 import { record } from './config';
-import { DefinitionError, HOST_KEY } from './definition';
+import { DefinitionError, HOST_KEY, parseT3ConnectOrigin } from './definition';
 
 /** One worker as an infrastructure tool describes it, without naming the
  * tool or the provider: schema/worker-record.schema.json. A file or command
@@ -25,6 +25,7 @@ export interface WorkerRecord {
   hostKey?: string;
   /** The port the worker's T3 server listens on; 3773 when absent. */
   t3Port?: number;
+  t3ConnectOrigin?: string;
   labels?: Record<string, string>;
   billing?: { hourlyRate: number; currency?: string; note?: string };
 }
@@ -49,6 +50,7 @@ const RECORD_FIELDS = [
   'port',
   'hostKey',
   't3Port',
+  't3ConnectOrigin',
   'labels',
   'billing',
 ];
@@ -148,6 +150,7 @@ export function parseRecord(value: unknown, path: string): WorkerRecord {
     ...(value['t3Port'] === undefined
       ? {}
       : { t3Port: port(value['t3Port'], `${path}.t3Port`) }),
+    ...parseT3ConnectOrigin(value['t3ConnectOrigin'], path),
     ...(value['labels'] === undefined
       ? {}
       : { labels: value['labels'] as Record<string, string> }),
@@ -187,6 +190,9 @@ export function recordWorker(entry: WorkerRecord): Record<string, unknown> {
       t3Port: entry.t3Port ?? T3_PORT,
       ...(entry.hostKey ? { hostKey: entry.hostKey } : {}),
     },
+    ...(entry.t3ConnectOrigin
+      ? { t3ConnectOrigin: entry.t3ConnectOrigin }
+      : {}),
     ...(entry.labels ? { labels: entry.labels } : {}),
     ...(entry.billing ? { billing: entry.billing } : {}),
     origin: 'records',
