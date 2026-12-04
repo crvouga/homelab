@@ -91,14 +91,16 @@ Feature: A headless worker runs the pinned T3 server, with no display
 
   Scenario: The desktop app's unit keeps its session and stores passwords in a file
     An unattended worker leaves the login keyring locked. Chromium's
-    password store is basic, a file under T3CODE_HOME, so the desktop app's
-    main thread never calls libsecret and a locked keyring cannot stop T3
-    from serving. The RDP credential stays in the volatile session keyring.
+    password store is basic, a file under T3CODE_HOME, and DbusSecretPortal
+    is disabled, so the desktop app never calls libsecret or the XDG Secret
+    portal, a locked keyring cannot stop T3 from serving, and GNOME Keyring
+    never stalls GNOME Remote Desktop's session credential lookup in an
+    unlock prompt. The RDP credential stays in the volatile session keyring.
     Then "ansible/ubuntu/t3-desktop.yml" declares the unit "t3code-desktop.service" with these lines:
-      | PartOf=graphical-session.target                            |
-      | ExecStart="{{ t3_desktop_dir }}/t3code" --ozone-platform=x11 --password-store=basic |
-      | Environment=ELECTRON_PASSWORD_STORE=basic                  |
-      | WantedBy=graphical-session.target                          |
+      | PartOf=graphical-session.target                                                                                      |
+      | ExecStart="{{ t3_desktop_dir }}/t3code" --ozone-platform=x11 --password-store=basic --disable-features=DbusSecretPortal |
+      | Environment=ELECTRON_PASSWORD_STORE=basic                                                                            |
+      | WantedBy=graphical-session.target                                                                                    |
 
   Rule: What bounds and recovers the desktop app bounds and recovers the server
     The agents T3 starts are transient scopes of the user manager

@@ -913,16 +913,12 @@ export default class Observer {
     disable() { GLib.Source.remove(this.timer); }
 }
 """)
-    # Electron asks the Secret portal for an app key at startup. Ubuntu's
-    # keyring portal waits synchronously for the default collection to unlock,
-    # blocking even reads of the separate RDP session collection. Disable only
-    # that portal in this disposable account, which has no saved app secrets.
+    # Keep Ubuntu's GNOME Secret portal active so the test proves T3 Code does
+    # not trigger a synchronous login keyring unlock prompt that stalls GNOME
+    # Remote Desktop's lookup in the separate session collection.
     run(ssh + ["""set -eu
-portal_dir="${XDG_CONFIG_HOME:-$HOME/.config}/xdg-desktop-portal"
-mkdir -p "$portal_dir"
-sed 's/^org.freedesktop.impl.portal.Secret=.*/org.freedesktop.impl.portal.Secret=none/' \\
-    /usr/share/xdg-desktop-portal/gnome-portals.conf > "$portal_dir/portals.conf"
-grep -qx 'org.freedesktop.impl.portal.Secret=none' "$portal_dir/portals.conf"
+test ! -e "${XDG_CONFIG_HOME:-$HOME/.config}/xdg-desktop-portal/portals.conf"
+grep -qx 'org.freedesktop.impl.portal.Secret=gnome-keyring;' /usr/share/xdg-desktop-portal/gnome-portals.conf
 """])
     # PAM's login mode creates an encrypted collection in a private session.
     # Only the saved collection goes into the desktop that will auto-login.

@@ -116,13 +116,11 @@ The tracked test covers:
   listener while busy and hands it to the managed service when idle. Repeated
   applies preserve the healthy PID. A FreeRDP client controls the existing
   desktop after a clean reboot and an unclean power cycle with the login
-  keyring locked. The disposable account disables the XDG Secret portal for
-  this part of the test because an Electron app-key request blocks GNOME
-  Keyring's service while it waits for the login password. GNOME Remote Desktop
-  still reads its real credential from the session collection. The desktop
-  power cycle checks the same live API and production readiness evidence. The
-  manager's TLS probe runs between two pointer movements on the same
-  authenticated session.
+  keyring locked and Ubuntu's GNOME Secret portal active. GNOME Remote Desktop
+  reads its real credential from the session collection while T3 Code avoids
+  both libsecret and the XDG Secret portal. The desktop power cycle checks the
+  same live API and production readiness evidence. The manager's TLS probe runs
+  between two pointer movements on the same authenticated session.
 - Pinned stock Beszel hub, missing native Docker/Compose installation, repeated
   no-op, and container restart after reboot.
 - Native Beszel agent installation through the production private-variable-file
