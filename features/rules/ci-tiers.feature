@@ -167,8 +167,7 @@ Feature: Checks run in tiers, inside hard time limits, and a failure stays queue
     And every job of it is stopped after at most 30 minutes
     And the readme names the "Nightly" limit as "30 minutes"
     Then the "Ubuntu VM" workflow runs on "schedule"
-    And its "vm" job is stopped after 30 minutes, or 50 minutes for the opt-in desktop baseline
-    And its "queue" job is stopped after 5 minutes
+    And every job of it is stopped after at most 30 minutes
     Then the "Tailnet" workflow runs on "schedule"
     And every job of it is stopped after at most 30 minutes
 

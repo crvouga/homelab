@@ -235,22 +235,6 @@ Then(
 const PLANNED_LIMIT = '${{ fromJSON(needs.affected.outputs.limit) }}';
 
 Then(
-  'its {string} job is stopped after {int} minutes',
-  (world, name: string, minutes: number) => {
-    expect(jobOf(world, name)['timeout-minutes']).toBe(minutes);
-  }
-);
-
-Then(
-  'its {string} job is stopped after {int} minutes, or {int} minutes for the opt-in desktop baseline',
-  (world, name: string, minutes: number, desktopMinutes: number) => {
-    expect(jobOf(world, name)['timeout-minutes']).toBe(
-      `\${{ inputs.desktop && matrix.mode == 'baseline' && ${desktopMinutes} || ${minutes} }}`
-    );
-  }
-);
-
-Then(
   'its {string} job is stopped at the limit the affected job plans',
   (world, name: string) => {
     expect(jobOf(world, name)['timeout-minutes']).toBe(PLANNED_LIMIT);

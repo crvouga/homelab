@@ -28,9 +28,11 @@ docker run --rm --device /dev/kvm \
   personal-fleet-test-tools
 ```
 
-Add `-e FLEET_TEST_DESKTOP=1` to also switch the worker to the desktop
-session: it installs a desktop in the guest (several GiB) and needs a
-graphical auto-login on QEMU's virtual display.
+Add `-e FLEET_TEST_DESKTOP=1` to run the desktop recovery scenario.
+It starts from a headless worker, installs a graphical desktop in the
+guest, and checks auto-login and recovery on QEMU's virtual display.
+The Ubuntu VM workflow's desktop option runs this scenario in a separate
+job alongside baseline and bootstrap, each with a 30-minute limit.
 
 The harness downloads the T3 release `mise.toml` pins (the server archive and,
 for the desktop session, the desktop package) and verifies the Ubuntu image
