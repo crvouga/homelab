@@ -130,6 +130,22 @@ says to queue, and gives the measurements behind each decision. Concurrent
 callers sample in proportion to available capacity. T3 must perform admission
 when it starts a turn and retry placement if another start took the last slot.
 
+## Worker monitoring snapshot
+
+From the manager, generate and open a private local dashboard. It shows CPU
+load, available memory, CPU pressure (PSI), and 24-hour T3 watchdog restarts
+for each worker. Unavailable measurements are labeled, and parked workers
+are listed without being contacted.
+
+```sh
+dashboard_dir=$(mktemp -d)
+npx @crvouga/homelab check --dashboard > "$dashboard_dir/workers.html" &&
+  open "$dashboard_dir/workers.html"
+```
+
+Run the command again to refresh the snapshot. Use `--node ID` to select
+workers or `--json` for structured measurements.
+
 ## The version
 
 Every release of `@crvouga/homelab` is published from one commit and names

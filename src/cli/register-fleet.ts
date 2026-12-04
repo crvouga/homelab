@@ -108,6 +108,7 @@ function registerStatus(registration: Registration) {
       '--placement',
       'Recommend capacity for one new T3 turn among enrolled workers (--node restricts eligible environments)'
     )
+    .option('--dashboard', 'Print a local worker monitoring dashboard as HTML')
     .option('--all', 'Explicit spelling of the default roster scope')
     .option(
       '--tailnet',

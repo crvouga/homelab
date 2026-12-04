@@ -7,9 +7,11 @@ if [ "$(uname)" = Darwin ]; then
   sysctl -n vm.swapusage | awk '{t=$3; u=$6; gsub("M","",t); gsub("M","",u); if (t>0) print "swap=" int(u*100/t); else print "swap=0"}'
 else
   echo "ncpu=$(nproc)"
+  if [ "${1:-}" = placement ] || [ "${1:-}" = dashboard ]; then
+    awk '/^some /{split($2,a,"="); print "cpupressure=" a[2]}' /proc/pressure/cpu
+  fi
   if [ "${1:-}" = placement ]; then
     awk '{split($4,a,"/"); print "runnable=" (a[1]>0 ? a[1]-1 : 0)}' /proc/loadavg
-    awk '/^some /{split($2,a,"="); print "cpupressure=" a[2]}' /proc/pressure/cpu
     curl --silent --fail --max-time 2 http://127.0.0.1:3773/.well-known/t3/environment |
       python3 -c 'import json,sys,uuid; print("environment=" + str(uuid.UUID(json.load(sys.stdin)["environmentId"])))' 2>/dev/null
   fi
