@@ -725,7 +725,9 @@ def test_desktop(ssh, t3):
     name = f'T3-Code-{version}-amd64.deb'
     package = ROOT / name
     download(f'https://github.com/pingdotgg/t3code/releases/download/v{version}/{name}', package, desktop_sha)
+    print('Installing the graphical desktop in the disposable guest', flush=True)
     run(ssh + ['sudo DEBIAN_FRONTEND=noninteractive apt-get install --yes ubuntu-desktop-minimal'])
+    print('Graphical desktop installed; switching the guest to desktop T3', flush=True)
     desktop = dict(t3_desktop_url=f'https://github.com/pingdotgg/t3code/releases/download/v{version}/{name}', t3_desktop_name=name, t3_desktop_sha256=desktop_sha)
     applied = play(ssh, 't3-desktop.yml', **desktop)
     (ROOT / 't3-desktop-first.log').write_text(applied.stdout + applied.stderr)
