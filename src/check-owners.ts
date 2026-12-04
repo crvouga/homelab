@@ -80,6 +80,11 @@ export const CHECK_OWNERS: CheckOwner[] = [
     manual:
       'Re-converge the worker with converge: it applies the whole worker policy at the approved revision.',
   },
+  {
+    pattern: 'worker:outbound-*',
+    manual:
+      'The operator manages the worker’s upstream network, DNS and default routes.',
+  },
   { pattern: 'worker:power-loss-recovery', repair: 'power' },
   { pattern: 'worker:wifi-powersave', repair: 'power' },
   {

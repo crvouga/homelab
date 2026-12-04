@@ -252,6 +252,12 @@ remote shell startup. The checks run independently and report the outcome and
 elapsed milliseconds for each attempted probe. A worker that returns a pong
 with any other route unverified has degraded route readiness.
 
+The worker also resolves the npm registry and tests HTTPS to Cloudflare’s public
+resolver by IP over each routed address family. If a selected route fails,
+the check tries the same request on up to four other default-route interfaces
+in that routing table. The warning identifies the selected interface and its
+metric when available, and any alternate interface that answered.
+
 Set `t3ConnectOrigin` on the worker or its worker record to the HTTPS origin
 of its existing managed T3 Connect tunnel. The response must match the T3
 environment identity from enrollment. Missing route configuration, a missing

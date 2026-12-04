@@ -1901,6 +1901,22 @@
       }
     },
     {
+      "id": "worker:outbound-dns",
+      "meaning": "The worker resolves the public npm registry.",
+      "severity": "advisory",
+      "repair": {
+        "manual": "The operator manages the worker’s upstream network, DNS and default routes."
+      }
+    },
+    {
+      "id": "worker:outbound-route",
+      "meaning": "The worker reaches public HTTPS over its selected route.",
+      "severity": "advisory",
+      "repair": {
+        "manual": "The operator manages the worker’s upstream network, DNS and default routes."
+      }
+    },
+    {
       "id": "worker:package:ansible-core",
       "meaning": "The pinned Ubuntu package is installed at or past its pin.",
       "severity": "required",

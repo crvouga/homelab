@@ -250,7 +250,7 @@ export async function appendManagerLinks(
   }
 }
 
-/** Each active worker gets all four checks, even when discovery or SSH fails. */
+/** Each active worker gets route checks, even when discovery or SSH fails. */
 export async function appendWorkerRoutes(
   reports: NodeReport[],
   registered: FleetNode[],
