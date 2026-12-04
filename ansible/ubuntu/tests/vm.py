@@ -66,7 +66,7 @@ QUIET = 'homelab-quiet.service'
 BUSY = 'homelab-pressure-fixture.service'
 
 
-def check_slice_policy(ssh):
+def check_slice_policy(ssh, *, check_io=True):
     assert run(ssh + ['systemctl show user@$(id -u).service -p ManagedOOMMemoryPressure --value']).stdout.strip() == 'auto'
     for name in [AGENTS, THREAD]:
         unit = name + '.slice'
@@ -75,6 +75,19 @@ def check_slice_policy(ssh):
         for prop in ('MemoryHigh', 'MemoryMax'):
             value = run(ssh + [f'systemctl --user show {unit} -p {prop} --value']).stdout.strip()
             assert value.isdigit() and int(value) > 0, (unit, prop, value)
+
+    policy = json.loads(Path('/workspace/ansible/ubuntu/policy.json').read_text())['resourceSafety']
+    group = run(ssh + [f'systemctl --user show {AGENTS}.slice -p ControlGroup --value']).stdout.strip()
+    app = group.split('/app-t3code.slice/', 1)[0]
+    high, maximum, swap = run(ssh + [f'cd /sys/fs/cgroup{app} && cat memory.high memory.max memory.swap.max']).stdout.split()
+    assert 0 < int(high) < int(maximum)
+    assert int(swap) == policy['agentSlice']['swapMiB'] * 1024 * 1024
+    # The guest's systemd must resolve the filesystem and write kernel io.max.
+    read_rate = int(policy['t3Workloads']['readBandwidth'].removesuffix('M')) * 1_000_000
+    read_iops = policy['t3Workloads']['readIOPS']
+    if check_io:
+        io = run(ssh + [f'cat /sys/fs/cgroup{group}/io.max']).stdout.splitlines()
+        assert any({f'rbps={read_rate}', f'riops={read_iops}'} <= set(row.split()) for row in io), io
 
     for mode in ('--pipe --wait', '--scope'):
         actual = run(ssh + [f'systemd-run --user --quiet {mode} cat /proc/self/cgroup']).stdout.strip()
@@ -370,7 +383,7 @@ done
         second = run(ssh + [command])
         (ROOT / 'repeat-apply.log').write_text(second.stdout + second.stderr)
         assert 'changed=0' not in second.stdout, 'migration did not remove old overrides'
-        check_slice_policy(ssh)
+        check_slice_policy(ssh, check_io=False)
         run(ssh + [f'test "$(cat migration.pid)" = "$(systemctl --user show {QUIET} -p MainPID --value)" && systemctl --user stop {QUIET}'])
         run(ssh + ['test "$(cat migration-user-service.pid)" = "$(systemctl show user@$(id -u).service -p MainPID --value)"'])
         third = run(ssh + [command])
@@ -555,20 +568,30 @@ def test_soak(ssh, unit):
     started = int(run(ssh + ['date +%s']).stdout)
     # The probe starts first so that the load is measured from its first second.
     run(ssh + [f'nohup python3 soak-probe.py {seconds} > /dev/null 2>&1 &'])
-    # Agent scopes the way T3 starts them: t3code-*.scope in the agents slice,
-    # where the policy of the worker applies. Two CPU jobs per core, one
-    # memory job and two writers.
-    jobs = ['cpu'] * (2 * cpus) + ['memory', 'io', 'io']
+    # Ordinary agents use a thread slice. Terminal jobs use the aggregate
+    # slice directly, so their uncached reads compete under the same io.max.
+    jobs = ['cpu'] * (2 * cpus) + ['memory', 'io', 'read', 'read']
     for number, job in enumerate(jobs):
-        run(ssh + [f'XDG_RUNTIME_DIR=/run/user/1000 nohup systemd-run --user --scope --quiet --slice=app-t3code-agents.slice '
+        slice_name = AGENTS if job in ('io', 'read') else THREAD
+        run(ssh + [f'XDG_RUNTIME_DIR=/run/user/1000 nohup systemd-run --user --scope --quiet --slice={slice_name}.slice '
                    f'--unit=t3code-soak-{number} python3 soak-load.py {job} > /dev/null 2>&1 &'])
-    # The recovery jobs run as they do on a worker: the watchdog timer every
-    # minute by itself, and the guard and the disk GC started here each minute.
     end = time.monotonic() + seconds
-    while time.monotonic() < end:
-        user(ssh, 'systemctl --user start --no-block personal-worker-wip-guard.service')
-        subprocess.run(ssh + ['sudo systemctl start --no-block personal-fleet-disk-gc.service'], capture_output=True, timeout=30)
-        time.sleep(min(60, max(0, end - time.monotonic())))
+    next_maintenance = 0
+    ssh_probes = []
+    while (began := time.monotonic()) < end:
+        if began >= next_maintenance:
+            user(ssh, 'systemctl --user start --no-block personal-worker-wip-guard.service')
+            subprocess.run(ssh + ['sudo systemctl start --no-block personal-fleet-disk-gc.service'], capture_output=True, timeout=30)
+            next_maintenance = began + 60
+        began = time.monotonic()
+        try:
+            probe = subprocess.run(ssh + ['printf responsive'], capture_output=True, text=True, timeout=5)
+            ok = probe.returncode == 0 and probe.stdout == 'responsive'
+        except subprocess.TimeoutExpired:
+            ok = False
+        ssh_probes.append({'t': int(time.time()), 'seconds': round(time.monotonic() - began, 3), 'ok': ok})
+        time.sleep(max(0, min(10 - (time.monotonic() - began), end - time.monotonic())))
+    (ROOT / f'soak-ssh-{kind}.json').write_text(json.dumps(ssh_probes))
     time.sleep(15)
     user(ssh, "systemctl --user stop 't3code-soak-*.scope' || true")
     probes = soak_fixture.read_ndjson(run(ssh + ['cat soak-probes.ndjson']).stdout)
@@ -579,6 +602,8 @@ def test_soak(ssh, unit):
     journal = user(ssh, f"journalctl --user --unit={unit} --since=@{started} --no-pager --output=cat").stdout
     (ROOT / f'soak-journal-{kind}.log').write_text(journal)
     problems = soak_fixture.analyze(probes, soak_fixture.count_restarts(watchdog, started), soak_fixture.count_kills(journal))
+    if not ssh_probes or any(not row['ok'] for row in ssh_probes):
+        problems.append('a fresh authenticated SSH command failed or timed out')
     assert not problems, f'the {kind} worker did not keep T3 answering under load: ' + '; '.join(problems)
     slowest = max(row['seconds'] for row in probes)
     print(f'{kind} worker soak: {len(probes)} probes in {seconds} s under {len(jobs)} agent scopes and {soak_fixture.WORKTREES} worktrees, slowest {slowest:.2f} s, no restart, no SIGKILL', flush=True)

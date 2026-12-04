@@ -53,6 +53,16 @@ elif kind == 'memory':
     while True:
         for start in range(0, size, 4096):
             block[start] = (block[start] + 1) % 256
+elif kind == 'read':
+    with tempfile.NamedTemporaryFile(dir=os.path.expanduser('~')) as scratch:
+        chunk = os.urandom(1024 * 1024)
+        for _ in range(128):
+            scratch.write(chunk)
+        scratch.flush()
+        os.fsync(scratch.fileno())
+        while True:
+            subprocess.run(['dd', 'if=' + scratch.name, 'of=/dev/null',
+                            'bs=1M', 'iflag=direct', 'status=none'], check=True)
 else:
     with tempfile.TemporaryFile(dir=os.path.expanduser('~')) as scratch:
         chunk = os.urandom(1024 * 1024)

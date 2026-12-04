@@ -432,3 +432,33 @@ below its declared pressure reserve and caps each fetch process’s output file
 size using the policy’s `diskGcFetchMaxMiB`; a failed/refused fetch keeps worktrees.
 Stale unopened Git temporary packs are collected independently of fetching.
 An incomplete open-file inventory keeps all temporary packs.
+
+## T3 workload pressure
+
+On workers, ordinary T3 agent scopes, terminals and automatically named
+detached jobs share the managed agents slice. The slice limits memory, swap,
+and disk reads. systemd resolves the filesystems containing the root,
+temporary files and the development home to their backing block devices.
+Confirm the device and both read limits in the kernel's `io.max` after
+converge, especially on workers with layered storage.
+
+The application slice adds a shared memory and swap ceiling for the agents
+slice, desktop ACP children and the T3 backend. SSH login scopes and system
+services such as Tailscale sit outside it. The pinned T3 backend creates ACP
+groups inside its own cgroup. ACP therefore shares the application ceiling
+with the backend and its relay client. Independent ACP disk limits and
+per-session OOM isolation require T3 to launch ACP under a separate workload
+parent.
+
+The worker samples host pressure, blocked tasks, disk latency, and kernel
+cgroup limits independently of SSH. It keeps four hours of recent samples
+at the nominal interval under `/var/lib/personal-fleet-workload-evidence`.
+Use the timestamps in the JSON files to correlate with the T3 user journal
+and the local relay client log. Samples record warning counts and relay
+timeout signals without retaining log messages.
+
+For canary acceptance, run concurrent builds, type checks and disk-heavy work
+from an ordinary agent, a T3 terminal and an ACP session. Check their live
+cgroup ancestry and `io.max`, and repeatedly run a fresh authenticated SSH
+command, a private HTTPS request and a T3 Connect operation during the load.
+Record response times and correlate any failures with the worker samples.
