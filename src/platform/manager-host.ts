@@ -74,14 +74,15 @@ async function acPower(run: Runner): Promise<{
   });
 }
 
-function dockerSettings(home: string): Record<string, unknown> | null {
+function dockerAutostart(home: string): boolean | undefined {
   try {
     const value: unknown = JSON.parse(
       readFileSync(join(home, macos.dockerDesktop.settings), 'utf8')
     );
-    return record(value) ? value : null;
+    const setting = record(value) ? value[macos.dockerDesktop.key] : undefined;
+    return typeof setting === 'boolean' ? setting : undefined;
   } catch {
-    return null;
+    return undefined;
   }
 }
 
@@ -111,7 +112,7 @@ export const MACOS_MANAGER: ManagerHost = {
   },
   async bootRecovery(run, home) {
     const observed = await acPower(run);
-    const docker = dockerSettings(home);
+    const docker = dockerAutostart(home);
     const vault = await run(['fdesetup', 'status']);
     const filevault = vault.ok && /FileVault is On/.test(vault.stdout);
     const login = await run([
@@ -139,10 +140,15 @@ export const MACOS_MANAGER: ManagerHost = {
               'The Mac stays off after a power cut (pmset autorestart is not 1).',
             ]
           ),
-      item('docker-autostart', docker?.[macos.dockerDesktop.key] === true, [
-        'Docker Desktop starts at login, and with it the proxy and the hub.',
-        'Docker Desktop does not start at login: the CLI proxy and the monitoring hub stay down after a restart.',
-      ]),
+      docker === undefined
+        ? item('docker-autostart-unverified', false, [
+            '',
+            'Could not verify Docker Desktop autostart from its settings. Open Docker Desktop as the manager’s user and confirm Start at Login in Settings. If macOS denies access to the settings file, rerun converge from a signed-in session for that user with access to both Docker Desktop’s settings and GitHub authentication.',
+          ])
+        : item('docker-autostart', docker, [
+            'Docker Desktop starts at login, and with it the proxy and the hub.',
+            'Docker Desktop does not start at login: the CLI proxy and the monitoring hub stay down after a restart. Enable Start at Login in Docker Desktop Settings.',
+          ]),
       filevault
         ? item('login', false, [
             '',

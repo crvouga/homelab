@@ -75,10 +75,40 @@ Feature: The manager runs on a host behind one interface, and comes back by itse
       Examples:
         | host  | missing          | remedy                       |
         | macOS | autorestart      | ansible/macos/manager-privilege.yml |
-        | macOS | docker-autostart | Docker Desktop does not start at login |
+        | macOS | docker-autostart | Enable Start at Login in Docker Desktop Settings |
         | macOS | launch-agents    | dev.homelab.beszel-agent    |
         | Linux | linger           | loginctl linger is off       |
         | Linux | docker-autostart | Docker Engine does not start at boot |
+
+    Scenario Outline: Docker Desktop settings that are <state> leave autostart unverified
+      Given the macOS manager has everything that brings it back after a power cut
+      And the Docker Desktop settings file is <state>
+      When the boot recovery of the macOS manager is measured
+      Then the check's status is "fail"
+      And the check's summary is "MANAGER_BOOT_RECOVERY_INCOMPLETE docker-autostart-unverified"
+      And the check's remedy contains "rerun converge from a signed-in session"
+      And the check's remedy does not name "Docker Desktop does not start at login"
+      And the serialized check excludes the manager's home path
+
+      Examples:
+        | state      |
+        | unreadable |
+        | missing    |
+
+    Scenario Outline: <state> settings leave Docker Desktop autostart unverified
+      Given the macOS manager has everything that brings it back after a power cut
+      And the Docker Desktop settings contain '<settings>'
+      When the boot recovery of the macOS manager is measured
+      Then the check's status is "fail"
+      And the check's summary is "MANAGER_BOOT_RECOVERY_INCOMPLETE docker-autostart-unverified"
+      And the check's remedy contains "confirm Start at Login in Settings"
+      And the serialized check excludes "private-settings-value"
+
+      Examples:
+        | state        | settings                                 |
+        | malformed    | private-settings-value                   |
+        | missing key  | {"OtherSetting":"private-settings-value"} |
+        | non-boolean  | {"AutoStart":"private-settings-value"}    |
 
     Scenario: A Mac laptop, which has no autorestart setting, passes on its battery
       Given the macOS manager has everything that brings it back after a power cut
