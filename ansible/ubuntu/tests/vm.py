@@ -854,6 +854,23 @@ def assert_login_keyring_locked(ssh):
         time.sleep(1)
 
 
+def run_rdp_control(ssh, command, password, phase):
+    # The guest reports its last stage and a bounded client log on exit.
+    # Redact before writing any subprocess output to the artifact.
+    try:
+        result = subprocess.run(ssh + [command], capture_output=True, text=True, timeout=110)
+        if result.returncode == 0:
+            return
+        status = f'exit {result.returncode}'
+        output = result.stdout + result.stderr
+    except subprocess.TimeoutExpired as expired:
+        status = 'SSH command timed out'
+        output = b''.join(part or b'' for part in (expired.stdout, expired.stderr)).decode(errors='replace')
+    diagnostic = output.replace(password, '[redacted]')
+    (ROOT / 'last-failure.log').write_text(f'RDP control after {phase}: {status}\n{diagnostic[-12288:]}')
+    raise AssertionError(f'RDP control after {phase}: {status}; inspect private artifact last-failure.log')
+
+
 def test_screen_sharing(ssh, cut_power):
     """Use a full RDP client against the disposable auto-login desktop."""
     import secrets
@@ -865,6 +882,7 @@ def test_screen_sharing(ssh, cut_power):
     run(ssh + ['umask 077; cat > rdp-vars.json'], input=config)
     run(ssh + ['umask 077; cat > rdp-password'], input=password + '\n')
     apply = 'cd baseline && ansible-playbook screen-sharing.yml --extra-vars @../rdp-vars.json'
+    print('Configuring RDP and installing the disposable client', flush=True)
     run(ssh + [apply])
     run(ssh + ['sudo apt-get install -y freerdp3-x11 xvfb xdotool xauth'])
     probe = Path('/workspace/bootstrap/rdp-probe.py').read_text()
@@ -909,6 +927,8 @@ XDG_DATA_HOME="$seed" XDG_RUNTIME_DIR="$seed/run" dbus-run-session -- sh -ec '
 install -Dm 600 "$seed/keyrings/login.keyring" "${XDG_DATA_HOME:-$HOME/.local/share}/keyrings/login.keyring"
 """], input=secrets.token_urlsafe(32))
     for unclean in (False, True):
+        phase = 'unclean power cycle' if unclean else 'reboot'
+        print(f'Checking RDP desktop recovery after {phase}', flush=True)
         if unclean:
             previous_boot = boot_id(ssh)
             cut_power()
@@ -921,22 +941,51 @@ install -Dm 600 "$seed/keyrings/login.keyring" "${XDG_DATA_HOME:-$HOME/.local/sh
         assert_login_keyring_locked(ssh)
         # Launch the client on a separate X display. Move the pointer through
         # that client and observe its effect on the shared GNOME desktop.
-        run(ssh + [f"""set -eu
+        run_rdp_control(ssh, f"""set -eu
+umask 077
+printf '%s\n' 'RDP stage: enable pointer observer'
 gnome-extensions enable rdp-observer@example.test
 export RDP_PIN={fingerprint.replace(':', '')}
-xvfb-run -a bash -se <<'CLIENT'
+printf '%s\n' 'RDP stage: start Xvfb'
+timeout --kill-after=5s 95s xvfb-run -a bash -se <<'CLIENT'
+stage='locate FreeRDP'
+pid=
+log=$(mktemp)
+cleanup() {{
+  status=$?
+  if test -n "$pid"; then
+    kill "$pid" 2>/dev/null || true
+  fi
+  if test "$status" -ne 0; then
+    printf 'RDP stage failed: %s (exit %s)\n' "$stage" "$status" >&2
+    # Drop a truncated first line before redaction on the host, so the
+    # excerpt cannot start partway through a credential.
+    if test "$(wc -c < "$log")" -gt 8192; then
+      tail -c 8192 "$log" | sed '1d' >&2
+    else
+      cat "$log" >&2
+    fi
+  fi
+  rm -f "$log"
+}}
+trap cleanup EXIT
+trap 'exit 124' TERM
 client=$(command -v xfreerdp3 || command -v xfreerdp)
-"$client" /v:127.0.0.1:{TAILNET_ONLY_PORT} /u:fleettest /from-stdin:force /cert:fingerprint:sha256:$RDP_PIN <rdp-password >rdp-client.log 2>&1 &
+stage='wait for FreeRDP window'
+"$client" /v:127.0.0.1:{TAILNET_ONLY_PORT} /u:fleettest /from-stdin:force /cert:fingerprint:sha256:$RDP_PIN <rdp-password >"$log" 2>&1 &
 pid=$!
-trap 'kill "$pid" 2>/dev/null || true' EXIT
 for i in $(seq 1 45); do
   window=$(xdotool search --onlyvisible --pid "$pid" 2>/dev/null | head -1)
   test -z "$window" || break
-  kill -0 "$pid"
+  if ! kill -0 "$pid" 2>/dev/null; then
+    wait "$pid" || exit "$?"
+    exit 1
+  fi
   sleep 1
 done
 test -n "$window"
-xdotool windowfocus --sync "$window"
+stage='focus the FreeRDP window'
+timeout 5s xdotool windowfocus --sync "$window"
 # Move the pointer on the shared desktop before and after the manager's probe.
 move_pointer() {{
   for i in $(seq 1 20); do
@@ -947,11 +996,14 @@ move_pointer() {{
   done
   return 1
 }}
+stage='observe remote pointer before the TLS probe'
 move_pointer 140 170
+stage='run the TLS probe with a connected client'
 python3 rdp-probe.py 127.0.0.1 {TAILNET_ONLY_PORT} >/dev/null
+stage='observe remote pointer after the TLS probe'
 move_pointer 230 250
 kill -0 "$pid"
-CLIENT"""])
+CLIENT""", password, phase)
         assert_login_keyring_locked(ssh)
     print('RDP desktop control verified after drift repair, reboot and unclean power cycle with the login keyring locked; the TLS probe preserved the connected client', flush=True)
 
