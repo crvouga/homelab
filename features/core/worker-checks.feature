@@ -166,6 +166,68 @@ Feature: What is measured on a worker
       Then the check "worker:wifi-powersave" warns
       And the summary of the check "worker:wifi-powersave" mentions "WIFI_POWERSAVE_UNVERIFIED"
 
+  Rule: Outbound internet and DNS must work over the active default route
+    On a multi-homed worker, a wired interface with a lower default-route
+    metric pointing at a dead uplink can leave LAN Tailscale and SSH green
+    while T3 Connect and provider APIs time out.
+
+    Scenario: A worker whose active default route reaches the internet and resolves DNS passes
+      Given these commands print:
+        | command                                                                                                                     | prints                                                                                                    |
+        | /usr/sbin/ip -4 route show default                                                                                          | default via 192.0.2.1 dev eth0 proto dhcp metric 100\ndefault via 198.51.100.1 dev wlan0 proto dhcp metric 600 |
+        | getent ahosts github.com                                                                                                    | 140.82.114.4    STREAM github.com                                                                         |
+        | curl --disable --silent --noproxy * --max-time 5 --head --output /dev/null --write-out %{http_code} https://github.com      | 200                                                                                                       |
+      When the worker's outbound egress is checked
+      Then the check "worker:egress" passes
+      And the summary of the check "worker:egress" mentions "eth0 (metric 100, via 192.0.2.1)"
+
+    Scenario: A multi-homed worker whose primary default route is blackholed names the offending interface and metric
+      Given these commands print:
+        | command                                                                                                                                      | prints                                                                                                    |
+        | /usr/sbin/ip -4 route show default                                                                                                           | default via 192.0.2.1 dev eth0 proto dhcp metric 100\ndefault via 198.51.100.1 dev wlan0 proto dhcp metric 600 |
+        | curl --disable --silent --noproxy * --interface wlan0 --max-time 5 --head --output /dev/null --write-out %{http_code} https://1.1.1.1        | 301                                                                                                       |
+      And the command "getent ahosts github.com" fails
+      And the command "curl --disable --silent --noproxy * --max-time 5 --head --output /dev/null --write-out %{http_code} https://github.com" fails
+      And the command "curl --disable --silent --noproxy * --interface eth0 --max-time 5 --head --output /dev/null --write-out %{http_code} https://1.1.1.1" fails
+      When the worker's outbound egress is checked
+      Then the check "worker:egress" fails
+      And the summary of the check "worker:egress" mentions "WORKER_DEFAULT_ROUTE_BLACKHOLED"
+      And the summary of the check "worker:egress" mentions "eth0 (metric 100, via 192.0.2.1)"
+      And the summary of the check "worker:egress" mentions "wlan0 (metric 600)"
+      And the remedy of the check "worker:egress" mentions "eth0 (metric 100)"
+      And the remedy of the check "worker:egress" mentions "600"
+
+    Scenario: A worker whose IP egress works but DNS resolution fails reports DNS failure
+      Given these commands print:
+        | command                                                                                                                     | prints                                               |
+        | /usr/sbin/ip -4 route show default                                                                                          | default via 192.0.2.1 dev eth0 proto dhcp metric 100 |
+        | curl --disable --silent --noproxy * --max-time 5 --head --output /dev/null --write-out %{http_code} https://1.1.1.1         | 301                                                  |
+      And the command "getent ahosts github.com" fails
+      And the command "curl --disable --silent --noproxy * --max-time 5 --head --output /dev/null --write-out %{http_code} https://github.com" fails
+      When the worker's outbound egress is checked
+      Then the check "worker:egress" fails
+      And the summary of the check "worker:egress" mentions "WORKER_DNS_FAILED"
+      And the remedy of the check "worker:egress" mentions "resolvectl status"
+
+    Scenario: A worker with no working outbound route reports unreachable egress
+      Given these commands print:
+        | command                            | prints                                               |
+        | /usr/sbin/ip -4 route show default | default via 192.0.2.1 dev eth0 proto dhcp metric 100 |
+      And the command "getent ahosts github.com" fails
+      And the command "curl --disable --silent --noproxy * --max-time 5 --head --output /dev/null --write-out %{http_code} https://github.com" fails
+      And the command "curl --disable --silent --noproxy * --max-time 5 --head --output /dev/null --write-out %{http_code} https://1.1.1.1" fails
+      When the worker's outbound egress is checked
+      Then the check "worker:egress" fails
+      And the summary of the check "worker:egress" mentions "WORKER_EGRESS_UNREACHABLE"
+
+    Scenario: A worker with no IPv4 default route reports missing default route
+      Given these commands print:
+        | command                            | prints |
+        | /usr/sbin/ip -4 route show default |        |
+      When the worker's outbound egress is checked
+      Then the check "worker:egress" fails
+      And the summary of the check "worker:egress" mentions "WORKER_DEFAULT_ROUTE_MISSING"
+
   Rule: The recovery watchdog counts only when its script is there and its last run succeeded
     The unit runs a copy installed outside every revision, so pruning old
     revisions cannot leave it pointing at nothing. An active timer says when
