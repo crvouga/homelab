@@ -1,0 +1,8 @@
+---
+- name: Apply hardware-supported quiet worker policy
+  hosts: all
+  become: true
+  gather_facts: false
+  tasks:
+    - name: Apply quiet policy
+      ansible.builtin.import_tasks: tasks/quiet.yml

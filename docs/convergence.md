@@ -15,6 +15,8 @@ is missing from it.
 | ------------------------------------------ | -------------------------------------------------------------------------------- |
 | `ansible/ubuntu/tests/fixture.yml`         | Disposable VM setup only: marker-gated package timers and package-lock readiness |
 | `ansible/ubuntu/baseline.yml`              | A worker's packages, Docker, services, power, user, SSH, disk                    |
+| `ansible/ubuntu/quiet.yml`                 | Hardware-specific CPU quiet policy, also imported by baseline                    |
+| `ansible/ubuntu/quiet-rollback.yml`        | Restore pre-quiet CPU policy ownership and governors                             |
 | `ansible/ubuntu/native-ssh.yml`            | Enroll and verify native SSH in both directions                                  |
 | `ansible/ubuntu/t3-mesh.yml`               | Replace or create one declared full-access T3 grant                              |
 | `ansible/ubuntu/screen-sharing.yml`        | Configure GNOME desktop sharing and publish its per-worker credential            |
