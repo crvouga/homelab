@@ -228,6 +228,15 @@
       "userTasksMax": 65536,
       "weight": 50
     },
+    "t3Workloads": {
+      "applicationMemoryHigh": "80%",
+      "applicationMemoryMax": "85%",
+      "readBandwidth": "350M",
+      "readIOPS": 8000,
+      "sampleIntervalSeconds": 30,
+      "sampleTimeoutSeconds": 10,
+      "samplesKept": 240
+    },
     "journalMaxUse": "1G",
     "journalKeepFree": "4G",
     "tmpMaxSize": "25%",

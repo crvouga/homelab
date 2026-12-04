@@ -107,7 +107,9 @@
     - /etc/systemd/system/-.slice.d
     - /etc/systemd/system/user.slice.d
     - /etc/systemd/system/user-.slice.d
+    - '/etc/systemd/system/user-{{ development_uid }}.slice.d'
     - '/etc/systemd/system/user@{{ development_uid }}.service.d'
+    - /etc/systemd/user/app.slice.d
     - /etc/systemd/user/app-t3code-agents.slice.d
     - /etc/systemd/user/app-t3code-agents-.slice.d
     - /etc/systemd/user/run-.service.d
@@ -147,6 +149,12 @@
         # Managed by personal converge: user workloads can never take the memory SSH, Tailscale and system services need.
         [Slice]
         MemoryMax={{ resourceSafety.userMemoryMax }}
+        MemoryLow={{ sizing.t3ReservedMiB }}M
+    - dest: '/etc/systemd/system/user-{{ development_uid }}.slice.d/60-personal-fleet.conf'
+      content: |
+        # Managed by personal converge. Propagate reclaim protection to T3.
+        [Slice]
+        MemoryLow={{ sizing.t3ReservedMiB }}M
     - dest: /etc/systemd/system/user-.slice.d/60-personal-fleet.conf
       content: |
         # Managed by personal converge. One login sits above every agent slice.
@@ -160,6 +168,7 @@
         # the I/O weights of T3 and the agents without effect. The user manager takes it on its next start.
         [Service]
         Delegate=cpu io memory pids
+        MemoryLow={{ sizing.t3ReservedMiB }}M
         # Override Ubuntu's ancestor PSI killer for this worker user only.
         # Local MemoryHigh reclaim is bounded by the existing hard caps.
         ManagedOOMMemoryPressure=auto
@@ -257,6 +266,21 @@
       IOAccounting=yes
   loop: [Service, Scope]
   register: transient_limits
+- name: Bound the application tree shared by desktop ACP and the agents slice
+  ansible.builtin.copy:
+    dest: /etc/systemd/user/app.slice.d/60-personal-fleet.conf
+    owner: root
+    group: root
+    mode: '0644'
+    content: |
+      # Managed by personal converge. The backend and ACP share an ancestor
+      # with ordinary agents and terminals. SSH login scopes are outside it.
+      [Slice]
+      MemoryHigh={{ resourceSafety.t3Workloads.applicationMemoryHigh }}
+      MemoryMax={{ resourceSafety.t3Workloads.applicationMemoryMax }}
+      MemorySwapMax={{ resourceSafety.agentSlice.swapMiB }}M
+      MemoryLow={{ sizing.t3ReservedMiB }}M
+  register: app_budget
 - name: Bound the combined agents and each thread of agents
   ansible.builtin.copy:
     dest: '/etc/systemd/user/{{ item.unit }}.slice.d/60-personal-fleet.conf'
@@ -279,6 +303,13 @@
       CPUQuota={{ item.cpuQuota }}
       CPUWeight={{ resourceSafety.agentSlice.weight }}
       IOWeight={{ resourceSafety.agentSlice.weight }}
+      {% if item.unit == 'app-t3code-agents' %}
+      # systemd resolves each filesystem path to its backing block device.
+      {% for path in ['/', '/var/tmp', development_home] %}
+      IOReadBandwidthMax="{{ path }}" {{ resourceSafety.t3Workloads.readBandwidth }}
+      IOReadIOPSMax="{{ path }}" {{ resourceSafety.t3Workloads.readIOPS }}
+      {% endfor %}
+      {% endif %}
       # Reclaim at MemoryHigh must not terminate whole sessions. Host-level
       # guards and hard memory caps still contain runaway workloads.
       ManagedOOMMemoryPressure=auto
@@ -309,6 +340,8 @@
       - 50-TasksMaxScale.conf
       - 50-CPUWeight.conf
       - 50-IOWeight.conf
+      - 50-IOReadBandwidthMax.conf
+      - 50-IOReadIOPSMax.conf
       - 50-ManagedOOMMemoryPressure.conf
       - 50-ManagedOOMMemoryPressureLimit.conf
   register: agent_override_files
@@ -352,7 +385,7 @@
   ansible.builtin.systemd_service:
     scope: user
     daemon_reload: true
-  when: agent_policy.changed or shared_provider_policy.changed or transient_limits.changed or agent_slices.changed or agent_overrides.changed
+  when: app_budget.changed or agent_policy.changed or shared_provider_policy.changed or transient_limits.changed or agent_slices.changed or agent_overrides.changed
   failed_when: false
 - name: Run systemd-oomd
   ansible.builtin.systemd_service:
@@ -614,3 +647,6 @@
     enabled: true
     daemon_reload: '{{ pressure_guard_unit.changed }}'
     state: '{{ "restarted" if pressure_guard_unit.changed or pressure_guard_script.changed else "started" }}'
+
+- name: Retain bounded worker pressure evidence across SSH outages and reboots
+  ansible.builtin.import_tasks: workload-evidence.yml

@@ -1,0 +1,51 @@
+---
+- name: Install the worker pressure sampler
+  ansible.builtin.copy:
+    src: '{{ playbook_dir }}/workload-evidence.py'
+    dest: /usr/local/lib/personal-fleet-workload-evidence.py
+    owner: root
+    group: root
+    mode: '0644'
+- name: Declare the independent worker pressure sampler
+  ansible.builtin.copy:
+    dest: '/etc/systemd/system/personal-fleet-workload-evidence.{{ item.unit }}'
+    owner: root
+    group: root
+    mode: '0644'
+    content: '{{ item.content }}'
+  loop:
+    - unit: service
+      content: |
+        # Managed by personal converge.
+        [Unit]
+        Description=Record bounded T3 workload and host pressure
+        [Service]
+        Type=oneshot
+        User={{ development_user }}
+        StateDirectory=personal-fleet-workload-evidence
+        StateDirectoryMode=0700
+        UMask=0077
+        ProtectSystem=strict
+        NoNewPrivileges=yes
+        TimeoutStartSec={{ resourceSafety.t3Workloads.sampleTimeoutSeconds }}
+        ExecStart=/usr/bin/python3 -I -B /usr/local/lib/personal-fleet-workload-evidence.py {{ resourceSafety.t3Workloads.samplesKept }}
+    - unit: timer
+      content: |
+        # Managed by personal converge.
+        [Unit]
+        Description=Sample workload pressure even when SSH is unavailable
+        [Timer]
+        OnBootSec={{ resourceSafety.t3Workloads.sampleIntervalSeconds }}
+        OnUnitInactiveSec={{ resourceSafety.t3Workloads.sampleIntervalSeconds }}
+        AccuracySec=1s
+        [Install]
+        WantedBy=timers.target
+  loop_control:
+    label: '{{ item.unit }}'
+  register: evidence_units
+- name: Start recurring workload evidence collection
+  ansible.builtin.systemd_service:
+    name: personal-fleet-workload-evidence.timer
+    enabled: true
+    daemon_reload: '{{ evidence_units.changed }}'
+    state: '{{ "restarted" if evidence_units.changed else "started" }}'
