@@ -4,6 +4,7 @@ import { fleetReference } from './fleet-reference';
 import {
   managedHealthScope,
   appendManagerLinks,
+  appendWorkerRoutes,
   appendDashboardEvidence,
 } from './managed-health';
 import { discoverTailnet, type Tailnet } from '../tailscale';
@@ -54,6 +55,7 @@ export async function executeTailnet(
     tailnet,
     registered,
     {
+      workerRouteEvidence: options.workers === true,
       ...(options.workers ? { reference: fleetReference() } : {}),
       includeManagerReport: options.workers !== true,
       root: settings.workspace,
@@ -119,6 +121,7 @@ async function workerFleetEvidence(
   registered: FleetNode[],
   services: FleetServices
 ): Promise<string | null> {
+  await appendWorkerRoutes(nodes, registered, discovered, services.run);
   const dashboard = await appendDashboardEvidence(nodes, discovered);
   await appendTailnetLeftovers(nodes, fleet, services.tailnet, registered);
   return dashboard;

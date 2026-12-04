@@ -1,18 +1,20 @@
 import { expect } from 'bun:test';
 import { World, steps, type DataTable } from '../support/gherkin';
 import { Commands, succeeded, failed } from '../support/commands';
-import { declareFleet } from '../support/fleet';
+import { declareFleet, workersOf } from '../support/fleet';
 import { sshPolicyCheck, type SshPrincipal } from '../../src/ssh-policy';
 import { sshConnectivity } from '../../src/ssh-health';
 import { deployWorker } from '../../src/cli/fleet-sync-worker';
 import { fleet } from '../../src/fleet-config';
-import type { Check, FleetNode } from '../../src/types';
+import { appendWorkerRoutes } from '../../src/cli/managed-health';
+import type { Check, FleetNode, NodeReport } from '../../src/types';
 
 export class ConnectivityWorld extends World {
   commands = new Commands();
   map: unknown;
   source: SshPrincipal = { id: '', ips: [] };
   checks: Check[] = [];
+  routeReadiness: NodeReport['routeReadiness'];
 }
 export const connectivity = steps<ConnectivityWorld>();
 const { Given, When, Then } = connectivity;
@@ -152,3 +154,85 @@ When(
     world.checks = second.checks;
   }
 );
+
+Given(
+  'worker {string} declares the managed Connect origin {string}',
+  (world, id: string, origin: string) => {
+    declareFleet(world, (example) => {
+      const worker = workersOf(example).find((entry) => entry['id'] === id)!;
+      worker['t3ConnectOrigin'] = origin;
+    });
+  }
+);
+Given(
+  'the connectivity command containing {string} times out',
+  (world, command: string) => {
+    world.commands.answer(command, {
+      ...failed('private diagnostic detail'),
+      reason: 'timeout',
+    });
+  }
+);
+When(
+  'the manager measures routes to {string} with enrolled environment {string} and tailnet IP {string}',
+  async (world, id: string, identity: string, ip: string) => {
+    const machine = fleet.workers.find((worker) => worker.id === id)!;
+    const dns = machine.network!.tailscaleName;
+    const reports: NodeReport[] = [{ node: dns, checks: [] }];
+    await appendWorkerRoutes(
+      reports,
+      [
+        {
+          id,
+          ssh: id,
+          workspace: '/tmp/unused',
+          required: ['worker'],
+          tailscaleId: id,
+          t3EnvironmentId: identity,
+        },
+      ],
+      {
+        checks: [],
+        excludedMobile: 0,
+        computers: [
+          {
+            id,
+            dns,
+            name: id,
+            os: 'linux',
+            ips: [ip],
+            online: false,
+            self: false,
+          },
+        ],
+      },
+      world.commands.run
+    );
+    world.checks = reports[0]!.checks;
+    world.routeReadiness = reports[0]!.routeReadiness;
+  }
+);
+Then('worker route readiness is {string}', (world, readiness: string) => {
+  expect(String(world.routeReadiness)).toBe(readiness);
+});
+Then('the worker route evidence is:', (world, table: DataTable) => {
+  expect(
+    world.checks.map(({ id, status, result, durationMs }) => ({
+      id,
+      status: String(status),
+      result: String(result),
+      measured: String(
+        durationMs !== undefined &&
+          Number.isFinite(durationMs) &&
+          durationMs >= 0
+      ),
+    }))
+  ).toEqual(
+    table.hashes().map((row) => ({
+      id: row['id']!,
+      status: row['status']!,
+      result: row['result']!,
+      measured: row['measured']!,
+    }))
+  );
+});

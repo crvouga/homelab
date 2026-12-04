@@ -1,3 +1,6 @@
+import { sshTarget } from '../definition';
+import { mapBounded } from '../report';
+import { workerRouteChecks } from '../worker-route-checks';
 import { verifyT3Linked } from '../t3-linked-check';
 import { verifyT3Endpoint } from '../t3-endpoint';
 import type { Check, NodeReport, Runner } from '../types';
@@ -244,5 +247,67 @@ export async function appendManagerLinks(
     if (!report) continue;
     report.checks.push(...(await verifyT3Endpoint(node, run)));
     report.checks.push(await verifyT3Linked(node, run));
+  }
+}
+
+/** Each active worker gets all four checks, even when discovery or SSH fails. */
+export async function appendWorkerRoutes(
+  reports: NodeReport[],
+  registered: FleetNode[],
+  tailnet: Tailnet,
+  run: Runner
+): Promise<void> {
+  const parked = readParked();
+  const workers = definition.workers.filter((worker) => !parked[worker.id]);
+  const evidence = await mapBounded(workers, async (worker) => {
+    const node = registered.find((entry) => entry.id === worker.id);
+    const name = worker.network?.tailscaleName;
+    const peer = tailnet.computers.find(
+      (entry) =>
+        !entry.self &&
+        (node?.tailscaleId ? entry.id === node.tailscaleId : entry.dns === name)
+    );
+    const dns = [name, peer?.dns]
+      .map((host) => host?.toLowerCase())
+      .find((host) => host && /^[a-z0-9.-]+\.ts\.net$/.test(host));
+    const privateOrigin = dns ? `https://${dns}` : undefined;
+    const tailnetTarget = peer?.ips[0] ?? dns;
+    const connectOrigin = worker.t3ConnectOrigin;
+    const checks = await workerRouteChecks(
+      {
+        id: worker.id,
+        ssh: sshTarget(worker),
+        ...(tailnetTarget ? { tailnetTarget } : {}),
+        ...(privateOrigin ? { privateOrigin } : {}),
+        ...(connectOrigin && !connectOrigin.endsWith('.ts.net')
+          ? { t3ConnectOrigin: connectOrigin }
+          : {}),
+        ...(node?.t3EnvironmentId
+          ? { t3EnvironmentId: node.t3EnvironmentId }
+          : {}),
+      },
+      run
+    );
+    return { worker, peer, name, checks };
+  });
+  for (const { worker, peer, name, checks } of evidence) {
+    const report =
+      reports.find((entry) => entry.node === worker.id) ??
+      reports.find((entry) => entry.node === (peer?.dns ?? name));
+    const reachability = checks[0]!.result;
+    const readiness =
+      reachability === 'pass'
+        ? checks.every((check) => check.status === 'pass')
+          ? 'ready'
+          : 'degraded'
+        : reachability === 'unavailable'
+          ? 'unavailable'
+          : 'unreachable';
+    if (report) {
+      report.checks.push(...checks);
+      report.routeReadiness = readiness;
+    } else {
+      reports.push({ node: worker.id, checks, routeReadiness: readiness });
+    }
   }
 }
