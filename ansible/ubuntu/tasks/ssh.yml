@@ -44,10 +44,12 @@
         mode: '0644'
         backup: true
         content: |
-          # Managed by personal Fleet; forwarding and keep-alive. Authentication: 10-personal-fleet-exposure.conf.
+          # Managed by personal Fleet; forwarding, keep-alive and concurrency. Authentication: 10-personal-fleet-exposure.conf.
           AllowTcpForwarding yes
           ClientAliveInterval 30
           ClientAliveCountMax 3
+          MaxSessions {{ unattendedRecovery.sshMaxSessions }}
+          MaxStartups {{ unattendedRecovery.sshMaxStartups }}
       register: ssh_fragment
     - name: Write keys-only authentication fragment
       ansible.builtin.copy:
