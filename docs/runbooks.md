@@ -14,7 +14,7 @@ It reads a code by where it stands, never by the word it ends with. The CLI
 proxy documents the codes of its own commands in
 [its README](../cliproxy/README.md); the ones converge reports are here.
 
-There are 463 codes; 107 need a person.
+There are 466 codes; 107 need a person.
 
 ## Bootstrap of a new or returning worker
 
@@ -35,6 +35,9 @@ There are 463 codes; 107 need a person.
 - `UBUNTU_ARCHITECTURE_UNSUPPORTED`: ubuntu architecture unsupported. **Needs a person.**
 - `WORKER_ENVIRONMENT_UNSUPPORTED`: worker environment unsupported: a container or WSL2. **Needs a person.**
 - `POWER_LOSS_RECOVERY_UNSET`: the firmware exposes a recognized restore-after-AC-loss setting and it is not set to power on. `homelab converge` sets it; the firmware applies it at the next boot, which `worker:reboot` reports. A virtual machine is restarted by its provider and the check does not apply.
+- `WIFI_POWERSAVE_UNCONFIGURED`: an active NetworkManager Wi-Fi interface is connected, and `/etc/NetworkManager/conf.d/zz-personal-fleet-wifi-powersave.conf` is absent or does not set `wifi.powersave = 2`. Run `homelab converge` (or `homelab repair`) to write the drop-in and reload NetworkManager.
+- `WIFI_POWERSAVE_ENABLED`: an active NetworkManager Wi-Fi interface still reports `Power save: on` at runtime. Run `homelab converge` (or `homelab repair`) to disable runtime Wi-Fi power saving and reload NetworkManager.
+- `WIFI_POWERSAVE_UNVERIFIED`: a warning: the NetworkManager drop-in disables Wi-Fi power saving, but `/usr/sbin/iw dev <interface> get power_save` could not be read on an active Wi-Fi interface. Confirm the driver supports `power_save` reporting or reconnect the interface.
 - `REMOTE_BOOTSTRAP_INCOMPLETE`: the remote bootstrap ended in the phase the check names without a failure of its own: a command of that phase failed, or the run was cut off. No success receipt advanced. Check that no other operation still holds the worker (`FLEET_REMOTE_LOCKED`), then run `homelab converge`.
 
 ## Ubuntu packages

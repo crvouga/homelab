@@ -107,3 +107,21 @@ Then('the write asks fwupd not to reboot', (world) => {
   );
   expect(argvOf(write)).toContain('--no-reboot-check');
 });
+
+Then(
+  "NetworkManager Wi-Fi power saving is disabled in a drop-in that sorts after Ubuntu's default",
+  (world) => {
+    const task = of(world).find((entry) =>
+      String(entry.name).includes('Disable NetworkManager Wi-Fi power saving')
+    );
+    const copy = task?.ansible?.['ansible.builtin.copy'] as
+      { dest?: string; content?: string } | undefined;
+    expect(copy?.dest).toBe(
+      '/etc/NetworkManager/conf.d/zz-personal-fleet-wifi-powersave.conf'
+    );
+    const name = copy!.dest!.split('/').at(-1)!;
+    expect(name > 'default-wifi-powersave-on.conf').toBe(true);
+    expect(copy?.content).toContain('[connection]');
+    expect(copy?.content).toContain('wifi.powersave = 2');
+  }
+);

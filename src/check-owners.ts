@@ -81,6 +81,7 @@ export const CHECK_OWNERS: CheckOwner[] = [
       'Re-converge the worker with converge: it applies the whole worker policy at the approved revision.',
   },
   { pattern: 'worker:power-loss-recovery', repair: 'power' },
+  { pattern: 'worker:wifi-powersave', repair: 'power' },
   {
     pattern: 'worker:account',
     manual:

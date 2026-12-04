@@ -4,6 +4,7 @@ import { agentOomCheck } from '../../../src/platform/agent-oom-check';
 import type { DataTable } from '../../support/gherkin';
 import { failed, succeeded } from '../../support/commands';
 import { powerRecoveryCheck } from '../../../src/power-recovery';
+import { wifiPowerSaveCheck } from '../../../src/wifi-powersave';
 import { convergeProxy } from '../../../src/proxy-converge';
 import { serviceAuth } from '../../../src/service-auth';
 import { toolchainChecks } from '../../../src/toolchain-checks';
@@ -67,6 +68,10 @@ When(
     reported(world, [await powerRecoveryCheck(world.commands.run)]);
   }
 );
+
+When("the worker's Wi-Fi power saving is checked", async (world) => {
+  reported(world, [await wifiPowerSaveCheck(world.commands.run)]);
+});
 
 When("the worker's service recovery is checked", async (world) => {
   reported(world, [await serviceRecoveryCheck(world.commands.run)]);

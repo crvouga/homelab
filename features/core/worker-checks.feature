@@ -116,6 +116,56 @@ Feature: What is measured on a worker
       And the summary of the check "worker:power-loss-recovery" mentions "POWER_LOSS_RECOVERY_UNSET"
       And the remedy of the check "worker:power-loss-recovery" mentions "converge"
 
+  Rule: Wi-Fi power saving is disabled on workers with an active Wi-Fi link
+    NetworkManager defaults to wifi.powersave = 3 on Ubuntu, causing latency
+    spikes and packet drops on always-on workers. Wired-only or headless
+    workers with no active Wi-Fi interface report not-applicable.
+
+    Scenario: A worker with no active Wi-Fi interface reports not-applicable
+      Given these commands print:
+        | command                                        | prints                    |
+        | nmcli -t -f DEVICE,TYPE,STATE device status    | eth0:ethernet:connected   |
+      When the worker's Wi-Fi power saving is checked
+      Then the check "worker:wifi-powersave" is not applicable
+
+    Scenario: An active Wi-Fi worker with the drop-in and power_save off passes
+      Given these commands print:
+        | command                                                               | prints                                  |
+        | nmcli -t -f DEVICE,TYPE,STATE device status                           | wlan0:wifi:connected                    |
+        | cat /etc/NetworkManager/conf.d/zz-personal-fleet-wifi-powersave.conf  | [connection]\nwifi.powersave = 2\n      |
+        | /usr/sbin/iw dev wlan0 get power_save                                 | Power save: off                         |
+      When the worker's Wi-Fi power saving is checked
+      Then the check "worker:wifi-powersave" passes
+
+    Scenario: An active Wi-Fi worker without the managed drop-in fails
+      Given these commands print:
+        | command                                        | prints                  |
+        | nmcli -t -f DEVICE,TYPE,STATE device status    | wlan0:wifi:connected    |
+      And the command "cat /etc/NetworkManager/conf.d/zz-personal-fleet-wifi-powersave.conf" fails
+      When the worker's Wi-Fi power saving is checked
+      Then the check "worker:wifi-powersave" fails
+      And the summary of the check "worker:wifi-powersave" mentions "WIFI_POWERSAVE_UNCONFIGURED"
+
+    Scenario: An active Wi-Fi worker whose interface still has power_save on fails
+      Given these commands print:
+        | command                                                               | prints                                  |
+        | nmcli -t -f DEVICE,TYPE,STATE device status                           | wlan0:wifi:connected                    |
+        | cat /etc/NetworkManager/conf.d/zz-personal-fleet-wifi-powersave.conf  | [connection]\nwifi.powersave = 2\n      |
+        | /usr/sbin/iw dev wlan0 get power_save                                 | Power save: on                          |
+      When the worker's Wi-Fi power saving is checked
+      Then the check "worker:wifi-powersave" fails
+      And the summary of the check "worker:wifi-powersave" mentions "WIFI_POWERSAVE_ENABLED"
+
+    Scenario: An active Wi-Fi worker with the drop-in but unreadable runtime state warns
+      Given these commands print:
+        | command                                                               | prints                                  |
+        | nmcli -t -f DEVICE,TYPE,STATE device status                           | wlan0:wifi:connected                    |
+        | cat /etc/NetworkManager/conf.d/zz-personal-fleet-wifi-powersave.conf  | [connection]\nwifi.powersave = 2\n      |
+      And the command "/usr/sbin/iw dev wlan0 get power_save" fails
+      When the worker's Wi-Fi power saving is checked
+      Then the check "worker:wifi-powersave" warns
+      And the summary of the check "worker:wifi-powersave" mentions "WIFI_POWERSAVE_UNVERIFIED"
+
   Rule: The recovery watchdog counts only when its script is there and its last run succeeded
     The unit runs a copy installed outside every revision, so pruning old
     revisions cannot leave it pointing at nothing. An active timer says when

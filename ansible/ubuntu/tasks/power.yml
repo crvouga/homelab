@@ -49,6 +49,78 @@
     - hibernate.target
     - hybrid-sleep.target
     - suspend-then-hibernate.target
+# Always-on workers on Wi-Fi suffer periodic latency spikes and packet drops
+# under NetworkManager's default wifi.powersave = 3. Named zz-* so it sorts
+# after Ubuntu's /etc/NetworkManager/conf.d/default-wifi-powersave-on.conf.
+- name: Inspect NetworkManager configuration directory
+  ansible.builtin.stat:
+    path: /etc/NetworkManager
+  register: nm_dir
+- name: Ensure NetworkManager drop-in directory exists
+  ansible.builtin.file:
+    path: /etc/NetworkManager/conf.d
+    state: directory
+    owner: root
+    group: root
+    mode: '0755'
+  when: nm_dir.stat.exists and nm_dir.stat.isdir
+- name: Disable NetworkManager Wi-Fi power saving on workers
+  ansible.builtin.copy:
+    dest: /etc/NetworkManager/conf.d/zz-personal-fleet-wifi-powersave.conf
+    owner: root
+    group: root
+    mode: '0644'
+    content: |
+      # Managed by personal converge: disable Wi-Fi power saving on always-on workers.
+      [connection]
+      wifi.powersave = 2
+  register: nm_wifi_powersave
+  when: nm_dir.stat.exists and nm_dir.stat.isdir
+- name: Check whether NetworkManager is active before reloading Wi-Fi policy
+  ansible.builtin.command:
+    argv: [systemctl, is-active, --quiet, NetworkManager.service]
+  register: nm_active
+  changed_when: false
+  failed_when: false
+  check_mode: false
+  when: nm_wifi_powersave is changed
+- name: Reload NetworkManager after updating Wi-Fi power-save policy
+  ansible.builtin.systemd_service:
+    name: NetworkManager.service
+    state: reloaded
+  when: nm_wifi_powersave is changed and nm_active.rc == 0
+- name: List connected NetworkManager Wi-Fi interfaces
+  ansible.builtin.command:
+    argv: [nmcli, -t, -f, 'DEVICE,TYPE,STATE', device, status]
+  register: nm_wifi_devices
+  changed_when: false
+  failed_when: false
+  check_mode: false
+  when: nm_dir.stat.exists and nm_dir.stat.isdir
+- name: Measure runtime Wi-Fi power saving on connected interfaces
+  ansible.builtin.command:
+    argv: [/usr/sbin/iw, dev, '{{ item }}', get, power_save]
+  loop: >-
+    {{
+      (nm_wifi_devices.stdout_lines | default([]))
+      | select('match', '^[A-Za-z0-9._-]+:wifi:connected$')
+      | map('regex_replace', ':wifi:connected$', '')
+      | list
+    }}
+  register: wifi_powersave_state
+  changed_when: false
+  failed_when: false
+  check_mode: false
+  when: nm_wifi_devices is not skipped and nm_wifi_devices.rc == 0
+- name: Disable runtime Wi-Fi power saving on connected interfaces
+  ansible.builtin.command:
+    argv: [/usr/sbin/iw, dev, '{{ item.item }}', set, power_save, 'off']
+  loop: '{{ wifi_powersave_state.results | default([]) }}'
+  loop_control:
+    label: '{{ item.item }}'
+  when: "item is not skipped and item.rc == 0 and 'Power save: on' in item.stdout"
+  changed_when: true
+  failed_when: false
 # A virtual machine has no firmware its guest can read; its provider
 # restarts it. On a physical machine the recognized restore-after-AC-loss
 # setting is written when the firmware exposes one, and only that setting.
