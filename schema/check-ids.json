@@ -2319,6 +2319,14 @@
       }
     },
     {
+      "id": "worker:wifi-powersave",
+      "meaning": "NetworkManager disables Wi-Fi power saving and runtime power_save is off on active Wi-Fi interfaces.",
+      "severity": "required",
+      "repair": {
+        "recipe": "power"
+      }
+    },
+    {
       "id": "worker:wip-guard",
       "meaning": "Runs of the work-in-progress guard in the last 24 hours stayed within the time and memory the policy allows.",
       "severity": "required",

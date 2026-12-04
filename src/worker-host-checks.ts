@@ -1,4 +1,5 @@
 import { powerRecoveryCheck } from './power-recovery';
+import { wifiPowerSaveCheck } from './wifi-powersave';
 import { auditUbuntu } from './platform/ubuntu-audit';
 import { verifyUbuntuBoot } from './platform/ubuntu-verify';
 import { wipGuardCheck } from './platform/wip-guard-check';
@@ -233,6 +234,7 @@ async function recoveryChecks(
         )
       : await powerRecoveryCheck(run)
   );
+  checks.push(await wifiPowerSaveCheck(run));
   return checks;
 }
 

@@ -13,6 +13,10 @@ Feature: A physical worker is configured to power on after a power loss
     And the write is skipped when no recognized setting offers such a value
     And the write asks fwupd not to reboot
 
+  Scenario: The power tasks disable NetworkManager Wi-Fi power saving after Ubuntu's default drop-in
+    When the power tasks are read
+    Then NetworkManager Wi-Fi power saving is disabled in a drop-in that sorts after Ubuntu's default
+
   @ansible @slow
   Scenario Outline: Physical firmware selection uses the configured values without changing the machine
     When the physical worker selects firmware setting "RestoreACPowerLoss" from "Power Off" to "Power On" in <mode> mode
