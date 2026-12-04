@@ -588,9 +588,12 @@ by the client with the worker certificate in `check --workers --json`.
 
 The worker seals the password with systemd credentials and publishes the RDP
 item in the volatile session keyring at startup. Its encrypted login keyring
-can stay locked: the desktop app stores Chromium passwords in a file
-(`--password-store=basic` on `t3code-desktop.service`), so a locked keyring
-never blocks T3. The desktop service shares the existing primary display.
+can stay locked and its XDG Secret portal stays active for other desktop apps:
+the desktop app stores Chromium passwords in a file and disables Chromium's
+Secret portal key provider (`--password-store=basic
+--disable-features=DbusSecretPortal` on `t3code-desktop.service`), so a locked
+keyring never blocks T3 or stalls GNOME Remote Desktop. The desktop service
+shares the existing primary display.
 The manager checks pre-authentication negotiation and the certificate.
 A client login is needed to confirm authenticated control.
 

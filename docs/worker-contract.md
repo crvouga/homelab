@@ -90,9 +90,11 @@ timed out, and every stop waited the full stop timeout (#501). The headless
 server (`t3code-headless.service`) is the same server without any of those
 peers: it starts at boot with nobody logged in, needs no display manager, GPU
 or desktop packages, and waits for no graphical session. A desktop worker that
-stays on the desktop app stores Chromium passwords in a file
-(`--password-store=basic`), so the locked login keyring of an unattended
-session cannot block its main thread either. Whether headless also stops the
+stays on the desktop app stores Chromium passwords in a file and disables
+Chromium's Secret portal key provider (`--password-store=basic
+--disable-features=DbusSecretPortal`), so the locked login keyring of an
+unattended session cannot block its main thread or stall GNOME Keyring's Secret
+Service for other desktop services. Whether headless also stops the
 stalls is measured on the canary, not assumed (below).
 
 What on a worker needs the desktop app, and what does not. Each row says where
@@ -347,9 +349,11 @@ The boot-time probe keeps its first observation in the worker's runtime
 directory across T3 restarts. Measurement begins on the first boot after
 installation. The watchdog and the external route both need the loopback
 API. A desktop
-worker's unit stores Chromium passwords in a file under `T3CODE_HOME`
-(`--password-store=basic`), so a locked login keyring never blocks the T3
-path; the RDP credential stays in the volatile session keyring. The VM test
+worker's unit stores Chromium passwords in a file under `T3CODE_HOME` and
+disables Chromium's Secret portal key provider (`--password-store=basic
+--disable-features=DbusSecretPortal`), so a locked login keyring never blocks
+the T3 path or GNOME Remote Desktop while the desktop's XDG Secret portal stays
+active; the RDP credential stays in the volatile session keyring. The VM test
 power-cycles the guest without a clean shutdown and requires the loopback
 API to answer and the production probe to record readiness within that
 limit. The optional desktop VM run also checks this limit and verifies RDP
