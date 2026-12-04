@@ -385,6 +385,11 @@ export const CHECK_MEANINGS: Record<string, string> = {
   't3:end-to-end': 'T3 relay and peer access, which need an operator test.',
   't3:link':
     "The manager's T3 link to a replaced or retired worker's old environment is gone, and the manager's T3 is paired with a replacement's new environment.",
+  'ssh:command-readiness':
+    'A fresh SSH session can execute a command within its deadline.',
+  't3:private-https': 'The worker T3 application answers over private HTTPS.',
+  't3:connect-https':
+    'The enrolled T3 application answers over its managed Connect origin.',
   't3:manager-endpoint':
     "The manager reaches the worker's private T3 endpoint.",
   't3:manager-origin': "The manager's T3 origin is configured.",

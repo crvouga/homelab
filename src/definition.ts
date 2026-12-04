@@ -52,6 +52,8 @@ export interface MachineDefinition {
   exposure?: ExposureDeclaration;
   /** This worker's features, over the fleet-wide `worker.features`. */
   screenSharing?: { port: number };
+  /** Existing managed T3 Connect origin, for a read-only manager probe. */
+  t3ConnectOrigin?: string;
   features?: FeaturesDefinition;
   /** This worker's limit on agent sessions, over the fleet-wide
    * `worker.agentSessionLimit` (src/agent-session-limit.ts). */
@@ -479,6 +481,7 @@ function worker(value: unknown, path: string): MachineDefinition {
       'network',
       'toolProfiles',
       'screenSharing',
+      't3ConnectOrigin',
       'exposure',
       'features',
       'agentSessionLimit',
@@ -510,6 +513,7 @@ function worker(value: unknown, path: string): MachineDefinition {
       ? { network: network(fields['network'], `${path}.network`) }
       : {}),
     ...described(fields, path),
+    ...parseT3ConnectOrigin(fields['t3ConnectOrigin'], path),
     ...(fields['toolProfiles'] === undefined
       ? {}
       : {
@@ -919,6 +923,19 @@ function monitoringService(
       ? {}
       : { backups: hubBackups(fields['backups'], `${path}.backups`) }),
   };
+}
+export function parseT3ConnectOrigin(
+  value: unknown,
+  path: string
+): { t3ConnectOrigin?: string } {
+  if (value === undefined) return {};
+  if (typeof value !== 'string' || !ORIGIN.test(value))
+    return fail(
+      `${path}.t3ConnectOrigin`,
+      'an HTTPS origin without credentials or a path',
+      'invalid origin'
+    );
+  return { t3ConnectOrigin: value.toLowerCase() };
 }
 const ORIGIN = /^https:\/\/[A-Za-z0-9.-]{1,253}$/;
 const ACCOUNT = /^[^\s@]{1,64}@[A-Za-z0-9.-]{1,253}$/;

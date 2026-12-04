@@ -243,6 +243,22 @@ asks for a browser approval during a normal run. Alias drift is reported for
 the consumer to fix. The forwarding probe verifies a `direct-tcpip` channel to
 the T3 loopback service; a VS Code server installation remains a separate check.
 
+### Worker route readiness
+
+From the manager, `npx @crvouga/homelab check --workers --json` reports a
+tailnet pong, a fresh unattended SSH command, and HTTPS requests to the T3
+environment identity endpoint over both routes. The SSH deadline includes
+remote shell startup. The checks run independently and report the outcome and
+elapsed milliseconds for each attempted probe. A worker that returns a pong
+with any other route unverified has degraded route readiness.
+
+Set `t3ConnectOrigin` on the worker or its worker record to the HTTPS origin
+of its existing managed T3 Connect tunnel. The response must match the T3
+environment identity from enrollment. Missing route configuration, a missing
+enrolled identity for Connect, or an HTTP authorization refusal is reported
+as unavailable. Keep credentials out of the origin. The check requires a
+direct TLS response from the identity endpoint and follows no redirects.
+
 ## Your project's own tools
 
 On a fleet machine the global mise configuration (`~/.config/mise/config.toml`

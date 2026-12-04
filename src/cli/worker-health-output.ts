@@ -1,4 +1,4 @@
-import type { Report } from '../types';
+import type { Check, Report } from '../types';
 import { stableUrls } from './fleet-sync-output';
 
 /** The human command answers what remains; the JSON contract retains all evidence. */
@@ -21,17 +21,28 @@ export function workerHealthText(
     const gaps = node.checks.filter(
       (check) => check.required !== false && check.status !== 'pass'
     );
+    const readiness = node.routeReadiness
+      ? ` (route readiness: ${node.routeReadiness})`
+      : '';
     lines.push(
       '',
-      `${node.node}: ${gaps.length ? `${gaps.length} remaining` : 'ready'}`
+      `${node.node}: ${gaps.length ? `${gaps.length} remaining` : 'ready'}${readiness}`
     );
-    for (const check of gaps) {
-      lines.push(
-        `  ${check.status.toUpperCase()} ${check.id}: ${check.summary}`
-      );
+    for (const check of node.checks.filter(
+      (check) => check.result || gaps.includes(check)
+    )) {
+      lines.push(checkLine(check));
       if (check.remedy) lines.push(`    Next: ${check.remedy.action}`);
     }
   }
   lines.push('', 'Use --json for the full versioned evidence report.');
   return stableUrls(lines.join('\n'));
+}
+
+function checkLine(check: Check): string {
+  const duration =
+    check.durationMs === undefined || !check.result
+      ? ''
+      : ` (${check.durationMs} ms)`;
+  return `  ${check.status.toUpperCase()} ${check.id}: ${check.summary}${duration}`;
 }

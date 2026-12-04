@@ -22,6 +22,7 @@ export const HEALTH_CAPABILITIES: Capability[] = [
 ];
 export interface TailnetHealthOptions {
   includeManagerReport?: boolean;
+  workerRouteEvidence?: boolean;
   reference?: Snapshot | undefined;
   root: string;
   timeoutMs: number;
@@ -49,7 +50,7 @@ export async function tailnetHealth(
     ));
   let source: Promise<string> | undefined;
   const reports = await mapBounded(tailnet.computers, async (peer) => {
-    const checks = await connectivity(peer, run);
+    const checks = await connectivity(peer, run, options.workerRouteEvidence);
     if (peer.self)
       return {
         node: peer.dns,
@@ -142,7 +143,8 @@ async function inspectComputer(
 
 async function connectivity(
   peer: TailnetComputer,
-  run: Runner
+  run: Runner,
+  workerRouteEvidence = false
 ): Promise<Check[]> {
   const online: Check = {
     id: 'tailscale:online',
@@ -151,7 +153,7 @@ async function connectivity(
       ? 'Computer is online in Tailscale status.'
       : 'Computer is offline or Tailscale cannot confirm its online state.',
   };
-  if (peer.self || !peer.online) return [online];
+  if (workerRouteEvidence || peer.self || !peer.online) return [online];
   const ping = await run(
     ['tailscale', 'ping', '--c=1', '--timeout=5s', peer.ips[0]!],
     { timeoutMs: 8_000 }

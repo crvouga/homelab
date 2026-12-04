@@ -4,6 +4,7 @@ import {
   connectionOptions,
   declaredConnection,
   renderKnownHosts,
+  knownHostsPath,
   SSH_SESSION,
   SSH_TRANSPORT,
   sshOptionArgs,
@@ -31,7 +32,10 @@ function declaredWorker(node: Pick<FleetNode, 'id' | 'ssh'>) {
  * forwarding nothing. A worker without an alias is reached from its declared
  * user, port and tailnet name, against the fleet-owned known_hosts.
  */
-export function sshArgs(node: Pick<FleetNode, 'id' | 'ssh'>): string[] {
+export function sshArgs(
+  node: Pick<FleetNode, 'id' | 'ssh'>,
+  { readOnly = false } = {}
+): string[] {
   const declared = declaredWorker(node);
   return [
     'ssh',
@@ -39,7 +43,12 @@ export function sshArgs(node: Pick<FleetNode, 'id' | 'ssh'>): string[] {
     '-a',
     ...sshOptionArgs(SSH_TRANSPORT),
     ...(declared
-      ? sshOptionArgs(connectionOptions(declared, renderKnownHosts(fleet)))
+      ? sshOptionArgs(
+          connectionOptions(
+            declared,
+            readOnly ? knownHostsPath() : renderKnownHosts(fleet)
+          )
+        )
       : []),
     ...sshOptionArgs(SSH_SESSION),
     node.ssh,

@@ -1055,6 +1055,14 @@
       }
     },
     {
+      "id": "ssh:command-readiness",
+      "meaning": "A fresh SSH session can execute a command within its deadline.",
+      "severity": "required",
+      "repair": {
+        "manual": "SSH trust (host keys, keys in the agent, the alias) is set up by a person once per machine; homelab never accepts a host key for you."
+      }
+    },
+    {
       "id": "ssh:configuration",
       "meaning": "The effective SSH alias reaches the declared native SSH destination, user and port without a proxy.",
       "severity": "required",
@@ -1328,6 +1336,14 @@
       }
     },
     {
+      "id": "t3:connect-https",
+      "meaning": "The enrolled T3 application answers over its managed Connect origin.",
+      "severity": "required",
+      "repair": {
+        "manual": "Check the declared t3ConnectOrigin and restore the existing managed link in T3 Code."
+      }
+    },
+    {
       "id": "t3:desktop-installed",
       "meaning": "The manager has the signed desktop bundle for the pinned release.",
       "severity": "required",
@@ -1421,6 +1437,14 @@
       "severity": "required",
       "repair": {
         "manual": "Approve first T3 pairing in interactive converge or with t3.pairOnEnrollment; a replaced worker is paired by replace or the next converge, and converge applies the rest."
+      }
+    },
+    {
+      "id": "t3:private-https",
+      "meaning": "The worker T3 application answers over private HTTPS.",
+      "severity": "required",
+      "repair": {
+        "manual": "Check the worker’s private Serve route and listener, then run converge to reconcile fleet policy."
       }
     },
     {
