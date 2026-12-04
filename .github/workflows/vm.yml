@@ -3,8 +3,8 @@ name: Ubuntu VM
 # session. ansible/ubuntu/tests/run-vm.ts runs it, and the same command
 # reproduces a failure on any Linux amd64 machine with Docker and KVM. It is
 # part of the night (nightly.yml names the others): it runs every night and by
-# hand, never before a release, and a failure queues an issue. Each job is
-# stopped after the night's thirty minutes.
+# hand, never before a release, and a failure queues an issue. The optional
+# desktop baseline also installs GNOME and exercises graphical reboots.
 on:
   schedule:
     - cron: '17 4 * * *'
@@ -24,7 +24,7 @@ jobs:
       matrix:
         mode: [baseline, bootstrap]
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: ${{ inputs.desktop && matrix.mode == 'baseline' && 50 || 30 }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
@@ -38,6 +38,8 @@ jobs:
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
       - name: Run the VM test
+        # Leave time to upload evidence if the desktop scenario times out.
+        timeout-minutes: ${{ inputs.desktop && matrix.mode == 'baseline' && 45 || 30 }}
         env:
           FLEET_TEST_DESKTOP: ${{ inputs.desktop && '1' || '0' }}
         run: bun ansible/ubuntu/tests/run-vm.ts ${{ matrix.mode }}
