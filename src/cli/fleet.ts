@@ -1,4 +1,6 @@
 import { enrolledRoster } from '../enrolled-roster';
+import { workerDashboard } from './worker-dashboard';
+import { readParked } from '../state/workers';
 import { workerPlacement } from './worker-placement';
 import { meshChecks } from '../t3/mesh';
 import { selectNodes } from '../config';
@@ -58,6 +60,8 @@ export async function executeFleet(
   services: FleetServices = SERVICES
 ): Promise<CommandOutcome> {
   validateOptions(command, options);
+  if (options.dashboard)
+    return dashboardCommand(command, options, settings, services);
   if (options.placement)
     return placementCommand(command, options, settings, services);
   if (['repair', 'repairs'].includes(command))
@@ -75,6 +79,39 @@ export async function executeFleet(
     options,
     { ...settings, missingRoster: !roster },
     services
+  );
+}
+
+async function dashboardCommand(
+  command: string,
+  options: CliOptions,
+  settings: Settings,
+  services: FleetServices
+) {
+  if (
+    command !== 'doctor' ||
+    options.local ||
+    options.placement ||
+    options.require !== undefined ||
+    options.strict
+  )
+    throw new FleetUsageError(
+      '--dashboard accepts worker scope (--node or --all) and --timeout.'
+    );
+  const roster = await readRoster(settings.config);
+  const enrolled = roster ? enrolledRoster(fleet, roster) : null;
+  const nodes = resolveNodes(command, options, enrolled);
+  return workerDashboard(
+    fleet.workers.filter(
+      (worker) =>
+        !options.node?.length || nodes.some((node) => node.id === worker.id)
+    ),
+    nodes,
+    {
+      parked: readParked(),
+      run: services.run,
+      timeoutMs: options.timeout === undefined ? 15_000 : timeout(options),
+    }
   );
 }
 
