@@ -64,18 +64,34 @@ Then('the per-user task cap sits above the agent slices', () => {
   expect(slice.userTasksMax).toBeGreaterThan(slice.tasks);
   expect(slice.threadHighPercent).toBeLessThan(slice.highPercent);
   expect(slice.threadMaxPercent).toBeLessThanOrEqual(slice.maxPercent);
-  const play = readFileSync(join(UBUNTU, 'tasks/resources.yml'), 'utf8');
-  expect(play).toContain(
-    '/etc/systemd/system/user-.slice.d/60-personal-fleet.conf'
+  const tasks = parse(
+    readFileSync(join(UBUNTU, 'tasks/resources.yml'), 'utf8')
+  ) as { loop?: { dest?: string; content?: string }[] }[];
+  const dropIns = tasks.flatMap((task) =>
+    Array.isArray(task.loop) ? task.loop : []
   );
+  const generic = dropIns.find(
+    (entry) =>
+      entry?.dest === '/etc/systemd/system/user-.slice.d/60-personal-fleet.conf'
+  );
+  const specific = dropIns.find(
+    (entry) =>
+      entry?.dest ===
+      '/etc/systemd/system/user-{{ development_uid }}.slice.d/60-personal-fleet.conf'
+  );
+  expect(generic?.content).toContain(
+    'TasksMax={{ resourceSafety.agentSlice.userTasksMax }}'
+  );
+  expect(specific?.content).toContain('MemoryLow={{ sizing.t3ReservedMiB }}M');
+  expect(specific?.content).toContain(
+    'TasksMax={{ resourceSafety.agentSlice.userTasksMax }}'
+  );
+  const play = readFileSync(join(UBUNTU, 'tasks/resources.yml'), 'utf8');
   expect(play).toContain(
     '/etc/systemd/system.control/user-{{ development_uid }}.slice.d/50-TasksMax.conf'
   );
   expect(play).toContain(
     '/etc/systemd/system.control/user-{{ development_uid }}.slice.d/50-TasksMaxScale.conf'
-  );
-  expect(play).toContain(
-    'TasksMax={{ resourceSafety.agentSlice.userTasksMax }}'
   );
 });
 
