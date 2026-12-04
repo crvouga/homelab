@@ -508,6 +508,8 @@ export const CHECK_MEANINGS: Record<string, string> = {
   'worker:power-loss-recovery': 'The worker powers on after AC loss.',
   'worker:wifi-powersave':
     'NetworkManager disables Wi-Fi power saving and runtime power_save is off on active Wi-Fi interfaces.',
+  'worker:egress':
+    'Outbound internet HTTPS and DNS resolution work over the worker’s active default route, and no dead lower-metric default route blackholes traffic.',
   'worker:proxy-singleton':
     'The worker is a proxy client, not a second gateway.',
   'worker:public-reachability':

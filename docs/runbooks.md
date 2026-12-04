@@ -14,7 +14,7 @@ It reads a code by where it stands, never by the word it ends with. The CLI
 proxy documents the codes of its own commands in
 [its README](../cliproxy/README.md); the ones converge reports are here.
 
-There are 466 codes; 107 need a person.
+There are 470 codes; 111 need a person.
 
 ## Bootstrap of a new or returning worker
 
@@ -38,6 +38,10 @@ There are 466 codes; 107 need a person.
 - `WIFI_POWERSAVE_UNCONFIGURED`: an active NetworkManager Wi-Fi interface is connected, and `/etc/NetworkManager/conf.d/zz-personal-fleet-wifi-powersave.conf` is absent or does not set `wifi.powersave = 2`. Run `homelab converge` (or `homelab repair`) to write the drop-in and reload NetworkManager.
 - `WIFI_POWERSAVE_ENABLED`: an active NetworkManager Wi-Fi interface still reports `Power save: on` at runtime. Run `homelab converge` (or `homelab repair`) to disable runtime Wi-Fi power saving and reload NetworkManager.
 - `WIFI_POWERSAVE_UNVERIFIED`: a warning: the NetworkManager drop-in disables Wi-Fi power saving, but `/usr/sbin/iw dev <interface> get power_save` could not be read on an active Wi-Fi interface. Confirm the driver supports `power_save` reporting or reconnect the interface.
+- `WORKER_DEFAULT_ROUTE_MISSING`: the worker has no IPv4 default route, so outbound internet traffic, T3 Connect tunnels and provider APIs cannot leave the host. Restore the worker's network configuration and rerun `homelab check --workers`. **Needs a person.**
+- `WORKER_DEFAULT_ROUTE_BLACKHOLED`: on a multi-homed worker, the highest-priority (lowest-metric) default route cannot reach the internet while an alternate default-route interface can. Direct LAN Tailscale and SSH may still work while T3 Connect and provider turns time out. Raise the offending interface's route metric or disable the dead interface, then rerun `homelab check --workers`. **Needs a person.**
+- `WORKER_DNS_FAILED`: outbound IP reachability works on the worker, but DNS resolution failed over the active default route. Inspect `resolvectl status` on the named interface and restore working DNS servers, then rerun `homelab check --workers`. **Needs a person.**
+- `WORKER_EGRESS_UNREACHABLE`: outbound HTTPS failed over the active default route and no alternate default route reached the internet. Check the upstream router, modem and local interface connectivity on the worker, then rerun `homelab check --workers`. **Needs a person.**
 - `REMOTE_BOOTSTRAP_INCOMPLETE`: the remote bootstrap ended in the phase the check names without a failure of its own: a command of that phase failed, or the run was cut off. No success receipt advanced. Check that no other operation still holds the worker (`FLEET_REMOTE_LOCKED`), then run `homelab converge`.
 
 ## Ubuntu packages

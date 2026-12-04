@@ -1835,6 +1835,14 @@
       }
     },
     {
+      "id": "worker:egress",
+      "meaning": "Outbound internet HTTPS and DNS resolution work over the worker’s active default route, and no dead lower-metric default route blackholes traffic.",
+      "severity": "required",
+      "repair": {
+        "manual": "Outbound internet routing and DNS depend on the worker’s local network interfaces and upstream gateway; raise the offending route metric, disable the dead interface, or restore upstream connectivity on the worker."
+      }
+    },
+    {
       "id": "worker:exposure",
       "meaning": "Nothing listens on the worker beyond loopback and the tailnet but what the declared exposure policy allows, and the fleet firewall that closes the rest is loaded; not applicable without an address outside the tailnet.",
       "severity": "required",

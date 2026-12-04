@@ -83,6 +83,11 @@ export const CHECK_OWNERS: CheckOwner[] = [
   { pattern: 'worker:power-loss-recovery', repair: 'power' },
   { pattern: 'worker:wifi-powersave', repair: 'power' },
   {
+    pattern: 'worker:egress',
+    manual:
+      'Outbound internet routing and DNS depend on the worker’s local network interfaces and upstream gateway; raise the offending route metric, disable the dead interface, or restore upstream connectivity on the worker.',
+  },
+  {
     pattern: 'worker:account',
     manual:
       'converge creates the declared account over a root login; when it cannot, the account is created by the operator on the machine, or declared in fleet.json.',
