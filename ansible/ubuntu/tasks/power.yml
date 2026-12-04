@@ -173,3 +173,117 @@
   register: power_loss_write
   changed_when: power_loss_write.rc == 0
   when: power_loss_selection is not skipped and (power_loss_selection.stdout | from_json) != {}
+# Unattended remote servers must reboot automatically on kernel panic, oops or
+# soft lockup rather than halting until someone walks over to press reset.
+- name: Declare automatic reboot after kernel panic, oops or lockup
+  ansible.builtin.copy:
+    dest: /etc/sysctl.d/60-personal-fleet-recovery.conf
+    owner: root
+    group: root
+    mode: '0644'
+    content: |
+      # Managed by personal converge: reboot automatically after a kernel panic, oops or soft lockup.
+      kernel.panic = {{ unattendedRecovery.kernelPanicSeconds }}
+      kernel.panic_on_oops = {{ unattendedRecovery.panicOnOops }}
+      kernel.softlockup_panic = {{ unattendedRecovery.softlockupPanic }}
+  when: ansible_facts.virtualization_type not in ['docker', 'container', 'podman', 'lxc', 'systemd-nspawn']
+- name: Read the running kernel recovery settings
+  ansible.builtin.command:
+    argv:
+      [
+        /usr/sbin/sysctl,
+        -n,
+        kernel.panic,
+        kernel.panic_on_oops,
+        kernel.softlockup_panic,
+      ]
+  changed_when: false
+  check_mode: false
+  failed_when: false
+  register: kernel_recovery_settings
+  when: ansible_facts.virtualization_type not in ['docker', 'container', 'podman', 'lxc', 'systemd-nspawn']
+- name: Apply kernel panic and lockup recovery settings
+  ansible.builtin.command:
+    argv: [/usr/sbin/sysctl, -p, /etc/sysctl.d/60-personal-fleet-recovery.conf]
+  when:
+    - ansible_facts.virtualization_type not in ['docker', 'container', 'podman', 'lxc', 'systemd-nspawn']
+    - kernel_recovery_settings is not skipped
+    - kernel_recovery_settings.rc == 0
+    - >-
+      kernel_recovery_settings.stdout_lines != [
+        unattendedRecovery.kernelPanicSeconds | string,
+        unattendedRecovery.panicOnOops | string,
+        unattendedRecovery.softlockupPanic | string
+      ]
+  changed_when: true
+# Hardware watchdog: systemd resets the machine if PID 1 or the kernel wedges,
+# or if a reboot stalls during shutdown. Ignored harmlessly when no hardware
+# watchdog device is present.
+- name: Ensure systemd manager drop-in directory exists
+  ansible.builtin.file:
+    path: /etc/systemd/system.conf.d
+    state: directory
+    owner: root
+    group: root
+    mode: '0755'
+  when: ansible_facts.virtualization_type not in ['docker', 'container', 'podman', 'lxc', 'systemd-nspawn']
+- name: Declare systemd hardware watchdog timeouts for unattended recovery
+  ansible.builtin.copy:
+    dest: /etc/systemd/system.conf.d/60-personal-fleet.conf
+    owner: root
+    group: root
+    mode: '0644'
+    content: |
+      # Managed by personal converge: reset automatically if the kernel, PID 1 or a reboot hangs.
+      [Manager]
+      RuntimeWatchdogSec={{ unattendedRecovery.runtimeWatchdogSec }}
+      RebootWatchdogSec={{ unattendedRecovery.rebootWatchdogSec }}
+  register: systemd_watchdog_config
+  when: ansible_facts.virtualization_type not in ['docker', 'container', 'podman', 'lxc', 'systemd-nspawn']
+- name: Reload systemd manager configuration after updating watchdog policy
+  ansible.builtin.systemd_service:
+    daemon_reload: true
+  when: systemd_watchdog_config is changed
+# After an unclean power loss, GRUB recordfail can block boot at an interactive
+# menu and systemd-fsck can drop to an emergency shell without SSH. Bound the
+# GRUB timeout and pass fsck.repair=yes so boots complete unattended.
+- name: Inspect GRUB configuration and update-grub binary
+  ansible.builtin.stat:
+    path: '{{ item }}'
+  loop:
+    - /etc/default/grub
+    - /usr/sbin/update-grub
+  register: grub_paths
+  when: ansible_facts.virtualization_type not in ['docker', 'container', 'podman', 'lxc', 'systemd-nspawn']
+- name: Ensure GRUB drop-in directory exists
+  ansible.builtin.file:
+    path: /etc/default/grub.d
+    state: directory
+    owner: root
+    group: root
+    mode: '0755'
+  when:
+    - ansible_facts.virtualization_type not in ['docker', 'container', 'podman', 'lxc', 'systemd-nspawn']
+    - grub_paths.results is defined
+    - grub_paths.results | selectattr('stat.exists') | list | length == 2
+- name: Declare unattended GRUB timeout and noninteractive filesystem repair
+  ansible.builtin.copy:
+    dest: /etc/default/grub.d/60-personal-fleet.cfg
+    owner: root
+    group: root
+    mode: '0644'
+    content: |
+      # Managed by personal converge: never block boot at a menu or drop to an interactive fsck shell.
+      GRUB_TIMEOUT={{ unattendedRecovery.grubTimeoutSeconds }}
+      GRUB_RECORDFAIL_TIMEOUT={{ unattendedRecovery.grubTimeoutSeconds }}
+      GRUB_CMDLINE_LINUX="$GRUB_CMDLINE_LINUX fsck.repair=yes"
+  register: grub_recovery_config
+  when:
+    - ansible_facts.virtualization_type not in ['docker', 'container', 'podman', 'lxc', 'systemd-nspawn']
+    - grub_paths.results is defined
+    - grub_paths.results | selectattr('stat.exists') | list | length == 2
+- name: Regenerate GRUB configuration after updating unattended boot policy
+  ansible.builtin.command:
+    argv: [/usr/sbin/update-grub]
+  when: grub_recovery_config is changed
+  changed_when: true
