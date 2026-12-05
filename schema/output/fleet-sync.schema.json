@@ -101,6 +101,16 @@
     "dashboardUrl": { "type": ["string", "null"] },
     "planFingerprint": { "type": "string" },
     "canary": { "type": "string" },
+    "published": {
+      "description": "The immutable deployment published to the fleet bucket for pull-based nodes.",
+      "type": "object",
+      "required": ["deploymentId", "revision", "bundleUploaded"],
+      "properties": {
+        "deploymentId": { "type": "string" },
+        "revision": { "type": "string" },
+        "bundleUploaded": { "type": "boolean" }
+      }
+    },
     "enrolled": {
       "description": "The workers this run enrolled: added to the roster, or bound to their tailnet device.",
       "type": "array",

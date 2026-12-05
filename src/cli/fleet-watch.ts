@@ -270,10 +270,10 @@ export function watchServices(
     ...(pull
       ? {
           pullStatus: () =>
-            inspectPullFleet(
-              pull,
-              fleet.workers.map((worker) => worker.id)
-            ),
+            inspectPullFleet(pull, [
+              fleet.manager.id,
+              ...fleet.workers.map((worker) => worker.id),
+            ]),
         }
       : {}),
     status,

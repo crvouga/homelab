@@ -6,7 +6,7 @@ import type { Check } from '../types';
 export const DEPLOYMENTS_PREFIX = 'deployments';
 export const CURRENT_DEPLOYMENT_OBJECT = `${DEPLOYMENTS_PREFIX}/current.json`;
 export const BUNDLES_PREFIX = `${DEPLOYMENTS_PREFIX}/bundles`;
-export const WORKERS_STATUS_PREFIX = 'workers';
+export const NODES_STATUS_PREFIX = 'nodes';
 
 const sha256Field = z.string().regex(/^[a-f0-9]{64}$/);
 const revisionField = z.string().regex(/^[a-f0-9]{40}$/);
@@ -14,9 +14,11 @@ const nodeIdField = z.string().regex(/^[a-z][a-z0-9-]{0,62}$/);
 const isoTimeField = z
   .string()
   .refine((value) => !Number.isNaN(Date.parse(value)));
-const workerStateField = z.enum(['converged', 'failed', 'parked']);
+const nodeStateField = z.enum(['converged', 'failed', 'parked']);
+const nodeRoleField = z.enum(['manager', 'worker']);
 
-export type WorkerPullState = z.infer<typeof workerStateField>;
+export type NodePullState = z.infer<typeof nodeStateField>;
+export type NodePullRole = z.infer<typeof nodeRoleField>;
 
 export function sha256Hex(value: string | Uint8Array): string {
   return createHash('sha256').update(value).digest('hex');
@@ -30,8 +32,8 @@ export function bundleObjectKey(revision: string): string {
   return `${BUNDLES_PREFIX}/${revision}.bundle`;
 }
 
-export function workerStatusObjectKey(node: string): string {
-  return `${WORKERS_STATUS_PREFIX}/${node}/status.json`;
+export function nodeStatusObjectKey(node: string): string {
+  return `${NODES_STATUS_PREFIX}/${node}/status.json`;
 }
 
 export interface DeploymentSpec {
@@ -42,6 +44,8 @@ export interface DeploymentSpec {
   restartBusy: boolean;
   allowMiseDowngrade: boolean;
   parkedWorkers: string[];
+  /** Manager node ID that must converge before workers pull this deployment. */
+  managerId?: string;
   canary?: string;
   targetWorkers?: string[];
   bundleSha256: string;
@@ -62,6 +66,7 @@ export function computeDeploymentId(spec: DeploymentSpec): string {
       restartBusy: spec.restartBusy,
       allowMiseDowngrade: spec.allowMiseDowngrade,
       parkedWorkers: [...spec.parkedWorkers].sort(),
+      managerId: spec.managerId ?? null,
       canary: spec.canary ?? null,
       targetWorkers: spec.targetWorkers ? [...spec.targetWorkers].sort() : null,
       bundleSha256: spec.bundleSha256,
@@ -90,6 +95,7 @@ const DeploymentManifestSchema = z
     restartBusy: z.boolean(),
     allowMiseDowngrade: z.boolean(),
     parkedWorkers: z.array(nodeIdField),
+    managerId: nodeIdField.optional(),
     canary: nodeIdField.optional(),
     targetWorkers: z.array(nodeIdField).optional(),
     bundleKey: z.string(),
@@ -116,6 +122,7 @@ const DeploymentManifestSchema = z
         restartBusy: m.restartBusy,
         allowMiseDowngrade: m.allowMiseDowngrade,
         parkedWorkers: m.parkedWorkers,
+        ...(m.managerId !== undefined ? { managerId: m.managerId } : {}),
         ...(m.canary !== undefined ? { canary: m.canary } : {}),
         ...(m.targetWorkers !== undefined
           ? { targetWorkers: m.targetWorkers }
@@ -126,13 +133,14 @@ const DeploymentManifestSchema = z
 
 const CheckSchema = z.custom<Check>((value) => validCheck(value));
 
-const WorkerStatusSchema = z.object({
+const NodeStatusSchema = z.object({
   version: z.literal(1),
   node: nodeIdField,
+  role: nodeRoleField.optional(),
   deploymentId: sha256Field,
   revision: revisionField,
   configSha256: sha256Field,
-  status: workerStateField,
+  status: nodeStateField,
   ok: z.boolean(),
   verifiedAt: isoTimeField,
   durationMs: z.number().finite().nonnegative(),
@@ -151,14 +159,14 @@ const LocalPullStateSchema = z.object({
 });
 
 export type CurrentDeploymentPointer = z.infer<typeof CurrentPointerSchema>;
-export type WorkerDeploymentManifest = z.infer<typeof DeploymentManifestSchema>;
-export type WorkerPullStatus = z.infer<typeof WorkerStatusSchema>;
+export type FleetDeploymentManifest = z.infer<typeof DeploymentManifestSchema>;
+export type NodePullStatus = z.infer<typeof NodeStatusSchema>;
 export type LocalPullState = z.infer<typeof LocalPullStateSchema>;
 
 export function buildDeploymentManifest(
   spec: DeploymentSpec,
   now = new Date()
-): WorkerDeploymentManifest {
+): FleetDeploymentManifest {
   return {
     version: 1,
     id: computeDeploymentId(spec),
@@ -176,6 +184,7 @@ export function buildDeploymentManifest(
     restartBusy: spec.restartBusy,
     allowMiseDowngrade: spec.allowMiseDowngrade,
     parkedWorkers: [...spec.parkedWorkers].sort(),
+    ...(spec.managerId ? { managerId: spec.managerId } : {}),
     ...(spec.canary ? { canary: spec.canary } : {}),
     ...(spec.targetWorkers?.length
       ? { targetWorkers: [...spec.targetWorkers].sort() }
@@ -201,12 +210,10 @@ export const parseCurrentPointer = (
 
 export const parseDeploymentManifest = (
   text: string | null
-): WorkerDeploymentManifest | null => parseJson(DeploymentManifestSchema, text);
+): FleetDeploymentManifest | null => parseJson(DeploymentManifestSchema, text);
 
-export function parseWorkerStatus(
-  text: string | null
-): WorkerPullStatus | null {
-  const parsed = parseJson(WorkerStatusSchema, text);
+export function parseNodeStatus(text: string | null): NodePullStatus | null {
+  const parsed = parseJson(NodeStatusSchema, text);
   return parsed ? { ...parsed, checks: parsed.checks.map(cleanCheck) } : null;
 }
 

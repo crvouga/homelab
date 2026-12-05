@@ -754,7 +754,7 @@ To authorize every enrolled environment's agents to work with full access on eve
 
 ## Pull-based worker synchronization
 
-- **Meaning:** The manager publishes an immutable deployment manifest, revision bundle and current pointer to the fleet bucket. Each enrolled worker polls the bucket via `homelab-worker-pull.timer`, verifies digests, converges locally and reports structured status to `workers/<node>/status.json`.
+- **Meaning:** The manager or CI publishes an immutable deployment manifest, revision bundle and current pointer to the fleet bucket. The macOS manager (`dev.homelab.manager-pull`) pulls and converges first, then each enrolled Ubuntu worker (`homelab-worker-pull.timer`) pulls once the manager (and canary, if set) has converged, reporting structured status to `nodes/<node>/status.json`.
 - **Confirm:** Run `homelab converge --json` or `homelab notify --json` on the manager, or inspect `journalctl -u homelab-worker-pull` on the worker.
 - **Fix:** Ensure the fleet bucket is configured in `fleet.json` and reachable with valid credentials. On the worker, verify `~/.config/homelab/worker-bucket.json` (mode `0600`) and `homelab-worker-pull.timer`.
 - **Escalate:** If a worker repeatedly fails pull convergence after network and bucket access are restored, file an issue with the failure code and check IDs (never credentials or raw logs).

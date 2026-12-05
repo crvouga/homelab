@@ -73,6 +73,28 @@ Feature: Workers automatically pull the approved deployment from the bucket
       And worker "worker-one" reported status "parked" for the current deployment
       And no local commands ran during the reconcile
 
+    Scenario: A manager pulls the approved deployment and reports converged
+      Given a pull bucket and a manager "manager-mac"
+      And the manager published revision "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa" for manager "manager-mac"
+      When manager "manager-mac" reconciles
+      Then the reconcile outcome is "applied"
+      And node "manager-mac" reported status "converged" for the current deployment
+
+    Scenario: Workers defer until the manager has converged on the deployment
+      Given a pull bucket and a worker "worker-one"
+      And the manager published revision "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa" for manager "manager-mac"
+      When worker "worker-one" reconciles
+      Then the reconcile outcome is "deferred-manager"
+      And no local commands ran during the reconcile
+
+    Scenario: Workers proceed once the manager reports converged
+      Given a pull bucket and a worker "worker-one"
+      And the manager published revision "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa" for manager "manager-mac"
+      And node "manager-mac" reported "converged" for the current deployment
+      When worker "worker-one" reconciles
+      Then the reconcile outcome is "applied"
+      And node "worker-one" reported status "converged" for the current deployment
+
     Scenario: Non-canary workers defer until the canary converges
       Given a pull bucket and a worker "worker-two"
       And the manager published revision "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa" with canary "worker-one"
@@ -110,15 +132,17 @@ Feature: Workers automatically pull the approved deployment from the bucket
 
   Rule: Manager visibility and worker-scoped credentials
 
-    Scenario: Watch overview summarizes converged, failed, parked and pending workers
+    Scenario: Watch overview summarizes converged, failed, parked and pending nodes
       Given a pull bucket
       And the manager published revision "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa" with config '{"version":3,"mark":"v1"}'
-      And worker "worker-one" reported "converged" for the current deployment
-      And worker "worker-two" reported "failed" for the current deployment
-      And worker "worker-three" reported "parked" for the current deployment
-      When the fleet pull overview is inspected for "worker-one,worker-two,worker-three,worker-four"
+      And node "manager-mac" reported "converged" for the current deployment
+      And node "worker-one" reported "converged" for the current deployment
+      And node "worker-two" reported "failed" for the current deployment
+      And node "worker-three" reported "parked" for the current deployment
+      When the fleet pull overview is inspected for "manager-mac,worker-one,worker-two,worker-three,worker-four"
       Then the pull overview counts are:
-        | worker       | state     |
+        | node         | state     |
+        | manager-mac  | converged |
         | worker-one   | converged |
         | worker-two   | failed    |
         | worker-three | parked    |

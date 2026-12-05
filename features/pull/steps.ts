@@ -14,19 +14,16 @@ import {
   pullStore,
   readCurrentPointer,
   readDeploymentManifest,
-  readWorkerStatus,
-  writeWorkerStatus,
+  readNodeStatus,
+  writeNodeStatus,
   type PublishResult,
   type PullStore,
 } from '../../src/pull/store';
-import {
-  reconcileWorker,
-  type ReconcileOutcome,
-} from '../../src/pull/reconcile';
+import { reconcileNode, type ReconcileOutcome } from '../../src/pull/reconcile';
 import {
   bundleObjectKey,
   sha256Hex,
-  type WorkerPullState,
+  type NodePullState,
 } from '../../src/pull/types';
 import { inspectPullFleet, type FleetPullOverview } from '../../src/pull/watch';
 import {
@@ -109,15 +106,21 @@ export class PullWorld extends World {
       if (command[0] === 'bash' && command[1] === 'bootstrap/bootstrap.sh') {
         return ok();
       }
-      if (command[0] === 'mise' && command.includes('src/node-converge.ts')) {
+      if (
+        command[0] === 'mise' &&
+        (command.includes('src/node-converge.ts') ||
+          command.includes('src/manager-pull-apply.ts'))
+      ) {
         return ok(
           JSON.stringify({
             version: 1,
             checks: [
               {
-                id: 'ubuntu:baseline',
+                id: command.includes('src/manager-pull-apply.ts')
+                  ? 'manager:identity'
+                  : 'ubuntu:baseline',
                 status: 'pass',
-                summary: 'Ubuntu baseline converged.',
+                summary: 'Converged.',
               },
             ],
           })
@@ -140,12 +143,18 @@ Given('a pull bucket and a worker {string}', (world, id: string) => {
   world.ensureWorker(id);
 });
 
+Given('a pull bucket and a manager {string}', (world, id: string) => {
+  world.ensureBucket();
+  world.ensureWorker(id);
+});
+
 async function publishHelper(
   world: PullWorld,
   revision: string,
   options: {
     config?: string;
     parkedWorkers?: string[];
+    managerId?: string;
     canary?: string;
   } = {}
 ): Promise<void> {
@@ -161,6 +170,7 @@ async function publishHelper(
     restartBusy: true,
     allowMiseDowngrade: false,
     parkedWorkers: options.parkedWorkers ?? [],
+    ...(options.managerId ? { managerId: options.managerId } : {}),
     ...(options.canary ? { canary: options.canary } : {}),
     bundleBytes,
   });
@@ -190,6 +200,13 @@ Given(
 );
 
 Given(
+  'the manager published revision {string} for manager {string}',
+  async (world, revision: string, managerId: string) => {
+    await publishHelper(world, revision, { managerId });
+  }
+);
+
+Given(
   'the manager published revision {string} with canary {string}',
   async (world, revision: string, canary: string) => {
     await publishHelper(world, revision, { canary });
@@ -201,8 +218,9 @@ Given(
   async (world, id: string, iso: string) => {
     const home = world.ensureWorker(id);
     const store = world.ensureBucket();
-    const outcome = await reconcileWorker({
+    const outcome = await reconcileNode({
       node: id,
+      role: 'worker',
       home,
       store,
       run: world.fakeRunner(),
@@ -214,17 +232,17 @@ Given(
 );
 
 Given(
-  'worker {string} reported {string} for the current deployment',
+  /^(?:worker|node) "([^"]+)" reported "([^"]+)" for the current deployment$/,
   async (world, id: string, status: string) => {
     const store = world.ensureBucket();
     const manifest = world.published!.manifest;
-    await writeWorkerStatus(store, {
+    await writeNodeStatus(store, {
       version: 1,
       node: id,
       deploymentId: manifest.id,
       revision: manifest.revision,
       configSha256: manifest.configSha256,
-      status: status as WorkerPullState,
+      status: status as NodePullState,
       ok: status !== 'failed',
       verifiedAt: '2026-12-01T10:01:00.000Z',
       durationMs: 1200,
@@ -261,8 +279,20 @@ Given('the revision bundle in the bucket is corrupted', async (world) => {
 
 When('worker {string} reconciles', async (world, id: string) => {
   world.commands = [];
-  world.outcome = await reconcileWorker({
+  world.outcome = await reconcileNode({
     node: id,
+    role: 'worker',
+    home: world.ensureWorker(id),
+    store: world.ensureBucket(),
+    run: world.fakeRunner(),
+  });
+});
+
+When('manager {string} reconciles', async (world, id: string) => {
+  world.commands = [];
+  world.outcome = await reconcileNode({
+    node: id,
+    role: 'manager',
     home: world.ensureWorker(id),
     store: world.ensureBucket(),
     run: world.fakeRunner(),
@@ -273,8 +303,9 @@ When(
   'worker {string} reconciles at {string}',
   async (world, id: string, iso: string) => {
     world.commands = [];
-    world.outcome = await reconcileWorker({
+    world.outcome = await reconcileNode({
       node: id,
+      role: 'worker',
       home: world.ensureWorker(id),
       store: world.ensureBucket(),
       run: world.fakeRunner(),
@@ -349,19 +380,19 @@ Then('the reconcile outcome is {string}', (world, action: string) => {
 });
 
 Then(
-  'worker {string} reported status {string} for the current deployment',
+  /^(?:worker|node) "([^"]+)" reported status "([^"]+)" for the current deployment$/,
   async (world, id: string, expected: string) => {
-    const status = await readWorkerStatus(world.ensureBucket(), id);
+    const status = await readNodeStatus(world.ensureBucket(), id);
     expect(status?.deploymentId).toBe(world.published!.manifest.id);
-    expect(status?.status).toBe(expected as WorkerPullState);
+    expect(status?.status).toBe(expected as NodePullState);
   }
 );
 
 Then(
   'worker {string} reported status {string} for revision {string}',
   async (world, id: string, expected: string, revision: string) => {
-    const status = await readWorkerStatus(world.ensureBucket(), id);
-    expect(status?.status).toBe(expected as WorkerPullState);
+    const status = await readNodeStatus(world.ensureBucket(), id);
+    expect(status?.status).toBe(expected as NodePullState);
     expect(status?.revision).toBe(revision);
   }
 );
@@ -369,7 +400,7 @@ Then(
 Then(
   'worker {string} reported failure {string}',
   async (world, id: string, code: string) => {
-    const status = await readWorkerStatus(world.ensureBucket(), id);
+    const status = await readNodeStatus(world.ensureBucket(), id);
     expect(status?.ok).toBe(false);
     expect(status?.failureCode).toBe(code);
   }
@@ -399,7 +430,7 @@ Then('the revision bundle was not fetched from git again', (world) => {
 Then('the pull overview counts are:', (world, table: DataTable) => {
   expect(world.overview).not.toBeNull();
   for (const row of table.hashes()) {
-    expect(String(world.overview!.workers[row['worker']!]?.state)).toBe(
+    expect(String(world.overview!.nodes[row['node']!]?.state)).toBe(
       row['state']!
     );
   }

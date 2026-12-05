@@ -1,6 +1,6 @@
-import { readCurrentPointer, readWorkerStatus, type PullStore } from './store';
+import { readCurrentPointer, readNodeStatus, type PullStore } from './store';
 
-export interface WorkerPullOverview {
+export interface NodePullOverview {
   state: 'converged' | 'failed' | 'parked' | 'pending';
   revision: string | null;
   verifiedAt?: string;
@@ -11,22 +11,22 @@ export interface FleetPullOverview {
   deploymentId: string;
   revision: string;
   publishedAt: string;
-  workers: Record<string, WorkerPullOverview>;
+  nodes: Record<string, NodePullOverview>;
 }
 
-/** Reads the published current deployment and each worker's pull report from
- * the bucket so `watch` can show who has converged, failed, parked, or not
- * yet checked in.
+/** Reads the published current deployment and each node's (manager + workers)
+ * pull report from the bucket so `watch` can show who has converged, failed,
+ * parked, or not yet checked in.
  */
 export async function inspectPullFleet(
   store: PullStore,
-  workerIds: string[]
+  nodeIds: string[]
 ): Promise<FleetPullOverview | null> {
   const pointer = await readCurrentPointer(store).catch(() => null);
   if (!pointer) return null;
   const entries = await Promise.all(
-    workerIds.map(async (id): Promise<[string, WorkerPullOverview]> => {
-      const status = await readWorkerStatus(store, id).catch(() => null);
+    nodeIds.map(async (id): Promise<[string, NodePullOverview]> => {
+      const status = await readNodeStatus(store, id).catch(() => null);
       if (!status) return [id, { state: 'pending', revision: null }];
       if (status.deploymentId !== pointer.deploymentId) {
         return [
@@ -53,13 +53,13 @@ export async function inspectPullFleet(
     deploymentId: pointer.deploymentId,
     revision: pointer.revision,
     publishedAt: pointer.publishedAt,
-    workers: Object.fromEntries(entries),
+    nodes: Object.fromEntries(entries),
   };
 }
 
 export function formatPullOverview(overview: FleetPullOverview): string {
   const counts = { converged: 0, failed: 0, parked: 0, pending: 0 };
-  for (const entry of Object.values(overview.workers)) counts[entry.state]++;
+  for (const entry of Object.values(overview.nodes)) counts[entry.state]++;
   const parts = [
     `${counts.converged} converged`,
     ...(counts.pending ? [`${counts.pending} pending`] : []),

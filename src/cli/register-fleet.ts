@@ -297,6 +297,10 @@ function registerSync({ program, defaults, complete }: Registration) {
       '--wait-timeout <seconds>',
       'Seconds to wait for pull-enrolled workers to report convergence (default: 300)'
     )
+    .option(
+      '--publish-only',
+      'Publish the approved deployment to the bucket from any machine (e.g. CI) without converging locally or using SSH; the manager and workers pull automatically'
+    )
     .action(async (_options, command: Command) => {
       const options = command.optsWithGlobals<
         FleetSyncOptions & Partial<Settings>

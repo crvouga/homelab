@@ -31,6 +31,11 @@
     "label": "dev.homelab.notify",
     "intervalMinutes": 15
   },
+  "managerPull": {
+    "label": "dev.homelab.manager-pull",
+    "intervalSeconds": 120,
+    "driftCheckMinutes": 60
+  },
   "vaultRenewal": {
     "incrementHours": 48,
     "expiryWarnHours": 24

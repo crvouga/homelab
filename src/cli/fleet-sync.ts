@@ -80,6 +80,7 @@ import {
   type Selector,
 } from '../revision-selection';
 import { hostId } from '../topology';
+import { publishOnlySync } from './fleet-sync-publish';
 
 export interface FleetSyncOptions {
   revision?: string;
@@ -157,6 +158,10 @@ export interface FleetSyncOptions {
   wait?: boolean;
   /** Seconds to wait for pull-enrolled workers to report convergence. */
   waitTimeout?: number | string;
+  /** Publish the approved deployment to the bucket from any machine (e.g. CI)
+   * without converging locally or using SSH.
+   */
+  publishOnly?: boolean;
 }
 export function machineRoot(): string {
   const root = join(homedir(), '.local/share/personal/fleet/manager');
@@ -174,6 +179,7 @@ export async function fleetSync(
   forward?: ForwardSpawn
 ): Promise<CommandOutcome> {
   validate(options);
+  if (options.publishOnly) return publishOnlySync(options, settings, run);
   if (!(await onManager(run)))
     return offManager(options, settings, run, forward);
   // The one question: no run is recorded and nothing is approved.
@@ -213,12 +219,7 @@ export async function fleetSync(
     ),
     run
   );
-  if (skipped)
-    return {
-      exitCode: 0,
-      data: outcome.data,
-      ...(outcome.text ? { text: outcome.text } : {}),
-    };
+  if (skipped) return { ...outcome, exitCode: 0 };
   return outcome;
 }
 

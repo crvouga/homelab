@@ -443,6 +443,51 @@ clone. To move such a project to the package:
    `npx homelab proxy install` once before deleting that clone
    ([state](state.md) explains why).
 
+## Automatic pull-based rollouts from CI
+
+Once the manager (`dev.homelab.manager-pull`) and workers
+(`homelab-worker-pull.timer`) are enrolled, every machine pulls the approved
+deployment from the fleet bucket automatically:
+
+1. **Publish** from your fleet repository (in CI or locally):
+   `homelab converge --publish-only --json` uploads the revision bundle (once
+   per commit), the immutable deployment manifest and the `deployments/current.json`
+   pointer without needing SSH or running on the manager.
+2. **Manager pulls first**: the macOS manager polls the bucket every two
+   minutes, converges locally, and writes its status to
+   `nodes/<manager>/status.json`.
+3. **Workers pull next**: the canary worker waits for the manager to report
+   converged, pulls and verifies locally, and then the remaining workers follow.
+
+To roll out every new `@crvouga/homelab` release and `fleet.json` change
+unattended from your fleet repository:
+
+1. Enable automatic dependency updates (e.g. Renovate or Dependabot with
+   auto-merge) for `@crvouga/homelab` in your `package.json`.
+2. Store `HOMELAB_BUCKET_ACCESS_KEY_ID` and `HOMELAB_BUCKET_SECRET_ACCESS_KEY`
+   as repository secrets.
+3. Add a publish workflow that runs on pushes to your default branch touching
+   `fleet.json`, `package.json` or your lockfile:
+
+```yaml
+name: Publish fleet deployment
+on:
+  push:
+    branches: [main]
+    paths: [fleet.json, package.json, package-lock.json, bun.lock]
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+      - run: bun install --frozen-lockfile
+      - env:
+          HOMELAB_BUCKET_ACCESS_KEY_ID: ${{ secrets.HOMELAB_BUCKET_ACCESS_KEY_ID }}
+          HOMELAB_BUCKET_SECRET_ACCESS_KEY: ${{ secrets.HOMELAB_BUCKET_SECRET_ACCESS_KEY }}
+        run: bunx @crvouga/homelab converge --publish-only --json
+```
+
 ## Further reading
 
 - [README](../README.md): what homelab assumes and its known limits.

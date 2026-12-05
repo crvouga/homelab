@@ -14,12 +14,12 @@ import { connection } from '../state/connection';
 import {
   publishDeployment,
   pullStore,
-  readWorkerStatus,
-  waitForWorkers,
-  writeWorkerStatus,
+  readNodeStatus,
+  waitForNodes,
+  writeNodeStatus,
   type PullStore,
 } from '../pull/store';
-import type { WorkerDeploymentManifest } from '../pull/types';
+import type { FleetDeploymentManifest } from '../pull/types';
 import { serializeWorkerBucket } from '../pull/worker-bucket';
 import { IDES } from '../ide';
 import { enabled, workerChecks } from '../ide/orchestrate';
@@ -144,7 +144,7 @@ export async function selected(
     run,
     bucket,
   });
-  let publishedManifest: WorkerDeploymentManifest | null = null;
+  let publishedManifest: FleetDeploymentManifest | null = null;
   const started = Date.now();
   const report = await synchronizeManager(
     {
@@ -196,12 +196,12 @@ export async function selected(
           }
         }
         if (options.apply && payload?.config) {
-          const pub = await publishForWorkers(store, canonical, {
-            options,
-            payload,
-          });
-          publishedManifest = pub.manifest;
-          notes.push(pub.check);
+          publishedManifest = await publishAndRecordManager(
+            store,
+            canonical,
+            { options, payload },
+            { notes, checks: result.checks }
+          );
         }
         return result;
       },
@@ -472,7 +472,7 @@ function deployWithMonitoring(
     maintenanceReboot?: boolean;
     force?: boolean;
     store: PullStore | null;
-    published: () => WorkerDeploymentManifest | null;
+    published: () => FleetDeploymentManifest | null;
     wait: boolean;
     waitTimeoutMs: number;
   }
@@ -519,17 +519,41 @@ function deployWithMonitoring(
       acceptsTailnetKey: readsTailnetKey(payload.script),
     });
     if (ui.store && manifest && !enrolled.checks.some(blocking)) {
-      await recordInitialPullEnrollment(ui.store, node.id, manifest, enrolled);
+      await recordNodePullStatus(ui.store, {
+        node: node.id,
+        role: 'worker',
+        manifest,
+        checks: enrolled.checks,
+      });
     }
     return enrolled;
   };
+}
+
+async function publishAndRecordManager(
+  store: PullStore | null,
+  canonical: FleetDefinition,
+  input: { options: FleetSyncOptions; payload: BootstrapPayload },
+  target: { notes: Check[]; checks: Check[] }
+): Promise<FleetDeploymentManifest | null> {
+  const pub = await publishForWorkers(store, canonical, input);
+  target.notes.push(pub.check);
+  if (store && pub.manifest && !target.checks.some(blocking)) {
+    await recordNodePullStatus(store, {
+      node: canonical.manager.id,
+      role: 'manager',
+      manifest: pub.manifest,
+      checks: target.checks,
+    });
+  }
+  return pub.manifest;
 }
 
 async function publishForWorkers(
   store: PullStore | null,
   canonical: FleetDefinition,
   input: { options: FleetSyncOptions; payload: BootstrapPayload }
-): Promise<{ manifest: WorkerDeploymentManifest | null; check: Check }> {
+): Promise<{ manifest: FleetDeploymentManifest | null; check: Check }> {
   if (!store) {
     return {
       manifest: null,
@@ -557,6 +581,7 @@ async function publishForWorkers(
       restartBusy: payload.restartBusy !== false,
       allowMiseDowngrade: payload.allowMiseDowngrade === true,
       parkedWorkers: Object.keys(readParked()),
+      managerId: canonical.manager.id,
       ...canary(canonical, options),
       ...(options.node?.length ? { targetWorkers: options.node } : {}),
       bundleBytes: Buffer.from(payload.bundle, 'base64'),
@@ -589,10 +614,10 @@ async function publishForWorkers(
 async function waitForPulledWorker(
   store: PullStore,
   node: FleetNode,
-  manifest: WorkerDeploymentManifest,
+  manifest: FleetDeploymentManifest,
   ui: { progress: SyncProgress; wait: boolean; waitTimeoutMs: number }
 ): Promise<NodeReport | null> {
-  const prior = await readWorkerStatus(store, node.id).catch(() => null);
+  const prior = await readNodeStatus(store, node.id).catch(() => null);
   if (!prior) return null;
   if (!ui.wait) {
     return {
@@ -607,7 +632,7 @@ async function waitForPulledWorker(
     };
   }
   ui.progress.step(node.id, 'Waiting for worker to pull deployment');
-  const waited = await waitForWorkers(store, manifest.id, [node.id], {
+  const waited = await waitForNodes(store, manifest.id, [node.id], {
     timeoutMs: ui.waitTimeoutMs,
   });
   const reported = waited.get(node.id);
@@ -650,15 +675,20 @@ async function waitForPulledWorker(
   };
 }
 
-async function recordInitialPullEnrollment(
+async function recordNodePullStatus(
   store: PullStore,
-  node: string,
-  manifest: WorkerDeploymentManifest,
-  enrolled: NodeReport
+  entry: {
+    node: string;
+    role: 'manager' | 'worker';
+    manifest: FleetDeploymentManifest;
+    checks: Check[];
+  }
 ): Promise<void> {
-  await writeWorkerStatus(store, {
+  const { node, role, manifest, checks } = entry;
+  await writeNodeStatus(store, {
     version: 1,
     node,
+    role,
     deploymentId: manifest.id,
     revision: manifest.revision,
     configSha256: manifest.configSha256,
@@ -668,7 +698,7 @@ async function recordInitialPullEnrollment(
     durationMs: 0,
     lastVerifiedDeploymentId: manifest.id,
     lastVerifiedRevision: manifest.revision,
-    checks: enrolled.checks,
+    checks,
   }).catch(() => undefined);
 }
 

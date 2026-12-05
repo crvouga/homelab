@@ -84,6 +84,7 @@ Feature: converge started on a worker is handed to the manager
         | --node                 | --node w1 --node w2                         | --node w1 --node w2                                                     |
         | --non-interactive      | --non-interactive                           | --non-interactive                                                       |
         | --only                 | --only legacy-monitoring                             | --only legacy-monitoring                                                         |
+        | --publish-only         | --publish-only                                       | nothing: runs on any machine directly without forwarding                         |
         | --restart-busy         | --restart-busy                              | --restart-busy                                                          |
         | --revision             | --revision bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb | nothing: the hand-off names the revision the worker selected     |
         | --rollback             | --rollback                                  | nothing: it is refused on a worker                                      |
