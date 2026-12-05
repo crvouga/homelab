@@ -95,16 +95,52 @@ Feature: The manager runs on a host behind one interface, and comes back by itse
         | unreadable |
         | missing    |
 
-    Scenario: A scheduled process that cannot verify Docker Desktop names the LaunchAgent permission setup
+    Scenario: A scheduled process that cannot read Docker Desktop through either route fails with the recovery procedure
       Given the macOS manager has everything that brings it back after a power cut
       And the Docker Desktop settings file is unreadable
       And the environment sets "HOMELAB_TRIGGER" to "schedule"
       When the boot recovery of the macOS manager is measured
       Then the check's status is "fail"
       And the check's summary is "MANAGER_BOOT_RECOVERY_INCOMPLETE docker-autostart-unverified"
-      And the check's remedy contains "TCC attribution log"
+      And the check's remedy contains "Configure the read-only Docker settings shortcut"
       And the check's remedy contains "Run the installed LaunchAgent again"
       And the serialized check excludes the manager's home path
+
+    Scenario Outline: A scheduled read of the selected Docker Desktop settings reports <outcome>
+      Given the macOS manager has everything that brings it back after a power cut
+      And the Docker Desktop settings file is unreadable
+      And the environment sets "HOMELAB_TRIGGER" to "schedule"
+      And the Docker settings shortcut <result> with '<output>'
+      When the boot recovery of the macOS manager is measured
+      Then the check's status is "<status>"
+      And the check's summary is "<summary>"
+      And the serialized check excludes "private-settings-value"
+
+      Examples:
+        | outcome         | result   | output                                                   | status | summary                    |
+        | enabled         | succeeds | {"AutoStart":true,"Other":"private-settings-value"}      | pass   | The manager comes back by itself after a power cut or reboot. |
+        | disabled        | succeeds | {"AutoStart":false}                                      | fail   | MANAGER_BOOT_RECOVERY_INCOMPLETE docker-autostart           |
+        | invalid type    | succeeds | {"AutoStart":"true"}                                     | fail   | MANAGER_BOOT_RECOVERY_INCOMPLETE docker-autostart-unverified |
+        | missing setting | succeeds | {}                                                       | fail   | MANAGER_BOOT_RECOVERY_INCOMPLETE docker-autostart-unverified |
+        | malformed       | succeeds | private-settings-value                                   | fail   | MANAGER_BOOT_RECOVERY_INCOMPLETE docker-autostart-unverified |
+        | failed read     | fails    | {"AutoStart":true}                                       | fail   | MANAGER_BOOT_RECOVERY_INCOMPLETE docker-autostart-unverified |
+
+    Scenario: A readable disabled setting takes precedence over the shortcut
+      Given the macOS manager has everything that brings it back after a power cut, except "docker-autostart"
+      And the environment sets "HOMELAB_TRIGGER" to "schedule"
+      And the Docker settings shortcut succeeds with '{"AutoStart":true}'
+      When the boot recovery of the macOS manager is measured
+      Then the check's summary is "MANAGER_BOOT_RECOVERY_INCOMPLETE docker-autostart"
+      And the Docker settings shortcut was not run
+
+    Scenario: A missing settings file fails even when a shortcut can return an answer
+      Given the macOS manager has everything that brings it back after a power cut
+      And the Docker Desktop settings file is missing
+      And the environment sets "HOMELAB_TRIGGER" to "schedule"
+      And the Docker settings shortcut succeeds with '{"AutoStart":true}'
+      When the boot recovery of the macOS manager is measured
+      Then the check's summary is "MANAGER_BOOT_RECOVERY_INCOMPLETE docker-autostart-unverified"
+      And the Docker settings shortcut was not run
 
     Scenario Outline: <state> settings leave Docker Desktop autostart unverified
       Given the macOS manager has everything that brings it back after a power cut

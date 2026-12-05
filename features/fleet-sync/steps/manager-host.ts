@@ -211,6 +211,31 @@ Given(
     writeFileSync(join(home(world), policy.dockerDesktop.settings), settings);
   }
 );
+Given(
+  'the Docker settings shortcut {word} with {string}',
+  (world, result: string, output: string) => {
+    const command = [
+      '/usr/bin/shortcuts',
+      'run',
+      'Read Docker Desktop Settings for homelab',
+      '--output-path',
+      '-',
+      '--output-type',
+      'public.plain-text',
+    ];
+    world.commands.answer(
+      (actual) => JSON.stringify(actual) === JSON.stringify(command),
+      {
+        ...succeeded(output),
+        ok: result === 'succeeds',
+        stderr: 'private-settings-value',
+      }
+    );
+  }
+);
+Then('the Docker settings shortcut was not run', (world) => {
+  expect(world.commands.ran('/usr/bin/shortcuts')).toHaveLength(0);
+});
 Then('the serialized check excludes {string}', (world, text: string) => {
   expect(world.checks[0]).toBeDefined();
   expect(JSON.stringify(world.checks[0])).not.toContain(text);

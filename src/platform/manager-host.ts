@@ -74,11 +74,32 @@ async function acPower(run: Runner): Promise<{
   });
 }
 
-function dockerAutostart(home: string): boolean | undefined {
+async function dockerAutostart(
+  run: Runner,
+  home: string
+): Promise<boolean | undefined> {
+  let settings: string;
   try {
-    const value: unknown = JSON.parse(
-      readFileSync(join(home, macos.dockerDesktop.settings), 'utf8')
-    );
+    settings = readFileSync(join(home, macos.dockerDesktop.settings), 'utf8');
+  } catch (error) {
+    if (process.env['HOMELAB_TRIGGER'] !== 'schedule') return undefined;
+    if (record(error) && error['code'] === 'ENOENT') return undefined;
+    // The user-selected shortcut reads the current file by name. Keep its JSON
+    // types intact so strings such as "true" cannot authorize publication.
+    const result = await run([
+      '/usr/bin/shortcuts',
+      'run',
+      macos.dockerDesktop.settingsShortcut,
+      '--output-path',
+      '-',
+      '--output-type',
+      'public.plain-text',
+    ]);
+    if (!result.ok) return undefined;
+    settings = result.stdout;
+  }
+  try {
+    const value: unknown = JSON.parse(settings);
     const setting = record(value) ? value[macos.dockerDesktop.key] : undefined;
     return typeof setting === 'boolean' ? setting : undefined;
   } catch {
@@ -112,7 +133,7 @@ export const MACOS_MANAGER: ManagerHost = {
   },
   async bootRecovery(run, home) {
     const observed = await acPower(run);
-    const docker = dockerAutostart(home);
+    const docker = await dockerAutostart(run, home);
     const vault = await run(['fdesetup', 'status']);
     const filevault = vault.ok && /FileVault is On/.test(vault.stdout);
     const login = await run([
@@ -144,7 +165,7 @@ export const MACOS_MANAGER: ManagerHost = {
         ? item('docker-autostart-unverified', false, [
             '',
             process.env['HOMELAB_TRIGGER'] === 'schedule'
-              ? 'The scheduled manager could not read a boolean Start at Login setting. Confirm the setting in Docker Desktop. If macOS denied access, identify the responsible LaunchAgent executable using the TCC attribution log and authorize access to Docker Desktop’s settings for that executable. Run the installed LaunchAgent again to verify. See docs/manager-recovery.md, “Docker Desktop settings from a scheduled run”.'
+              ? 'The scheduled manager could not verify Start at Login. Configure the read-only Docker settings shortcut in docs/manager-recovery.md, “Docker Desktop settings from a scheduled run”. Run the installed LaunchAgent again to verify.'
               : 'Could not verify Docker Desktop autostart from its settings. Open Docker Desktop as the manager’s user and confirm Start at Login in Settings. If macOS denies access to the settings file, rerun converge from a signed-in session for that user with access to both Docker Desktop’s settings and GitHub authentication.',
           ])
         : item('docker-autostart', docker, [

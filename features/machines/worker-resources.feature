@@ -14,6 +14,8 @@ Feature: A worker's memory and disk guards are measured where they run
       | systemctl is-active systemd-oomd.service                         | prints active\n                                                        |
       | systemctl is-active personal-fleet-disk-guard.service            | prints active\n                                                        |
       | systemctl is-active personal-fleet-disk-gc.timer                 | prints active\n                                                        |
+      | systemctl is-active personal-fleet-worktree-reaper.timer | prints active |
+      | systemctl show personal-fleet-worktree-reaper.service --property=Result --value | prints success |
       | systemctl is-enabled personal-fleet-disk-gc.timer | prints enabled |
       | busctl get-property … LastTriggerUSec | prints t 100000000000 |
       | date +%s | prints 100900 |
@@ -29,10 +31,11 @@ Feature: A worker's memory and disk guards are measured where they run
       | test -f /usr/local/lib/personal-fleet-agent-tool/agent-tool.py | succeeds |
       | test -f /usr/local/lib/personal-fleet-agent-tool/agent-tool-policy.json | succeeds |
       | systemctl --user show t3code-codex-*.scope … | prints MemoryMax=infinity\nMemoryMin=1073741824 |
-      | systemctl --user show app-t3code-agents.slice …                    | prints LoadState=loaded\nMemoryHigh=5153751040\nMemoryMax=6012534784\nMemorySwapMax=4294967296\nTasksMax=16384\nCPUWeight=50\nIOWeight=50\nManagedOOMMemoryPressure=auto |
+      | systemctl --user show app-t3code-agents.slice …                    | prints LoadState=loaded\nMemoryHigh=6184501248\nMemoryMax=6871318528\nMemorySwapMax=8589934592\nTasksMax=16384\nCPUWeight=50\nIOWeight=50\nManagedOOMMemoryPressure=auto |
+      | systemctl --user show app.slice --property=MemorySwapMax --value | prints 8589934592 |
       | systemctl --user show --property=TasksMax app-t3code.slice | prints TasksMax=infinity |
       | systemctl show --property=TasksMax -- user-….slice | prints TasksMax=65536 |
-      | systemctl --user show --property=MemoryHigh,MemoryMax,TasksMax app-t3code-agents-*.slice | prints MemoryHigh=4981784576\nMemoryMax=5840568320\nTasksMax=16384 |
+      | systemctl --user show --property=MemoryHigh,MemoryMax,MemorySwapMax,TasksMax app-t3code-agents-*.slice | prints MemoryHigh=6012534784\nMemoryMax=6699352064\nMemorySwapMax=8589934592\nTasksMax=16384 |
       | sudo -n journalctl …--unit=systemd-oomd.service… | succeeds |
       | systemctl --user show app-t3code-agents-*.slice … | prints auto |
       | cat /proc/meminfo                                                | prints MemTotal: 8388608 kB |
@@ -123,10 +126,14 @@ Feature: A worker's memory and disk guards are measured where they run
       | An overridden agent cap | systemctl --user show app-t3code-agents.slice … | prints LoadState=loaded\nMemoryMax=infinity\nManagedOOMMemoryPressure=auto | AGENT_LIMIT_OVERRIDDEN |
       | A T3 slice with too few tasks | systemctl --user show --property=TasksMax app-t3code.slice | prints TasksMax=4096 | AGENT_LIMIT_OVERRIDDEN |
       | A per-user task cap below the agent budget | systemctl show --property=TasksMax -- user-….slice | prints TasksMax=8192 | AGENT_LIMIT_OVERRIDDEN |
-      | A thread slice still on the old high-water mark | systemctl --user show --property=MemoryHigh,MemoryMax,TasksMax app-t3code-agents-*.slice | prints MemoryHigh=1\nMemoryMax=5840568320\nTasksMax=16384 | AGENT_LIMIT_OVERRIDDEN |
+      | A thread slice still on the old high-water mark | systemctl --user show --property=MemoryHigh,MemoryMax,MemorySwapMax,TasksMax app-t3code-agents-*.slice | prints MemoryHigh=4981784576\nMemoryMax=6699352064\nMemorySwapMax=8589934592\nTasksMax=16384 | AGENT_LIMIT_OVERRIDDEN |
+      | A thread slice still on the old swap cap | systemctl --user show --property=MemoryHigh,MemoryMax,MemorySwapMax,TasksMax app-t3code-agents-*.slice | prints MemoryHigh=6012534784\nMemoryMax=6699352064\nMemorySwapMax=4294967296\nTasksMax=16384 | AGENT_LIMIT_OVERRIDDEN |
+      | An application slice still on the old swap cap | systemctl --user show app.slice --property=MemorySwapMax --value | prints 4294967296 | AGENT_LIMIT_OVERRIDDEN |
       | A stale collector budget | systemctl show --property=MemoryMax -- personal-fleet-disk-gc.service | prints MemoryMax=536870912 | DISK_GC_MEMORY_POLICY_STALE |
       | A disk GC that stopped running | date +%s | prints 200000 | DISK_GC_RUN_STALE |
       | A disabled disk GC timer | systemctl is-enabled personal-fleet-disk-gc.timer | prints disabled | DISK_GC_TIMER_MISSING |
+      | A stopped worktree reaper timer | systemctl is-active personal-fleet-worktree-reaper.timer | prints inactive | WORKTREE_REAPER_INACTIVE |
+      | Worktree cleanup failed | systemctl show personal-fleet-worktree-reaper.service --property=Result --value | prints exit-code | WORKTREE_REAPER_FAILED |
       | A stopped disk guard       | systemctl is-active personal-fleet-disk-guard.service | fails printing failed\n                   | DISK_GUARD_INACTIVE |
       | A stopped disk GC timer    | systemctl is-active personal-fleet-disk-gc.timer      | fails printing inactive\n                 | DISK_GC_TIMER_MISSING |
       | A user cap with no host reserve | systemctl show --property=MemoryMax -- user.slice | prints MemoryMax=8589934592 | MEMORY_RESERVE_MISSING |

@@ -664,6 +664,8 @@ const pressureGuard = part((world) => ({
   cpuPsi: 0,
   scopes: [] as string[],
   decisions: 0,
+  reaperRequests: 0,
+  dryRun: false,
 }));
 
 Given(
@@ -687,6 +689,10 @@ Given(
 
 Given('host memory PSI is {int} percent', (world, percent: number) => {
   pressureGuard(world).memoryPsi = percent;
+});
+
+Given('the pressure guard is in dry-run mode', (world) => {
+  pressureGuard(world).dryRun = true;
 });
 
 Given('host CPU PSI is {int} percent', (world, percent: number) => {
@@ -716,6 +722,9 @@ When(
 import runpy, sys, json
 from pathlib import Path
 from types import SimpleNamespace
+from unittest.mock import patch
+systemctl = patch('subprocess.run').start()
+systemctl.return_value.returncode = 0
 guard = runpy.run_path(sys.argv[1])['Guard']()
 args = SimpleNamespace(**json.loads(sys.argv[2]))
 args.proc, args.agent_tree = Path(args.proc), Path(args.agent_tree)
@@ -729,6 +738,8 @@ for i, psi in enumerate(args.psi):
         cpu = 0 if group == args.cgroup_root else int((group / 'cpu').read_text())
         (group / 'cpu.stat').write_text(f'usage_usec {cpu * 10000 * second}')
     guard.sample(args,second)
+for call in systemctl.call_args_list:
+    assert call.args == (['/usr/bin/systemctl', '--no-block', 'start', 'personal-fleet-worktree-reaper.service'],)
 `;
     const result = Bun.spawnSync([
       'python3',
@@ -747,7 +758,7 @@ for i, psi in enumerate(args.psi):
         cpu_threshold: 80,
         duration,
         cooldown,
-        dry_run: false,
+        dry_run: state.dryRun,
         marker: null,
       }),
     ]);
@@ -756,11 +767,23 @@ for i, psi in enumerate(args.psi):
         `pressure guard simulation failed: ${result.stderr.toString()}`
       );
     }
-    state.decisions = result.stdout
+    const events = result.stdout
       .toString()
       .trim()
       .split('\n')
-      .filter(Boolean).length;
+      .filter(Boolean)
+      .map((line) => JSON.parse(line) as { event: string; queued?: boolean });
+    state.decisions = events.filter((e) => e.event === 'agent_pressure').length;
+    state.reaperRequests = events.filter(
+      (e) => e.event === 'worktree_reaper_request' && e.queued
+    ).length;
+  }
+);
+
+Then(
+  'it makes {int} settled-worktree cleanup request(s)',
+  (world, count: number) => {
+    expect(pressureGuard(world).reaperRequests).toBe(count);
   }
 );
 

@@ -68,15 +68,20 @@ BUSY = 'homelab-pressure-fixture.service'
 
 def check_slice_policy(ssh, *, check_io=True):
     assert run(ssh + ['systemctl show user@$(id -u).service -p ManagedOOMMemoryPressure --value']).stdout.strip() == 'auto'
-    for name in [AGENTS, THREAD]:
+    policy = json.loads(Path('/workspace/ansible/ubuntu/policy.json').read_text())['resourceSafety']
+    limits = policy['agentSlice']
+    meminfo = run(ssh + ['cat /proc/meminfo']).stdout.splitlines()
+    memory_mib = int(next(line for line in meminfo if line.startswith('MemTotal:')).split()[1]) // 1024
+    for name, high, maximum in [(AGENTS, 'highPercent', 'maxPercent'), (THREAD, 'threadHighPercent', 'threadMaxPercent')]:
         unit = name + '.slice'
         run(ssh + [f'systemctl --user start {unit}'])
         assert run(ssh + [f'systemctl --user show {unit} -p ManagedOOMMemoryPressure --value']).stdout.strip() == 'auto'
-        for prop in ('MemoryHigh', 'MemoryMax'):
+        for prop, mib in [('MemoryHigh', memory_mib * limits[high] // 100),
+                          ('MemoryMax', memory_mib * limits[maximum] // 100),
+                          ('MemorySwapMax', limits['swapMiB'])]:
             value = run(ssh + [f'systemctl --user show {unit} -p {prop} --value']).stdout.strip()
-            assert value.isdigit() and int(value) > 0, (unit, prop, value)
+            assert value == str(mib * 1024 * 1024), (unit, prop, mib, value)
 
-    policy = json.loads(Path('/workspace/ansible/ubuntu/policy.json').read_text())['resourceSafety']
     group = run(ssh + [f'systemctl --user show {AGENTS}.slice -p ControlGroup --value']).stdout.strip()
     app = group.split('/app-t3code.slice/', 1)[0]
     high, maximum, swap = run(ssh + [f'cd /sys/fs/cgroup{app} && cat memory.high memory.max memory.swap.max']).stdout.split()
@@ -419,6 +424,8 @@ systemctl --user show {QUIET} -p MainPID --value > migration.pid
 systemctl show user@$(id -u).service -p MainPID --value > migration-user-service.pid
 sudo systemctl set-property user@$(id -u).service ManagedOOMMemoryPressure=kill
 sudo systemctl set-property --runtime user@$(id -u).service ManagedOOMMemoryPressure=kill
+systemctl --user set-property app.slice MemorySwapMax=4G
+systemctl --user set-property --runtime app.slice MemorySwapMax=4G
 for unit in {AGENTS}.slice {THREAD}.slice; do
   systemctl --user set-property "$unit" ManagedOOMMemoryPressure=kill
   systemctl --user set-property --runtime "$unit" ManagedOOMMemoryPressure=kill
