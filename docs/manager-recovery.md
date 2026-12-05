@@ -81,3 +81,44 @@ without `--dry-run`. This runs only the migration playbook, without toolchain
 upgrades, enrollment or service restarts. It requires a running replacement,
 retires the exact legacy label and verifies that the replacement PID survived;
 it preserves monitoring identity, configuration and history.
+
+## Docker Desktop settings from a scheduled run
+
+The LaunchAgent reads Docker Desktop’s current Start at Login setting before
+publishing. If the scheduled report says `docker-autostart-unverified` while
+interactive converge passes, check access from the installed job.
+
+1. Sign in as the manager user. In Docker Desktop Settings → General, enable
+   **Start Docker Desktop when you sign in to your computer**. Docker stores
+   this setting in `~/Library/Group Containers/group.com.docker/settings-store.json`.
+   A missing file or non-boolean setting also fails verification. Open Docker
+   Desktop and save the setting in that case.
+2. Start Apple's read-only privacy attribution log. Leave it running for
+   the next scheduled tick. To start an actual scheduled converge immediately,
+   run the second command in a separate Terminal window.
+
+   ```sh
+   log stream --debug --predicate 'subsystem == "com.apple.TCC" AND eventMessage BEGINSWITH "AttributionChain"'
+   ```
+
+   ```sh
+   launchctl kickstart "gui/$(id -u)/personal-fleet-sync"
+   ```
+
+3. For a denied request at the time of that run, identify the responsible
+   app or executable in the attribution chain. In **System Settings →
+   Privacy & Security**, allow that identity access to the Docker settings
+   folder if macOS offers a folder-specific grant. On managed Macs the
+   administrator can configure Privacy Preferences Policy Control for the
+   responsible signed identity. Older systems may offer only Full Disk
+   Access. That permission applies to other programs the runtime executes
+   and covers files outside Docker, so review its scope before granting it.
+   An interactive Terminal grant applies to a different launch context.
+   Keep the attribution log on the manager.
+4. Start the installed job again or wait for its next tick. Confirm its
+   scheduled report passes `manager:boot-recovery`. Recheck attribution
+   if a runtime upgrade changes the identity macOS evaluates.
+
+[Docker Desktop settings](https://docs.docker.com/desktop/settings-and-maintenance/settings/) ·
+[Apple privacy attribution and managed permissions](https://support.apple.com/guide/deployment/privacy-preferences-policy-control-payload-dep38df53c2a/web) ·
+[Apple folder-specific and Full Disk Access permissions](https://support.apple.com/en-us/149699)
