@@ -368,6 +368,11 @@ ssh_keys:
         command = "cd baseline && ansible-playbook baseline.yml --extra-vars '" + json.dumps({'development_user': 'fleettest', 'development_uid': 1000, 'development_home': HOME, 'tailscale_address': '100.64.0.2', 'ssh_port': 22, 'worker_exposure': EXPOSURE, 'worker_tool_profiles': ['web']}) + "'"
         first = run(ssh + [command])
         (ROOT / 'first-apply.log').write_text(first.stdout + first.stderr)
+        # Exercise the rendered pull unit's environment outside an SSH login.
+        run(ssh + ['sudo systemd-run --wait --pipe --uid=fleettest '
+                   '$(systemctl show homelab-worker-pull.service -p Environment --value '
+                   '| tr " " "\n" | sed "s/^/--setenv=/") '
+                   'systemctl --user is-active default.target'])
         if DESKTOP and not SOAK_SECONDS:
             setup = run(ssh + [fixture_setup])
             (ROOT / 'fixture-before-reboot.log').write_text(setup.stdout + setup.stderr)

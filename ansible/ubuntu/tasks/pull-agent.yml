@@ -21,13 +21,16 @@
         # Managed by personal converge: ansible/ubuntu/worker-pull.sh
         [Unit]
         Description=Pull and reconcile the approved homelab deployment
-        After=network-online.target tailscaled.service
+        After=network-online.target tailscaled.service user@{{ development_uid }}.service
         Wants=network-online.target
+        Requires=user@{{ development_uid }}.service
         [Service]
         Type=oneshot
         User={{ development_user }}
         Group={{ development_user }}
         Environment=HOME={{ development_home }}
+        Environment=XDG_RUNTIME_DIR=/run/user/{{ development_uid }}
+        Environment=DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/{{ development_uid }}/bus
         Environment=HOMELAB_NODE={{ worker_node_id | default('') }}
         Environment=HOMELAB_PULL_DRIFT_MINUTES={{ pullAgent.driftCheckMinutes }}
         ExecStart={{ pullAgent.script }}
