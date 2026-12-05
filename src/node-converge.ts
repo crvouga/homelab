@@ -1,3 +1,4 @@
+import { userInfo } from 'node:os';
 import { runLockedCommand as runCommand } from './runner';
 import { isRevision } from './machine/state';
 import { convergeLinux } from './node-converge-linux';
@@ -21,7 +22,13 @@ async function main(): Promise<Check[]> {
   const head = await runCommand(['git', 'rev-parse', 'HEAD']);
   if (!head.ok || head.stdout.trim() !== revision) throw new Error();
   const encoded = await Bun.stdin.text();
-  if (process.platform === 'linux')
+  if (process.platform === 'linux') {
+    // A timer installed by an older release starts this revision before
+    // its baseline can update the pull service's environment.
+    const runtime = '/run/user/' + userInfo().uid;
+    process.env['XDG_RUNTIME_DIR'] ??= runtime;
+    process.env['DBUS_SESSION_BUS_ADDRESS'] ??=
+      'unix:path=' + process.env['XDG_RUNTIME_DIR'] + '/bus';
     return convergeLinux(
       root,
       {
@@ -34,6 +41,7 @@ async function main(): Promise<Check[]> {
       },
       runCommand
     );
+  }
   return [
     {
       id: 'platform:unsupported',
