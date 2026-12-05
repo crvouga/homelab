@@ -151,6 +151,12 @@ export interface FleetSyncOptions {
   selection?: RevisionSelection;
   /** Internal: the approved revision this run replaces, when it is another. */
   replaces?: string;
+  /** Whether to wait for pull-enrolled workers to report convergence after
+   * publishing the deployment (defaults to true; `--no-wait` sets false).
+   */
+  wait?: boolean;
+  /** Seconds to wait for pull-enrolled workers to report convergence. */
+  waitTimeout?: number | string;
 }
 export function machineRoot(): string {
   const root = join(homedir(), '.local/share/personal/fleet/manager');

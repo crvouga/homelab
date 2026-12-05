@@ -19,7 +19,7 @@
   "properties": {
     "version": { "const": 3 },
     "command": { "const": "converge" },
-    "execution": { "const": "manager-push" },
+    "execution": { "const": "worker-pull" },
     "ok": { "type": "boolean" },
     "applied": { "type": "boolean" },
     "versionParity": {

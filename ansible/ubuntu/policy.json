@@ -441,5 +441,12 @@
       }
     },
     "launchTimeoutSeconds": 60
+  },
+  "pullAgent": {
+    "script": "/usr/local/lib/personal-fleet/worker-pull.sh",
+    "intervalSeconds": 120,
+    "bootDelaySeconds": 60,
+    "jitterSeconds": 20,
+    "driftCheckMinutes": 60
   }
 }

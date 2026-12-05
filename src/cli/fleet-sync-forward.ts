@@ -321,6 +321,8 @@ export const HAND_OFF: {
   maintenanceReboot: '--maintenance-reboot',
   force: '--force',
   takeOver: '--take-over',
+  wait: '--wait',
+  waitTimeout: '--wait-timeout',
   rollback: elsewhere(
     'Refused on a worker: only the fleet state on the manager knows the revision applied before.'
   ),
@@ -359,6 +361,16 @@ function pinned(
  * and says so in what it tells the next (SELECTED_BY_ENV,
  * ALLOW_MISE_DOWNGRADE_ENV).
  */
+function flagArgs(option: string, flag: string, value: unknown): string[] {
+  if (option === 'restartBusy' && value === false) return ['--no-restart-busy'];
+  if (option === 'wait') return value === false ? ['--no-wait'] : [];
+  if (value === true) return [flag];
+  if (typeof value === 'string' && value) return [flag, value];
+  if (Array.isArray(value))
+    return value.flatMap((entry) => [flag, String(entry)]);
+  return [];
+}
+
 export function forwardedFlags(
   options: FleetSyncOptions,
   revision: string | undefined
@@ -367,13 +379,9 @@ export function forwardedFlags(
   const flags = named ? ['--revision', named] : [];
   for (const [option, flag] of Object.entries(HAND_OFF)) {
     if (typeof flag !== 'string') continue;
-    const value: unknown = options[option as keyof FleetSyncOptions];
-    if (option === 'restartBusy' && value === false)
-      flags.push('--no-restart-busy');
-    else if (value === true) flags.push(flag);
-    else if (typeof value === 'string' && value) flags.push(flag, value);
-    else if (Array.isArray(value))
-      for (const entry of value) flags.push(flag, String(entry));
+    flags.push(
+      ...flagArgs(option, flag, options[option as keyof FleetSyncOptions])
+    );
   }
   return flags;
 }

@@ -289,6 +289,14 @@ function registerSync({ program, defaults, complete }: Registration) {
       '--only <scope>',
       'legacy-monitoring: retire only the replaced manager monitoring job (supports --dry-run)'
     )
+    .option(
+      '--no-wait',
+      'Publish the approved deployment to the bucket without waiting for pull-enrolled workers to report convergence'
+    )
+    .option(
+      '--wait-timeout <seconds>',
+      'Seconds to wait for pull-enrolled workers to report convergence (default: 300)'
+    )
     .action(async (_options, command: Command) => {
       const options = command.optsWithGlobals<
         FleetSyncOptions & Partial<Settings>

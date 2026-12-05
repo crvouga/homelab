@@ -152,10 +152,23 @@ IFS= read -r configuration || configuration=''
 IFS= read -r tailnet_key || tailnet_key=''
 # t3-customizations-v1: the preferences line also accepts a settings and customizations pair.
 client_preferences=''
+worker_bucket=''
 if [ "${8:-}" = client-preferences ]; then
   IFS= read -r client_preferences || die CONFIGURATION_INSTALL_FAILED
   [ -n "$client_preferences" ] || die CONFIGURATION_INSTALL_FAILED
 fi
+if [ "${8:-}" = worker-bucket ] || [ "${9:-}" = worker-bucket ]; then
+  IFS= read -r worker_bucket || die CONFIGURATION_INSTALL_FAILED
+  [ -n "$worker_bucket" ] || die CONFIGURATION_INSTALL_FAILED
+fi
+if [ -n "$worker_bucket" ]; then
+  mkdir -p "$HOME/.config/homelab" || die CONFIGURATION_INSTALL_FAILED
+  chmod 700 "$HOME/.config/homelab" || die CONFIGURATION_INSTALL_FAILED
+  printf '%s' "$worker_bucket" | base64 -d >"$HOME/.config/homelab/worker-bucket.json.new" || die CONFIGURATION_INSTALL_FAILED
+  chmod 600 "$HOME/.config/homelab/worker-bucket.json.new" || die CONFIGURATION_INSTALL_FAILED
+  mv "$HOME/.config/homelab/worker-bucket.json.new" "$HOME/.config/homelab/worker-bucket.json" || die CONFIGURATION_INSTALL_FAILED
+fi
+worker_bucket=''
 if [ -n "$configuration" ]; then
   config_dir="$HOME/.config/homelab"
   # A machine converged before the repository was renamed keeps its copy here.

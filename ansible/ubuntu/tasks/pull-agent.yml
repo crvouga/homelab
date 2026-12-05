@@ -1,0 +1,55 @@
+---
+# Pull-based worker synchronization agent: polls the fleet bucket on a timer
+# and converges this worker to the approved deployment locally.
+- name: Install the worker pull runner outside pruned revisions
+  ansible.builtin.copy:
+    src: '{{ playbook_dir }}/worker-pull.sh'
+    dest: '{{ pullAgent.script }}'
+    owner: root
+    group: root
+    mode: '0755'
+- name: Declare the worker pull service and timer
+  ansible.builtin.copy:
+    dest: '{{ item.dest }}'
+    owner: root
+    group: root
+    mode: '0644'
+    content: '{{ item.content }}'
+  loop:
+    - dest: /etc/systemd/system/homelab-worker-pull.service
+      content: |
+        # Managed by personal converge: ansible/ubuntu/worker-pull.sh
+        [Unit]
+        Description=Pull and reconcile the approved homelab deployment
+        After=network-online.target tailscaled.service
+        Wants=network-online.target
+        [Service]
+        Type=oneshot
+        User={{ development_user }}
+        Group={{ development_user }}
+        Environment=HOME={{ development_home }}
+        Environment=HOMELAB_NODE={{ worker_node_id | default('') }}
+        Environment=HOMELAB_PULL_DRIFT_MINUTES={{ pullAgent.driftCheckMinutes }}
+        ExecStart={{ pullAgent.script }}
+        TimeoutStartSec=1800s
+    - dest: /etc/systemd/system/homelab-worker-pull.timer
+      content: |
+        # Managed by personal converge: ansible/ubuntu/worker-pull.sh
+        [Unit]
+        Description=Poll the approved homelab deployment every {{ pullAgent.intervalSeconds }} seconds
+        [Timer]
+        OnBootSec={{ pullAgent.bootDelaySeconds }}s
+        OnUnitActiveSec={{ pullAgent.intervalSeconds }}s
+        RandomizedDelaySec={{ pullAgent.jitterSeconds }}s
+        Persistent=true
+        [Install]
+        WantedBy=timers.target
+  loop_control:
+    label: '{{ item.dest }}'
+  register: worker_pull_units
+- name: Enable the worker pull timer
+  ansible.builtin.systemd_service:
+    name: homelab-worker-pull.timer
+    daemon_reload: '{{ worker_pull_units.changed }}'
+    enabled: true
+    state: started

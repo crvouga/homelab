@@ -8,7 +8,7 @@
   "properties": {
     "version": { "const": 2 },
     "command": { "const": "converge" },
-    "execution": { "const": "manager-push" },
+    "execution": { "const": "worker-pull" },
     "ok": { "type": "boolean" },
     "scheduling": {
       "type": ["string", "object"],

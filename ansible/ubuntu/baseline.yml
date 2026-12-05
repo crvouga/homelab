@@ -85,6 +85,8 @@
       when: "'web' in worker_tool_profiles | default([])"
     - name: Keep the always-on services running
       ansible.builtin.import_tasks: tasks/services.yml
+    - name: Keep the worker pull agent enabled
+      ansible.builtin.import_tasks: tasks/pull-agent.yml
     # repair re-applies this alone (--tags power) for
     # worker:power-loss-recovery. The release assert above is tagged always,
     # so it still runs.

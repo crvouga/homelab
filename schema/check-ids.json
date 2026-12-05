@@ -460,6 +460,14 @@
       }
     },
     {
+      "id": "deployment:publish",
+      "meaning": "The manager published the immutable deployment manifest, revision bundle and current pointer to the fleet bucket.",
+      "severity": "required",
+      "repair": {
+        "manual": "Deployments are published to the fleet bucket by converge on the manager; verify the bucket and credentials, then rerun converge."
+      }
+    },
+    {
       "id": "enrollment:connection",
       "meaning": "The manager has an enrolled connection to this worker.",
       "severity": "required",
@@ -2132,6 +2140,14 @@
         "manual": "Re-converge the worker with converge: it applies the whole worker policy at the approved revision."
       },
       "requirement": true
+    },
+    {
+      "id": "worker:pull-sync",
+      "meaning": "The worker pulled the published deployment from the bucket, verified its digests and converged locally.",
+      "severity": "required",
+      "repair": {
+        "manual": "Workers pull the published deployment from the bucket on a timer (homelab-worker-pull.timer). Inspect journalctl -u homelab-worker-pull on the worker; it retries automatically on its next tick."
+      }
     },
     {
       "id": "worker:rdp-certificate",
