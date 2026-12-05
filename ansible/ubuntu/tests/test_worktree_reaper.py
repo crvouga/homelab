@@ -92,6 +92,17 @@ class Reaper(unittest.TestCase):
                 self.assertEqual(set(self.evidence.eligible()), set())
                 self.writer.execute('DELETE FROM orchestration_v2_projection_runs')
 
+    def test_scan_includes_detached_agent_tools_and_spares_interactive_scopes(self):
+        cgroups = self.proc.parent / 'cgroups'
+        agent_tree = cgroups / 'agents.slice'
+        for pid, unit in enumerate(['thread.slice/t3code-codex-a.scope', 'homelab-tool-b.scope',
+                                    'run-c.service', 'run-d.scope', 't3code-terminal-e.scope',
+                                    't3code-preview-browser-f.scope'], 101):
+            (agent_tree / unit).mkdir(parents=True)
+            (agent_tree / unit / 'cgroup.procs').write_text(str(pid))
+        self.assertEqual({pid for pid, _ in REAPER.scope_processes(agent_tree, cgroups)},
+                         {101, 102, 103, 104})
+
     def owner(self):
         return REAPER.attribution(self.pid, self.group, self.root)
 

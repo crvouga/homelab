@@ -124,8 +124,11 @@ def attribution(proc, group, root):
 def scope_processes(agent_tree, cgroups):
     for members in agent_tree.rglob('cgroup.procs'):
         group = members.parent
-        if not any(re.fullmatch(r't3code-[^/]+\.scope', part)
-                   for part in group.relative_to(agent_tree).parts):
+        units = group.relative_to(agent_tree).parts
+        if any(unit.startswith(('t3code-terminal-', 't3code-preview-browser-')) for unit in units):
+            continue
+        if not any(re.fullmatch(r'(?:t3code-|homelab-tool-).+\.scope|run-.+\.(?:scope|service)', unit)
+                   for unit in units):
             continue
         try:
             for pid in members.read_text().split():
