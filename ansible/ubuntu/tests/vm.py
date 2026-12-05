@@ -188,12 +188,13 @@ with tempfile.TemporaryFile() as f:
 from pathlib import Path
 group = Path('/sys/fs/cgroup' + Path('/proc/self/cgroup').read_text().strip().split('::', 1)[1])
 # Transient unit properties can be overridden by the managed prefix drop-in.
-# Set the high threshold at the hard cap so reclaim throttling cannot stall
-# the OOM trial below the cap. The preceding trials exercise reclaim.
+# Keep this scope's OOM trial below the parent slice's reclaim threshold.
+# The preceding trials already exercise throttling at memory.high.
 subprocess.run(['systemctl', '--user', 'set-property', '--runtime', group.name,
-                'MemoryHigh=256M', 'MemoryMax=256M', 'MemorySwapMax=0'], check=True)
-assert int((group / 'memory.high').read_text()) == 256 * 1024 * 1024
-assert int((group / 'memory.max').read_text()) == 256 * 1024 * 1024
+                'MemoryHigh=infinity', 'MemoryMax=64M', 'MemorySwapMax=0'], check=True)
+assert (group / 'memory.high').read_text().strip() == 'max'
+cap = int((group / 'memory.max').read_text())
+assert cap == 64 * 1024 * 1024
 assert int((group / 'memory.swap.max').read_text()) == 0
 policy = subprocess.run(['systemctl', '--user', 'show', group.name, '-p', 'OOMPolicy', '--value'], capture_output=True, text=True, check=True).stdout.strip()
 print(json.dumps(dict(oom_policy=policy, oom_group=(group / 'memory.oom.group').read_text().strip(), memory_max=(group / 'memory.max').read_text().strip())), flush=True)
@@ -201,16 +202,16 @@ assert policy == 'continue'
 assert (group / 'memory.oom.group').read_text().strip() == '0'
 before = int(dict(line.split() for line in (group / 'memory.events').read_text().splitlines())['oom_kill'])
 # Commit every page: calloc alone can reserve zero pages without charging the cgroup.
-child = subprocess.run(['python3', '-c', 'x = bytearray(512 * 1024 * 1024); x[::4096] = b"X" * (len(x) // 4096)'], timeout=30)
+child = subprocess.run(['python3', '-c', 'x = bytearray(128 * 1024 * 1024); x[::4096] = b"X" * (len(x) // 4096)'], timeout=30)
 print(json.dumps(dict(child_returncode=child.returncode)), flush=True)
 assert child.returncode == -9, child.returncode
 after = int(dict(line.split() for line in (group / 'memory.events').read_text().splitlines())['oom_kill'])
 assert after > before
-assert int((group / 'memory.peak').read_text()) <= 256 * 1024 * 1024
+assert int((group / 'memory.peak').read_text()) <= cap
 """
         subprocess.run(ssh + ['cat > runaway-fixture.py'], input=runaway.encode(), check=True, timeout=10)
         containment = run(ssh + [f'systemd-run --user --scope --unit={runaway_unit} --slice={THREAD}.slice '
-                   '--property=MemoryHigh=256M --property=MemoryMax=256M --property=MemorySwapMax=0 '
+                   '--property=MemoryHigh=infinity --property=MemoryMax=64M --property=MemorySwapMax=0 '
                    'python3 -u runaway-fixture.py'], timeout=45)
         (ROOT / 'memory-containment.log').write_text(containment.stdout + containment.stderr)
         pressure_sample(ssh)
