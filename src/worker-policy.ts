@@ -1,8 +1,12 @@
-import { CAPABILITIES, record } from './config';
+import { z } from 'zod';
+import { CAPABILITIES } from './config';
 import { FleetUsageError } from './errors';
 import type { Capability } from './types';
 import { TOOL_PROFILES, type ToolProfile } from '../bootstrap/worker-tools';
-import { parseExposure, type ExposureDeclaration } from './exposure';
+import {
+  ExposureDeclarationSchema,
+  type ExposureDeclaration,
+} from './exposure';
 import { featuresFault } from '../bootstrap/worker-features';
 import type { FeaturesDefinition } from './definition';
 import { validSessionLimit } from './agent-session-limit';
@@ -27,6 +31,7 @@ export interface WorkerPolicy {
    * next (src/agent-session-limit.ts). Absent: nothing is refused. */
   agentSessionLimit?: number;
 }
+
 const REQUIRED = [
   'github',
   'vault',
@@ -34,67 +39,58 @@ const REQUIRED = [
   'toolchain',
   'workstation',
   'worker',
-];
-function validCapabilities(value: unknown): boolean {
-  return (
-    Array.isArray(value) &&
-    new Set(value).size === value.length &&
-    value.every((item) => CAPABILITIES.includes(item)) &&
-    REQUIRED.every((item) => value.includes(item))
-  );
-}
-const FIELDS: Record<string, (value: unknown) => boolean> = {
-  requiredCapabilities: validCapabilities,
-  githubLogin: (value) =>
-    typeof value === 'string' && /^[a-zA-Z0-9-]{1,39}$/.test(value),
-  vaultUser: (value) =>
-    typeof value === 'string' && /^[a-zA-Z0-9_.-]{1,64}$/.test(value),
-  toolchain: (value) => value === 'mise.lock',
-  unattendedSudo: (value) => value === true,
-  neverSleep: (value) => value === true,
-  toolProfiles: (value) => value === undefined || toolProfiles(value) !== null,
-  tools: (value) => value === undefined || toolNames(value),
-  exposure: (value) => value === undefined || parseExposure(value) !== null,
-  features: (value) => value === undefined || featuresFault(value) === null,
-  agentSessionLimit: (value) => value === undefined || validSessionLimit(value),
-};
+] as const;
+
+const unique = <T>(items: T[]): boolean => new Set(items).size === items.length;
+
+const ToolProfilesSchema = z
+  .array(z.enum(TOOL_PROFILES as unknown as [ToolProfile, ...ToolProfile[]]))
+  .refine(unique);
+
+const WorkerPolicySchema = z.strictObject({
+  requiredCapabilities: z
+    .array(z.enum(CAPABILITIES as unknown as [Capability, ...Capability[]]))
+    .refine(
+      (items) => unique(items) && REQUIRED.every((req) => items.includes(req))
+    ),
+  githubLogin: z.string().regex(/^[a-zA-Z0-9-]{1,39}$/),
+  vaultUser: z.string().regex(/^[a-zA-Z0-9_.-]{1,64}$/),
+  toolchain: z.literal('mise.lock'),
+  unattendedSudo: z.literal(true),
+  neverSleep: z.literal(true),
+  toolProfiles: ToolProfilesSchema.optional(),
+  tools: z
+    .array(z.string().regex(/^[a-z0-9@:/._-]{1,75}$/i))
+    .refine(unique)
+    .optional(),
+  exposure: ExposureDeclarationSchema.optional(),
+  features: z
+    .custom<FeaturesDefinition>((value) => featuresFault(value) === null)
+    .optional(),
+  agentSessionLimit: z.custom<number>(validSessionLimit).optional(),
+});
+
 /** The first field of a worker policy that breaks its rule, or null. */
 export function policyFault(value: Record<string, unknown>): string | null {
-  const unknown = Object.keys(value).find((key) => !(key in FIELDS));
-  if (unknown !== undefined) return unknown;
-  return (
-    Object.entries(FIELDS).find(([key, valid]) => !valid(value[key]))?.[0] ??
-    null
-  );
+  const parsed = WorkerPolicySchema.safeParse(value);
+  if (parsed.success) return null;
+  const issue = parsed.error.issues[0];
+  if (issue?.code === 'unrecognized_keys' && issue.keys[0])
+    return issue.keys[0];
+  return typeof issue?.path[0] === 'string' ? issue.path[0] : 'worker';
 }
+
 /** A list of known tool profiles, each once; null when it is not one. */
 export function toolProfiles(value: unknown): ToolProfile[] | null {
-  return Array.isArray(value) &&
-    new Set(value).size === value.length &&
-    value.every((item) => TOOL_PROFILES.includes(item as ToolProfile))
-    ? (value as ToolProfile[])
-    : null;
+  const parsed = ToolProfilesSchema.safeParse(value);
+  return parsed.success ? parsed.data : null;
 }
-function toolNames(value: unknown): boolean {
-  return (
-    Array.isArray(value) &&
-    new Set(value).size === value.length &&
-    value.every(
-      (item) => typeof item === 'string' && /^[a-z0-9@:/._-]{1,75}$/i.test(item)
-    )
-  );
-}
+
 export function parseWorkerPolicy(value: unknown): WorkerPolicy {
-  if (!record(value) || policyFault(value) !== null)
+  const parsed = WorkerPolicySchema.safeParse(value);
+  if (!parsed.success)
     throw new FleetUsageError(
       'Invalid mandatory worker policy. Workers require the locked toolchain, common services, unattended sudo and no sleep.'
     );
-  const exposure =
-    value['exposure'] === undefined
-      ? undefined
-      : parseExposure(value['exposure']);
-  return {
-    ...(value as unknown as WorkerPolicy),
-    ...(exposure ? { exposure } : {}),
-  };
+  return parsed.data as WorkerPolicy;
 }

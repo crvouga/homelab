@@ -1,3 +1,4 @@
+import { z } from 'zod';
 import { record } from './config';
 import type { SecretsProvider } from './secrets';
 import type { Check } from './types';
@@ -36,24 +37,24 @@ const TAG = /^tag:[a-z0-9][a-z0-9-]{0,62}$/;
 const USER = /^[A-Za-z0-9._@-]{1,64}$/;
 const TAILSCALE_API = 'https://api.tailscale.com';
 
+const TailnetConfigSchema = z.discriminatedUnion('api', [
+  z.strictObject({
+    api: z.literal('tailscale'),
+    tag: z.string().regex(TAG),
+    url: z.string().regex(ORIGIN).optional(),
+  }),
+  z.strictObject({
+    api: z.literal('headscale'),
+    url: z.string().regex(ORIGIN),
+    tag: z.string().regex(TAG),
+    user: z.string().regex(USER),
+  }),
+]);
+
 /** The `tailnet` block of a fleet configuration, or null when it is invalid. */
 export function parseTailnetConfig(value: unknown): TailnetConfig | null {
-  if (!record(value)) return null;
-  const { api, url, tag, user } = value;
-  const allowed =
-    api === 'headscale' ? ['api', 'url', 'tag', 'user'] : ['api', 'url', 'tag'];
-  if (Object.keys(value).some((key) => !allowed.includes(key))) return null;
-  if (!matches(tag, TAG) || (url !== undefined && !matches(url, ORIGIN)))
-    return null;
-  if (api === 'tailscale')
-    return { api, tag, ...(typeof url === 'string' ? { url } : {}) };
-  return api === 'headscale' && typeof url === 'string' && matches(user, USER)
-    ? { api, url, tag, user }
-    : null;
-}
-
-function matches(value: unknown, pattern: RegExp): value is string {
-  return typeof value === 'string' && pattern.test(value);
+  const parsed = TailnetConfigSchema.safeParse(value);
+  return parsed.success ? (parsed.data as TailnetConfig) : null;
 }
 
 /** The server a worker logs in to; null for the hosted Tailscale, whose

@@ -1,7 +1,6 @@
 import { createHash } from 'node:crypto';
 import { z } from 'zod';
-import { cleanCheck, MAX_CONVERGENCE_CHECKS, validCheck } from '../protocol';
-import type { Check } from '../types';
+import { CheckSchema, cleanCheck, MAX_CONVERGENCE_CHECKS } from '../protocol';
 
 import policy from '../../ansible/ubuntu/policy.json';
 
@@ -121,8 +120,6 @@ const DeploymentManifestSchema = z
         sha256Hex(m.clientSettings) === m.clientSettingsSha256)
   )
   .refine((m) => m.id === computeDeploymentId(m));
-
-const CheckSchema = z.custom<Check>((value) => validCheck(value));
 
 const WorkerStatusSchema = z.object({
   version: z.literal(1),

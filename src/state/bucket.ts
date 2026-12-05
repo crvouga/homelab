@@ -1,16 +1,8 @@
-import { randomUUID } from 'node:crypto';
-import {
-  existsSync,
-  mkdirSync,
-  readFileSync,
-  renameSync,
-  rmSync,
-  statSync,
-  writeFileSync,
-} from 'node:fs';
-import { dirname } from 'node:path';
+import { existsSync, readFileSync, statSync } from 'node:fs';
+import { z } from 'zod';
 import { record } from '../config';
 import { FleetUsageError } from '../errors';
+import { atomicWriteFileSync } from '../pull/atomic-write';
 
 /** Where the fleet's state is kept for good. An S3-compatible bucket (AWS S3,
  * Cloudflare R2, Backblaze B2, MinIO) is the usual one; a directory on an
@@ -33,9 +25,6 @@ export type Bucket =
 
 export const DEFAULT_PREFIX = 'homelab';
 
-const text = (value: unknown, pattern: RegExp): value is string =>
-  typeof value === 'string' && pattern.test(value);
-
 const ENDPOINT =
   /^(https:\/\/[A-Za-z0-9.-]{1,253}(:\d{1,5})?|http:\/\/(127\.0\.0\.1|localhost)(:\d{1,5})?)$/;
 const KEY = /^[\x21-\x7e]{1,512}$/;
@@ -44,63 +33,114 @@ function invalid(reason: string): never {
   throw new FleetUsageError(`Invalid bucket settings: ${reason}`);
 }
 
-function directory(value: Record<string, unknown>): Bucket {
-  if (Object.keys(value).some((key) => !['version', 'directory'].includes(key)))
-    invalid('a directory takes no other setting.');
-  const path = value['directory'];
-  if (!text(path, /^\/[^\x00-\x1f\x7f]{1,4000}$/))
-    invalid('directory must be an absolute path.');
-  return { kind: 'directory', path };
-}
+const DirectoryBucketSchema = z.strictObject({
+  version: z.literal(1).optional(),
+  directory: z
+    .string({ error: 'directory must be an absolute path.' })
+    .regex(
+      /^\/[^\x00-\x1f\x7f]{1,4000}$/,
+      'directory must be an absolute path.'
+    ),
+});
 
-function prefix(value: unknown): string {
-  if (value === undefined) return DEFAULT_PREFIX;
-  if (
-    !text(value, /^[A-Za-z0-9][A-Za-z0-9._/-]{0,199}$/) ||
-    value.includes('..') ||
-    value.endsWith('/')
-  )
-    invalid('prefix must be a plain key prefix such as homelab.');
-  return value;
-}
+const S3BucketSchema = z
+  .strictObject({
+    version: z.literal(1).optional(),
+    bucket: z
+      .string({ error: 'bucket must be a bucket name.' })
+      .regex(
+        /^[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]$/,
+        'bucket must be a bucket name.'
+      ),
+    endpoint: z
+      .string({ error: 'endpoint must be an https:// origin without a path.' })
+      .regex(ENDPOINT, 'endpoint must be an https:// origin without a path.')
+      .optional(),
+    region: z
+      .string({
+        error: 'region must be a region name such as auto or us-east-1.',
+      })
+      .regex(
+        /^[a-z0-9-]{1,32}$/,
+        'region must be a region name such as auto or us-east-1.'
+      )
+      .optional(),
+    prefix: z
+      .string({ error: 'prefix must be a plain key prefix such as homelab.' })
+      .regex(
+        /^[A-Za-z0-9][A-Za-z0-9._/-]{0,199}$/,
+        'prefix must be a plain key prefix such as homelab.'
+      )
+      .refine(
+        (v) => !v.includes('..') && !v.endsWith('/'),
+        'prefix must be a plain key prefix such as homelab.'
+      )
+      .optional(),
+    accessKeyId: z
+      .string({
+        error: 'accessKeyId and secretAccessKey must be given together.',
+      })
+      .regex(KEY, 'accessKeyId and secretAccessKey must be given together.')
+      .optional(),
+    secretAccessKey: z
+      .string({
+        error: 'accessKeyId and secretAccessKey must be given together.',
+      })
+      .regex(KEY, 'accessKeyId and secretAccessKey must be given together.')
+      .optional(),
+  })
+  .refine(
+    (v) => (v.accessKeyId === undefined) === (v.secretAccessKey === undefined),
+    'accessKeyId and secretAccessKey must be given together.'
+  );
 
 function credentials(
   value: Record<string, unknown>
 ): { accessKeyId: string; secretAccessKey: string } | Record<string, never> {
   const { accessKeyId, secretAccessKey } = value;
   if (accessKeyId === undefined && secretAccessKey === undefined) return {};
-  if (!text(accessKeyId, KEY) || !text(secretAccessKey, KEY))
+  if (
+    typeof accessKeyId !== 'string' ||
+    !KEY.test(accessKeyId) ||
+    typeof secretAccessKey !== 'string' ||
+    !KEY.test(secretAccessKey)
+  )
     invalid('accessKeyId and secretAccessKey must be given together.');
   return { accessKeyId, secretAccessKey };
 }
 
-const S3_SETTINGS = [
-  'version',
-  'bucket',
-  'endpoint',
-  'region',
-  'prefix',
-  'accessKeyId',
-  'secretAccessKey',
-];
+function parseDirectoryBucket(value: Record<string, unknown>): Bucket {
+  const parsed = DirectoryBucketSchema.safeParse(value);
+  if (!parsed.success) {
+    const issue = parsed.error.issues[0];
+    invalid(
+      issue?.code === 'unrecognized_keys'
+        ? 'a directory takes no other setting.'
+        : (issue?.message ?? 'directory must be an absolute path.')
+    );
+  }
+  return { kind: 'directory', path: parsed.data.directory };
+}
 
-function s3(value: Record<string, unknown>): Bucket {
-  if (Object.keys(value).some((key) => !S3_SETTINGS.includes(key)))
-    invalid('unknown setting.');
-  const { bucket, endpoint, region } = value;
-  if (!text(bucket, /^[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]$/))
-    invalid('bucket must be a bucket name.');
-  if (endpoint !== undefined && !text(endpoint, ENDPOINT))
-    invalid('endpoint must be an https:// origin without a path.');
-  if (region !== undefined && !text(region, /^[a-z0-9-]{1,32}$/))
-    invalid('region must be a region name such as auto or us-east-1.');
+function parseS3Bucket(value: Record<string, unknown>): Bucket {
+  const parsed = S3BucketSchema.safeParse(value);
+  if (!parsed.success) {
+    const issue = parsed.error.issues[0];
+    invalid(
+      issue?.code === 'unrecognized_keys'
+        ? 'unknown setting.'
+        : (issue?.message ?? 'unknown setting.')
+    );
+  }
+  const { bucket, endpoint, region, prefix, accessKeyId, secretAccessKey } =
+    parsed.data;
   return {
     kind: 's3',
     bucket,
     ...(endpoint ? { endpoint } : {}),
     ...(region ? { region } : {}),
-    prefix: prefix(value['prefix']),
-    ...credentials(value),
+    prefix: prefix ?? DEFAULT_PREFIX,
+    ...(accessKeyId && secretAccessKey ? { accessKeyId, secretAccessKey } : {}),
   };
 }
 
@@ -109,7 +149,9 @@ export function parseBucket(value: unknown): Bucket {
   if (!record(value)) return invalid('expected a JSON object.');
   if (value['version'] !== undefined && value['version'] !== 1)
     invalid('unsupported version.');
-  return value['directory'] !== undefined ? directory(value) : s3(value);
+  return value['directory'] !== undefined
+    ? parseDirectoryBucket(value)
+    : parseS3Bucket(value);
 }
 
 /** The environment a homelab command takes the bucket's credentials from. */
@@ -172,17 +214,7 @@ export function writeBucket(path: string, bucket: Bucket): void {
     kind === 'directory'
       ? { version: 1, directory: bucket.path }
       : { version: 1, ...settings };
-  mkdirSync(dirname(path), { recursive: true, mode: 0o700 });
-  const temporary = `${path}.${randomUUID()}.tmp`;
-  try {
-    writeFileSync(temporary, JSON.stringify(body, null, 2) + '\n', {
-      mode: 0o600,
-      flag: 'wx',
-    });
-    renameSync(temporary, path);
-  } finally {
-    rmSync(temporary, { force: true });
-  }
+  atomicWriteFileSync(path, JSON.stringify(body, null, 2) + '\n');
 }
 
 /** What a report may say about the bucket: never a credential. */

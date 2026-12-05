@@ -1,4 +1,4 @@
-import { record } from './config';
+import { z } from 'zod';
 
 /** What chose the revision a converge run converges to. */
 export const SELECTORS = [
@@ -41,9 +41,6 @@ const TOLD = new RegExp(
   `^([a-f0-9]{40}):(${SELECTORS.join('|')})(@([a-z][a-z0-9-]{0,62})?)?(\\+unmerged)?$`
 );
 
-const selector = (value: unknown): value is Selector =>
-  (SELECTORS as readonly unknown[]).includes(value);
-
 /** `REVISION:checkout`, `REVISION:checkout@worker-one`, `REVISION:checkout@`
  * for a machine the fleet does not declare, each with `+unmerged` when the
  * run was given --allow-unmerged.
@@ -72,22 +69,20 @@ export function decodeSelection(
   };
 }
 
+const SelectionSchema = z.object({
+  by: z.enum(SELECTORS),
+  handOff: z.object({ worker: z.string().regex(WORKER).nullable() }).optional(),
+  allowUnmerged: z.unknown().optional(),
+});
+
 /** A selection read back from the fleet state or a report, or null. */
 export function parseSelection(value: unknown): RevisionSelection | null {
-  if (!record(value) || !selector(value['by'])) return null;
-  const handOff = value['handOff'];
-  if (handOff !== undefined) {
-    if (!record(handOff)) return null;
-    const worker = handOff['worker'];
-    if (worker !== null && (typeof worker !== 'string' || !WORKER.test(worker)))
-      return null;
-  }
+  const parsed = SelectionSchema.safeParse(value);
+  if (!parsed.success) return null;
   return {
-    by: value['by'],
-    ...(record(handOff)
-      ? { handOff: { worker: handOff['worker'] as string | null } }
-      : {}),
-    ...(value['allowUnmerged'] === true ? { allowUnmerged: true } : {}),
+    by: parsed.data.by,
+    ...(parsed.data.handOff ? { handOff: parsed.data.handOff } : {}),
+    ...(parsed.data.allowUnmerged === true ? { allowUnmerged: true } : {}),
   };
 }
 

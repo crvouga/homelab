@@ -14,7 +14,7 @@ import { join } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { atomicWriteFile } from './atomic-write';
 import { z } from 'zod';
-import { cleanCheck, MAX_CONVERGENCE_CHECKS, validCheck } from '../protocol';
+import { CheckSchema, cleanCheck, MAX_CONVERGENCE_CHECKS } from '../protocol';
 import { blocking, type Check, type Runner } from '../types';
 import {
   parseLocalPullState,
@@ -394,10 +394,7 @@ async function ensureToolchain(
 
 const ConvergeOutputSchema = z.object({
   version: z.literal(1),
-  checks: z
-    .array(z.custom<Check>((value) => validCheck(value)))
-    .min(1)
-    .max(MAX_CONVERGENCE_CHECKS),
+  checks: z.array(CheckSchema).min(1).max(MAX_CONVERGENCE_CHECKS),
 });
 
 function parseConvergeOutput(stdout: string): Check[] | null {

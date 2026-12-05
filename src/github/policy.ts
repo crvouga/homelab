@@ -1,4 +1,4 @@
-import { record } from '../config';
+import { z } from 'zod';
 import { FleetUsageError } from '../errors';
 import type { FleetDefinition } from '../definition';
 
@@ -38,67 +38,36 @@ export const DEFAULT_GITHUB: GithubPolicy = {
 const LOGIN = /^[a-zA-Z0-9-]{1,39}$/;
 const REPOSITORY = /^[a-zA-Z0-9-]{1,39}\/[A-Za-z0-9._-]{1,100}$/;
 const SCOPE = /^[a-z:_]{1,40}$/;
-const FIELDS = [
-  'manager',
-  'credential',
-  'scopes',
-  'repositories',
-  'organizations',
-  'sandbox',
-];
 
-function fail(): never {
-  throw new FleetUsageError(
-    'Invalid github block in fleet.json. "manager" is "fleet" or {"login": ...}, "credential" is "shared" or "per-node", "scopes", "repositories" (owner/name) and "organizations" are lists, "sandbox" is owner/name.'
-  );
-}
+const uniqueList = (pattern: RegExp) =>
+  z
+    .array(z.string().regex(pattern))
+    .max(64)
+    .refine((items) => new Set(items).size === items.length)
+    .default([]);
 
-function list(value: unknown, pattern: RegExp): string[] {
-  if (value === undefined) return [];
-  if (
-    !Array.isArray(value) ||
-    value.length > 64 ||
-    new Set(value).size !== value.length ||
-    !value.every((item) => typeof item === 'string' && pattern.test(item))
-  )
-    return fail();
-  return value as string[];
-}
-
-function managerLogin(value: unknown): GithubPolicy['manager'] {
-  if (value === undefined || value === 'fleet') return 'fleet';
-  if (
-    record(value) &&
-    Object.keys(value).length === 1 &&
-    typeof value['login'] === 'string' &&
-    LOGIN.test(value['login'])
-  )
-    return { login: value['login'] };
-  return fail();
-}
-
-function repository(value: unknown): string | undefined {
-  if (value === undefined) return undefined;
-  return typeof value === 'string' && REPOSITORY.test(value) ? value : fail();
-}
+const GithubPolicySchema = z.strictObject({
+  manager: z
+    .union([
+      z.literal('fleet'),
+      z.strictObject({ login: z.string().regex(LOGIN) }),
+    ])
+    .default('fleet'),
+  credential: z.enum(['shared', 'per-node']).default('shared'),
+  scopes: uniqueList(SCOPE),
+  repositories: uniqueList(REPOSITORY),
+  organizations: uniqueList(LOGIN),
+  sandbox: z.string().regex(REPOSITORY).optional(),
+});
 
 export function parseGithubPolicy(value: unknown): GithubPolicy {
-  if (
-    !record(value) ||
-    !Object.keys(value).every((key) => FIELDS.includes(key))
-  )
-    return fail();
-  const credential = value['credential'] ?? 'shared';
-  if (credential !== 'shared' && credential !== 'per-node') return fail();
-  const sandbox = repository(value['sandbox']);
-  return {
-    manager: managerLogin(value['manager']),
-    credential,
-    scopes: list(value['scopes'], SCOPE),
-    repositories: list(value['repositories'], REPOSITORY),
-    organizations: list(value['organizations'], LOGIN),
-    ...(sandbox === undefined ? {} : { sandbox }),
-  };
+  const parsed = GithubPolicySchema.safeParse(value);
+  if (!parsed.success)
+    throw new FleetUsageError(
+      'Invalid github block in fleet.json. "manager" is "fleet" or {"login": ...}, "credential" is "shared" or "per-node", "scopes", "repositories" (owner/name) and "organizations" are lists, "sandbox" is owner/name.'
+    );
+  const { sandbox, ...rest } = parsed.data;
+  return { ...rest, ...(sandbox === undefined ? {} : { sandbox }) };
 }
 
 export type GithubRole = 'manager' | 'worker';

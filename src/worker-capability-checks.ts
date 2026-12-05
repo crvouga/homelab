@@ -1,4 +1,5 @@
 import policy from '../ansible/ubuntu/policy.json';
+import { shellQuote as quoted } from './ssh';
 import type { Check, CommandResult, Runner } from './types';
 
 /** What an agent does on a worker, tried the way it does it: start a
@@ -53,9 +54,6 @@ function dockerFailure(result: CommandResult): {
       'Docker answers but cannot run a container here. Inspect cgroups and the engine log (journalctl -u docker), then rerun converge.',
   };
 }
-
-/** A word the shell reads back unchanged. */
-const quoted = (word: string): string => `'${word.replaceAll("'", `'\\''`)}'`;
 
 /** converge adds the worker's user to the docker group, but a session
  * started before that keeps its old groups: the group database lists the

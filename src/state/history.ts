@@ -1,3 +1,4 @@
+import { z } from 'zod';
 import { record } from '../config';
 import { parseSelection, type RevisionSelection } from '../revision-selection';
 import { databasePath, stateRoot } from './paths';
@@ -51,73 +52,45 @@ export const HISTORY_RUNS = 500;
 
 const DAY_MS = 86_400_000;
 
-function strings(value: unknown): value is string[] {
-  return Array.isArray(value) && value.every((v) => typeof v === 'string');
-}
+const revisionField = z.string().regex(/^[a-f0-9]{40}$/);
 
-function validWorkerEvidence(value: unknown): boolean {
-  if (value === undefined) return true;
-  return (
-    record(value) &&
-    Object.values(value).every(
-      (entry) =>
-        record(entry) &&
-        ((typeof entry['applied'] === 'string' &&
-          /^[a-f0-9]{40}$/.test(entry['applied']) &&
-          entry['failed'] === undefined) ||
-          (typeof entry['failed'] === 'string' &&
-            /^[a-zA-Z0-9:._-]{1,200}$/.test(entry['failed']) &&
-            entry['applied'] === undefined))
-    )
-  );
-}
+const WorkerEvidenceEntrySchema = z.union([
+  z.object({ applied: revisionField, failed: z.undefined().optional() }),
+  z.object({
+    failed: z.string().regex(/^[a-zA-Z0-9:._-]{1,200}$/),
+    applied: z.undefined().optional(),
+  }),
+]);
 
-function syncRun(value: unknown): value is SyncRun {
-  return (
-    record(value) &&
-    typeof value['startedAt'] === 'string' &&
-    typeof value['finishedAt'] === 'string' &&
-    typeof value['durationMs'] === 'number' &&
-    ['operator', 'schedule', 'skipped'].includes(String(value['trigger'])) &&
-    (value['revision'] === null || typeof value['revision'] === 'string') &&
-    typeof value['ok'] === 'boolean' &&
-    typeof value['exitCode'] === 'number' &&
-    strings(value['failing']) &&
-    strings(value['notReady']) &&
-    validWorkerEvidence(value['workers'])
-  );
-}
+const SyncRunSchema = z.looseObject({
+  startedAt: z.string(),
+  finishedAt: z.string(),
+  durationMs: z.number(),
+  trigger: z.enum(['operator', 'schedule', 'skipped']),
+  revision: z.string().nullable(),
+  ok: z.boolean(),
+  exitCode: z.number(),
+  failing: z.array(z.string()),
+  notReady: z.array(z.string()),
+  workers: z.record(z.string(), WorkerEvidenceEntrySchema).optional(),
+});
+
+const AppliedTimeSchema = z.object({
+  revision: revisionField,
+  at: z.string().refine((v) => Number.isFinite(Date.parse(v))),
+});
+
+const ScheduleRecordSchema = z.looseObject({
+  enabled: z.boolean(),
+  intervalSeconds: z.number(),
+  changedAt: z.string(),
+});
 
 /** A run whose selection is not in words this version knows keeps the rest. */
 function knownSelection(run: SyncRun): SyncRun {
   const { selectedBy, ...rest } = run;
   const selection = parseSelection(selectedBy);
   return selection ? { ...rest, selectedBy: selection } : rest;
-}
-
-function appliedTimes(value: unknown): NonNullable<History['lastApplied']> {
-  const result: NonNullable<History['lastApplied']> = {};
-  if (!record(value)) return result;
-  for (const [id, entry] of Object.entries(value)) {
-    if (
-      record(entry) &&
-      typeof entry['revision'] === 'string' &&
-      /^[a-f0-9]{40}$/.test(entry['revision']) &&
-      typeof entry['at'] === 'string' &&
-      Number.isFinite(Date.parse(entry['at']))
-    )
-      result[id] = { revision: entry['revision'], at: entry['at'] };
-  }
-  return result;
-}
-
-function scheduleRecord(value: unknown): value is ScheduleRecord {
-  return (
-    record(value) &&
-    typeof value['enabled'] === 'boolean' &&
-    typeof value['intervalSeconds'] === 'number' &&
-    typeof value['changedAt'] === 'string'
-  );
 }
 
 /** A document that cannot be read is an empty history: it only ever
@@ -131,17 +104,30 @@ export function parseHistory(text: string | null): History {
     value = null;
   }
   if (!record(value) || value['version'] !== 1) return { version: 1, runs: [] };
+  const schedule = ScheduleRecordSchema.safeParse(value['schedule']);
+  const lastApplied = record(value['lastApplied'])
+    ? Object.fromEntries(
+        Object.entries(value['lastApplied']).flatMap(([id, entry]) => {
+          const parsed = AppliedTimeSchema.safeParse(entry);
+          return parsed.success ? [[id, parsed.data]] : [];
+        })
+      )
+    : undefined;
+  const runs = Array.isArray(value['runs'])
+    ? value['runs'].flatMap((entry) => {
+        const parsed = SyncRunSchema.safeParse(entry);
+        return parsed.success
+          ? [knownSelection(parsed.data as unknown as SyncRun)]
+          : [];
+      })
+    : [];
   return {
     version: 1,
-    ...(scheduleRecord(value['schedule'])
-      ? { schedule: value['schedule'] }
+    ...(schedule.success
+      ? { schedule: schedule.data as unknown as ScheduleRecord }
       : {}),
-    ...(value['lastApplied']
-      ? { lastApplied: appliedTimes(value['lastApplied']) }
-      : {}),
-    runs: Array.isArray(value['runs'])
-      ? value['runs'].filter(syncRun).map(knownSelection)
-      : [],
+    ...(lastApplied ? { lastApplied } : {}),
+    runs,
   };
 }
 

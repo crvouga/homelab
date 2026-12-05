@@ -1,3 +1,4 @@
+import { z } from 'zod';
 import type { Check, Runner } from './types';
 
 /** What the disk GC (ansible/ubuntu/disk-gc.py --report) leaves after a run:
@@ -28,16 +29,40 @@ type Inventory =
   | { status: 'deferred' }
   | { status: 'complete'; footprint: Footprint };
 
-const number = (value: unknown): value is number =>
-  typeof value === 'number' && Number.isFinite(value) && value >= 0;
+const nonNegative = z.number().finite().nonnegative();
 
-function operationFailures(
-  value: Record<string, unknown>
-): Pick<DiskGcReport, 'operationFailures'> {
-  return number(value['operationFailures'])
-    ? { operationFailures: value['operationFailures'] }
-    : {};
-}
+const RawDiskGcReportSchema = z.object({
+  version: z.literal(1),
+  finished: nonNegative,
+  reclaimedMiB: nonNegative,
+  operationFailures: z.unknown().optional(),
+  targetUsedPercent: z.unknown().optional(),
+  usedPercentAfter: z.unknown().optional(),
+  disposable: z.unknown().optional(),
+  categoriesMiB: z.record(z.string(), z.unknown()).optional(),
+  inventory: z
+    .discriminatedUnion('status', [
+      z.object({ status: z.literal('pending'), started: nonNegative }),
+      z.object({ status: z.literal('deferred') }),
+      z.object({ status: z.literal('complete') }),
+    ])
+    .optional(),
+  worktreesMiB: z.unknown().optional(),
+  storesMiB: z.unknown().optional(),
+  toolsMiB: z.unknown().optional(),
+  hardlinkedPercent: z.unknown().optional(),
+  sameFilesystem: z.unknown().optional(),
+});
+
+const FootprintSchema = z.object({
+  worktreesMiB: nonNegative,
+  storesMiB: nonNegative,
+  toolsMiB: nonNegative,
+  hardlinkedPercent: nonNegative,
+  sameFilesystem: z
+    .unknown()
+    .transform((v) => (typeof v === 'boolean' ? v : null)),
+});
 
 /** The report at `path`, or null when there is none or it is not one the
  * collector wrote. Only its numbers are kept; nothing else is reported.
@@ -48,85 +73,43 @@ export async function readDiskGcReport(
 ): Promise<DiskGcReport | null> {
   const result = await run(['cat', path], { timeoutMs: 10_000 });
   if (!result.ok) return null;
-  let value: Record<string, unknown>;
+  let raw: unknown;
   try {
-    value = JSON.parse(result.stdout) as Record<string, unknown>;
+    raw = JSON.parse(result.stdout);
   } catch {
     return null;
   }
-  if (typeof value !== 'object' || value === null || value['version'] !== 1)
-    return null;
-  const finished = value['finished'];
-  const reclaimedMiB = value['reclaimedMiB'];
-  const inventory = readInventory(value);
-  if (!number(finished) || !number(reclaimedMiB) || !inventory) return null;
+  const parsed = RawDiskGcReportSchema.safeParse(raw);
+  if (!parsed.success) return null;
+  const data = parsed.data;
+  const inventory: Inventory | null =
+    data.inventory && data.inventory.status !== 'complete'
+      ? data.inventory
+      : (() => {
+          const fp = FootprintSchema.safeParse(data);
+          return fp.success ? { status: 'complete', footprint: fp.data } : null;
+        })();
+  if (!inventory) return null;
+  const failures = nonNegative.safeParse(data.operationFailures);
+  const usedAfter = nonNegative.safeParse(data.usedPercentAfter);
+  const targetUsed = nonNegative.safeParse(data.targetUsedPercent);
+  const categoriesMiB = Object.fromEntries(
+    Object.entries(data.categoriesMiB ?? {}).flatMap(([name, mib]) =>
+      /^[a-z_]{1,32}$/.test(name) && nonNegative.safeParse(mib).success
+        ? [[name, mib as number]]
+        : []
+    )
+  );
   return {
-    finished,
-    ...operationFailures(value),
-    ...(number(value['usedPercentAfter']) && number(value['targetUsedPercent'])
-      ? {
-          usedPercentAfter: value['usedPercentAfter'],
-          targetUsedPercent: value['targetUsedPercent'],
-        }
+    finished: data.finished,
+    ...(failures.success ? { operationFailures: failures.data } : {}),
+    ...(usedAfter.success && targetUsed.success
+      ? { usedPercentAfter: usedAfter.data, targetUsedPercent: targetUsed.data }
       : {}),
-    disposable: value['disposable'] === true,
-    reclaimedMiB,
-    categoriesMiB: readCategories(value),
+    disposable: data.disposable === true,
+    reclaimedMiB: data.reclaimedMiB,
+    categoriesMiB,
     inventory,
-  };
-}
-
-function readCategories(
-  value: Record<string, unknown>
-): Record<string, number> {
-  return typeof value['categoriesMiB'] === 'object' &&
-    value['categoriesMiB'] !== null
-    ? Object.fromEntries(
-        Object.entries(value['categoriesMiB'] as Record<string, unknown>)
-          .filter(([name, mib]) => /^[a-z_]{1,32}$/.test(name) && number(mib))
-          .map(([name, mib]) => [name, mib as number])
-      )
-    : {};
-}
-
-function readInventory(value: Record<string, unknown>): Inventory | null {
-  const metadata = value['inventory'];
-  if (metadata !== undefined) {
-    if (!metadata || typeof metadata !== 'object') return null;
-    const { status, started } = metadata as Record<string, unknown>;
-    if (status === 'pending' && number(started)) return { status, started };
-    if (status === 'deferred') return { status };
-    if (status !== 'complete') return null;
-  }
-  return readFootprint(value);
-}
-
-function readFootprint(value: Record<string, unknown>): Inventory | null {
-  // Reports predating the inventory phase already include a full footprint.
-  const {
-    worktreesMiB,
-    storesMiB,
-    toolsMiB,
-    hardlinkedPercent,
-    sameFilesystem,
-  } = value;
-  if (
-    !number(worktreesMiB) ||
-    !number(storesMiB) ||
-    !number(toolsMiB) ||
-    !number(hardlinkedPercent)
-  )
-    return null;
-  return {
-    status: 'complete',
-    footprint: {
-      worktreesMiB,
-      storesMiB,
-      toolsMiB,
-      hardlinkedPercent,
-      sameFilesystem:
-        typeof sameFilesystem === 'boolean' ? sameFilesystem : null,
-    },
   };
 }
 

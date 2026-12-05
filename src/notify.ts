@@ -1,3 +1,4 @@
+import { z } from 'zod';
 import { record } from './config';
 import type { SecretName, SecretsProvider } from './secrets';
 import type { Check, NodeReport } from './types';
@@ -20,29 +21,18 @@ export interface NotifyConfig {
 
 const DEFAULT_REPEAT_HOURS = 24;
 
+const NotifyConfigSchema = z.strictObject({
+  targets: z
+    .array(z.enum(['webhook', 'ntfy']))
+    .min(1)
+    .refine((targets) => new Set(targets).size === targets.length),
+  repeatHours: z.number().int().min(0).max(720).default(DEFAULT_REPEAT_HOURS),
+});
+
 /** The `notify` block of a fleet configuration, or null when it is invalid. */
 export function parseNotify(value: unknown): NotifyConfig | null {
-  if (!record(value)) return null;
-  if (
-    Object.keys(value).some((key) => !['targets', 'repeatHours'].includes(key))
-  )
-    return null;
-  const { targets, repeatHours = DEFAULT_REPEAT_HOURS } = value;
-  if (
-    !Array.isArray(targets) ||
-    targets.length === 0 ||
-    new Set(targets).size !== targets.length ||
-    !targets.every(
-      (target) =>
-        typeof target === 'string' && Object.hasOwn(NOTIFY_TARGETS, target)
-    ) ||
-    typeof repeatHours !== 'number' ||
-    !Number.isInteger(repeatHours) ||
-    repeatHours < 0 ||
-    repeatHours > 720
-  )
-    return null;
-  return { targets: targets as NotifyTarget[], repeatHours };
+  const parsed = NotifyConfigSchema.safeParse(value);
+  return parsed.success ? parsed.data : null;
 }
 
 /** What the watcher remembers of each machine between two runs. */

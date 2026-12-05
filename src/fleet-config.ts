@@ -1,12 +1,6 @@
 import { spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import {
-  existsSync,
-  mkdirSync,
-  readFileSync,
-  renameSync,
-  writeFileSync,
-} from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, renameSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
 import {
@@ -16,6 +10,7 @@ import {
 } from './definition';
 import { FleetUsageError } from './errors';
 import { pinnedPath } from './pinned-path';
+import { atomicWriteFileSync } from './pull/atomic-write';
 import type { Runner } from './types';
 import {
   secretsProvider,
@@ -70,9 +65,7 @@ export function definitionSource(
 
 function writePrivate(path: string, content: string): boolean {
   if (existsSync(path) && readFileSync(path, 'utf8') === content) return false;
-  mkdirSync(dirname(path), { recursive: true, mode: 0o700 });
-  writeFileSync(`${path}.new`, content, { mode: 0o600 });
-  renameSync(`${path}.new`, path);
+  atomicWriteFileSync(path, content);
   return true;
 }
 

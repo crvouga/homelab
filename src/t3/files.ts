@@ -1,14 +1,8 @@
-import {
-  lstat,
-  mkdir,
-  readFile,
-  rename,
-  rm,
-  writeFile,
-} from 'node:fs/promises';
+import { lstat, readFile } from 'node:fs/promises';
 import { dirname, parse, resolve } from 'node:path';
-import { randomUUID, createHash } from 'node:crypto';
+import { createHash } from 'node:crypto';
 import { FleetUsageError } from '../errors';
+import { atomicWriteFile } from '../pull/atomic-write';
 
 export const hash = (value: string): string =>
   createHash('sha256').update(value).digest('hex');
@@ -45,14 +39,7 @@ export async function read(path: string): Promise<string | null> {
 
 export async function write(path: string, contents: string): Promise<void> {
   await safePath(path);
-  await mkdir(dirname(path), { recursive: true, mode: 0o700 });
-  const temporary = `${path}.${randomUUID()}.tmp`;
-  try {
-    await writeFile(temporary, contents, { mode: 0o600, flag: 'wx' });
-    await rename(temporary, path);
-  } finally {
-    await rm(temporary, { force: true });
-  }
+  await atomicWriteFile(path, contents);
 }
 
 export function object(raw: string | null): Record<string, unknown> {

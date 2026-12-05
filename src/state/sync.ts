@@ -5,13 +5,13 @@ import {
   readdirSync,
   renameSync,
   rmSync,
-  writeFileSync,
 } from 'node:fs';
 import { basename, dirname, join } from 'node:path';
-import { record } from '../config';
+import { z } from 'zod';
 import { FleetUsageError } from '../errors';
 import { FleetLockError } from '../machine/lock-error';
 import { withMachineLock } from '../machine/lock';
+import { atomicWriteFileSync } from '../pull/atomic-write';
 import { runCommand } from '../runner';
 import type { Runner } from '../types';
 import { bucketIdentity, type Bucket } from './bucket';
@@ -85,15 +85,18 @@ interface Replicated {
 /** The bucket's head as of the last time this copy matched it. A copy whose
  * head still equals it has no changes of its own and may be replaced.
  */
+const ReplicatedSchema = z.object({
+  bucket: z.string(),
+  head: z.string(),
+});
+
 function readReplicated(root: string, bucket: Bucket): Replicated | null {
   try {
-    const value: unknown = JSON.parse(
-      readFileSync(replicatedPath(root), 'utf8')
+    const parsed = ReplicatedSchema.safeParse(
+      JSON.parse(readFileSync(replicatedPath(root), 'utf8'))
     );
-    return record(value) &&
-      value['bucket'] === bucketIdentity(bucket) &&
-      typeof value['head'] === 'string'
-      ? { bucket: value['bucket'], head: value['head'] }
+    return parsed.success && parsed.data.bucket === bucketIdentity(bucket)
+      ? parsed.data
       : null;
   } catch {
     return null;
@@ -101,18 +104,14 @@ function readReplicated(root: string, bucket: Bucket): Replicated | null {
 }
 
 function saveReplicated(root: string, bucket: Bucket, head: Head): void {
-  const path = replicatedPath(root);
-  const temporary = `${path}.${randomUUID()}.tmp`;
-  writeFileSync(
-    temporary,
+  atomicWriteFileSync(
+    replicatedPath(root),
     JSON.stringify({
       version: 1,
       bucket: bucketIdentity(bucket),
       head: head.id,
-    }) + '\n',
-    { mode: 0o600 }
+    }) + '\n'
   );
-  renameSync(temporary, path);
 }
 
 /** Litestream's own record of what it has uploaded, next to the database. */

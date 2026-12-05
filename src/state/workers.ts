@@ -1,3 +1,4 @@
+import { z } from 'zod';
 import { record } from '../config';
 import { HOST_KEY } from '../definition';
 import { databasePath, stateRoot } from './paths';
@@ -33,38 +34,19 @@ export interface WorkerStates {
 }
 
 const ID = /^[a-z][a-z0-9-]{0,62}$/;
-const isTime = (value: unknown): value is string =>
-  typeof value === 'string' && !Number.isNaN(Date.parse(value));
+const isoTime = z.string().refine((value) => !Number.isNaN(Date.parse(value)));
 
-const RULES: Record<keyof WorkerState, (value: unknown) => boolean> = {
-  superWorkspaceId: (value) =>
-    typeof value === 'string' && /^[a-zA-Z0-9][a-zA-Z0-9_-]*$/.test(value),
-  hostKey: (value) => typeof value === 'string' && HOST_KEY.test(value),
-  hostKeyPinnedAt: isTime,
-  parkedAt: isTime,
-  origin: (value) => value === 'records',
-  t3PairingRequestedAt: isTime,
-};
-
-function workerState(value: unknown): WorkerState | null {
-  if (!record(value)) return null;
-  const broken = Object.entries(RULES).some(
-    ([field, valid]) => value[field] !== undefined && !valid(value[field])
-  );
-  if (broken) return null;
-  const { hostKey, hostKeyPinnedAt, parkedAt, origin, t3PairingRequestedAt } =
-    value;
-  return {
-    ...(typeof value['superWorkspaceId'] === 'string'
-      ? { superWorkspaceId: value['superWorkspaceId'] }
-      : {}),
-    ...(typeof hostKey === 'string' ? { hostKey } : {}),
-    ...(isTime(hostKeyPinnedAt) ? { hostKeyPinnedAt } : {}),
-    ...(isTime(parkedAt) ? { parkedAt } : {}),
-    ...(origin === 'records' ? { origin } : {}),
-    ...(isTime(t3PairingRequestedAt) ? { t3PairingRequestedAt } : {}),
-  };
-}
+const WorkerStateSchema = z.object({
+  superWorkspaceId: z
+    .string()
+    .regex(/^[a-zA-Z0-9][a-zA-Z0-9_-]*$/)
+    .optional(),
+  hostKey: z.string().regex(HOST_KEY).optional(),
+  hostKeyPinnedAt: isoTime.optional(),
+  parkedAt: isoTime.optional(),
+  origin: z.literal('records').optional(),
+  t3PairingRequestedAt: isoTime.optional(),
+});
 
 /** The document, or an empty one. An entry that cannot be read is dropped:
  * an unreadable pin pins nothing, so the worker is refused, never trusted.
@@ -79,8 +61,13 @@ export function parseWorkerStates(text: string | null): WorkerStates {
   const workers: Record<string, WorkerState> = {};
   if (record(value) && record(value['workers']))
     for (const [id, entry] of Object.entries(value['workers'])) {
-      const parsed = workerState(entry);
-      if (ID.test(id) && parsed) workers[id] = parsed;
+      const parsed = WorkerStateSchema.safeParse(entry);
+      if (ID.test(id) && parsed.success) {
+        const cleaned = Object.fromEntries(
+          Object.entries(parsed.data).filter(([, v]) => v !== undefined)
+        ) as WorkerState;
+        workers[id] = cleaned;
+      }
     }
   return { version: 1, workers };
 }
