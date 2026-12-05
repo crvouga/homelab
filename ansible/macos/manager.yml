@@ -86,25 +86,34 @@
   vars:
     docker_settings: "{{ lookup('ansible.builtin.env', 'HOME') }}/{{ dockerDesktop.settings }}"
   tasks:
+    # A scheduled reader may lack access even when Docker is configured.
+    # Defer an unavailable read to manager:boot-recovery, which can also use
+    # the manager user's read-only shortcut. Writes still require direct access.
     - name: Find the Docker Desktop settings
       ansible.builtin.stat:
         path: '{{ docker_settings }}'
+        get_checksum: false
+        get_mime: false
       register: docker_settings_file
+      failed_when: docker_settings_file is failed and lookup('ansible.builtin.env', 'HOMELAB_TRIGGER') != 'schedule'
     - name: Read the Docker Desktop settings
       ansible.builtin.slurp:
         src: '{{ docker_settings }}'
       register: docker_settings_text
-      when: docker_settings_file.stat.exists
+      no_log: true
+      failed_when: docker_settings_text is failed and lookup('ansible.builtin.env', 'HOMELAB_TRIGGER') != 'schedule'
+      when: docker_settings_file.stat.exists | default(false)
     - name: Turn on start at login, keeping every other setting
       ansible.builtin.copy:
         dest: '{{ docker_settings }}'
         content: "{{ current | combine({dockerDesktop.key: true}) | to_nice_json(indent=2) }}\n"
         mode: '0644'
+      no_log: true
       vars:
         current: '{{ docker_settings_text.content | b64decode | from_json }}'
       # Docker Desktop writes the file the first time it runs.
       when:
-        - docker_settings_file.stat.exists
+        - docker_settings_text.content is defined
         - not (current[dockerDesktop.key] | default(false) | bool)
 
 # notify compares the fleet's health with its last run, notifies on a

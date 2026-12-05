@@ -20,7 +20,8 @@
   },
   "dockerDesktop": {
     "settings": "Library/Group Containers/group.com.docker/settings-store.json",
-    "key": "AutoStart"
+    "key": "AutoStart",
+    "settingsShortcut": "Read Docker Desktop Settings for homelab"
   },
   "fleetSync": {
     "label": "personal-fleet-sync",
