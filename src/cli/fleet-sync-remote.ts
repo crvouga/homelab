@@ -10,6 +10,17 @@ import { createHash } from 'node:crypto';
 import { previewSuperWorkspaces } from '../ide/super';
 import { remoteMeshChecks } from '../ide/remote-sync';
 import { stateContext } from '../state/sync';
+import { connection } from '../state/connection';
+import {
+  publishDeployment,
+  pullStore,
+  readWorkerStatus,
+  waitForWorkers,
+  writeWorkerStatus,
+  type PullStore,
+} from '../pull/store';
+import type { WorkerDeploymentManifest } from '../pull/types';
+import { serializeWorkerBucket } from '../pull/worker-bucket';
 import { IDES } from '../ide';
 import { enabled, workerChecks } from '../ide/orchestrate';
 import { idesOf } from '../ide/definition';
@@ -127,16 +138,13 @@ export async function selected(
         'Manager connection bindings or target policy changed after approval. Inspect a fresh plan and approve it; no source preparation or node mutation occurred.'
       )
     );
-  const prepared = options.apply
-    ? await prepareBootstrap(machineRoot(), options.revision, run, {
-        definition: canonical,
-        checkout: settings.workspace,
-      })
-    : null;
-  const payload: BootstrapPayload | null = prepared && {
-    ...prepared,
-    ...requested(options),
-  };
+  const bucket = connection().bucket;
+  const store = pullStore(bucket);
+  const payload = await preparePayload(options, settings, canonical, {
+    run,
+    bucket,
+  });
+  let publishedManifest: WorkerDeploymentManifest | null = null;
   const started = Date.now();
   const report = await synchronizeManager(
     {
@@ -187,6 +195,14 @@ export async function selected(
             result.checks.push(clientFailure());
           }
         }
+        if (options.apply && payload?.config) {
+          const pub = await publishForWorkers(store, canonical, {
+            options,
+            payload,
+          });
+          publishedManifest = pub.manifest;
+          notes.push(pub.check);
+        }
         return result;
       },
     },
@@ -196,6 +212,10 @@ export async function selected(
       workspace: settings.workspace,
       roster: settings.config,
       ...rebootOptions(options),
+      store,
+      published: () => publishedManifest,
+      wait: options.wait !== false,
+      waitTimeoutMs: waitTimeoutMs(options.waitTimeout),
     })
   ).finally(() => ui.progress.stop());
   if (options.enrollment) reportEnrollment(report, options.enrollment);
@@ -266,6 +286,29 @@ export function applyAcceptance(
 }
 
 /** What the request asks of each worker's bootstrap. */
+async function preparePayload(
+  options: FleetSyncOptions,
+  settings: Settings,
+  canonical: FleetDefinition,
+  context: { run: Runner; bucket: ReturnType<typeof connection>['bucket'] }
+): Promise<BootstrapPayload | null> {
+  if (!options.apply) return null;
+  const prepared = await prepareBootstrap(
+    machineRoot(),
+    options.revision!,
+    context.run,
+    { definition: canonical, checkout: settings.workspace }
+  );
+  if (!prepared) return null;
+  return {
+    ...prepared,
+    ...requested(options),
+    ...(context.bucket
+      ? { workerBucket: serializeWorkerBucket(context.bucket) }
+      : {}),
+  };
+}
+
 function requested(
   options: FleetSyncOptions
 ): Pick<BootstrapPayload, 'restartBusy' | 'allowMiseDowngrade'> {
@@ -428,6 +471,10 @@ function deployWithMonitoring(
     readyBefore: string[];
     maintenanceReboot?: boolean;
     force?: boolean;
+    store: PullStore | null;
+    published: () => WorkerDeploymentManifest | null;
+    wait: boolean;
+    waitTimeoutMs: number;
   }
 ): DeployNode {
   // Asked once per run, and only when a worker needs them.
@@ -435,6 +482,12 @@ function deployWithMonitoring(
   let computers: Promise<TailnetComputer[]> | undefined;
   const converge = convergeWorker(payload, canonical, run, ui);
   return async (node, revision) => {
+    const manifest = ui.published();
+    const pulled =
+      ui.store && manifest
+        ? await waitForPulledWorker(ui.store, node, manifest, ui)
+        : null;
+    if (pulled) return pulled;
     if (!payload || payload.revision !== revision)
       return {
         node: node.id,
@@ -450,7 +503,7 @@ function deployWithMonitoring(
           },
         ],
       };
-    return deployWorker(node, revision, {
+    const enrolled = await deployWorker(node, revision, {
       definition: canonical,
       verifyConnectivity: (target) => sshConnectivity(target, run),
       playbook: packagePlaybook(run),
@@ -465,7 +518,168 @@ function deployWithMonitoring(
       ...(ui.force ? { force: true } : {}),
       acceptsTailnetKey: readsTailnetKey(payload.script),
     });
+    if (ui.store && manifest && !enrolled.checks.some(blocking)) {
+      await recordInitialPullEnrollment(ui.store, node.id, manifest, enrolled);
+    }
+    return enrolled;
   };
+}
+
+async function publishForWorkers(
+  store: PullStore | null,
+  canonical: FleetDefinition,
+  input: { options: FleetSyncOptions; payload: BootstrapPayload }
+): Promise<{ manifest: WorkerDeploymentManifest | null; check: Check }> {
+  if (!store) {
+    return {
+      manifest: null,
+      check: {
+        id: 'deployment:publish',
+        status: 'warn',
+        required: false,
+        summary: 'DEPLOYMENT_BUCKET_NOT_CONFIGURED',
+        remedy: {
+          action:
+            'Configure a storage bucket under "state" in fleet.json so workers can pull approved deployments automatically.',
+        },
+      },
+    };
+  }
+  const { options, payload } = input;
+  try {
+    const published = await publishDeployment(store, {
+      revision: options.revision!,
+      sourceRepository: canonical.source.repository,
+      config: payload.config!,
+      ...(payload.clientSettings
+        ? { clientSettings: payload.clientSettings }
+        : {}),
+      restartBusy: payload.restartBusy !== false,
+      allowMiseDowngrade: payload.allowMiseDowngrade === true,
+      parkedWorkers: Object.keys(readParked()),
+      ...canary(canonical, options),
+      ...(options.node?.length ? { targetWorkers: options.node } : {}),
+      bundleBytes: Buffer.from(payload.bundle, 'base64'),
+      bundleSha256: payload.digest,
+    });
+    return {
+      manifest: published.manifest,
+      check: {
+        id: 'deployment:publish',
+        status: 'pass',
+        summary: `Published immutable deployment ${published.manifest.id.slice(0, 12)} for revision ${options.revision!.slice(0, 12)} to the bucket.`,
+      },
+    };
+  } catch {
+    return {
+      manifest: null,
+      check: {
+        id: 'deployment:publish',
+        status: 'fail',
+        summary: 'DEPLOYMENT_PUBLISH_FAILED',
+        remedy: {
+          action:
+            'Check the bucket credentials and connectivity (homelab state), then rerun converge to publish the deployment.',
+        },
+      },
+    };
+  }
+}
+
+async function waitForPulledWorker(
+  store: PullStore,
+  node: FleetNode,
+  manifest: WorkerDeploymentManifest,
+  ui: { progress: SyncProgress; wait: boolean; waitTimeoutMs: number }
+): Promise<NodeReport | null> {
+  const prior = await readWorkerStatus(store, node.id).catch(() => null);
+  if (!prior) return null;
+  if (!ui.wait) {
+    return {
+      node: node.id,
+      checks: [
+        {
+          id: 'worker:pull-sync',
+          status: 'pass',
+          summary: `Deployment ${manifest.id.slice(0, 12)} published; worker will pull on its next scheduled tick.`,
+        },
+      ],
+    };
+  }
+  ui.progress.step(node.id, 'Waiting for worker to pull deployment');
+  const waited = await waitForWorkers(store, manifest.id, [node.id], {
+    timeoutMs: ui.waitTimeoutMs,
+  });
+  const reported = waited.get(node.id);
+  if (!reported) {
+    return {
+      node: node.id,
+      checks: [
+        {
+          id: 'worker:pull-sync',
+          status: 'fail',
+          summary: 'WORKER_PULL_TIMEOUT',
+          remedy: {
+            action:
+              'The worker did not report pull convergence before the wait deadline. Check its connectivity and journalctl -u homelab-worker-pull on the worker.',
+          },
+        },
+      ],
+    };
+  }
+  return {
+    node: node.id,
+    checks: [
+      ...reported.checks,
+      {
+        id: 'worker:pull-sync',
+        status: reported.ok ? 'pass' : 'fail',
+        summary: reported.ok
+          ? `Worker pulled and verified deployment ${manifest.id.slice(0, 12)} at revision ${manifest.revision.slice(0, 12)}.`
+          : (reported.failureCode ?? 'WORKER_PULL_FAILED'),
+        ...(reported.ok
+          ? {}
+          : {
+              remedy: {
+                action:
+                  'Inspect journalctl -u homelab-worker-pull on the worker; it will retry automatically on its next tick.',
+              },
+            }),
+      },
+    ],
+  };
+}
+
+async function recordInitialPullEnrollment(
+  store: PullStore,
+  node: string,
+  manifest: WorkerDeploymentManifest,
+  enrolled: NodeReport
+): Promise<void> {
+  await writeWorkerStatus(store, {
+    version: 1,
+    node,
+    deploymentId: manifest.id,
+    revision: manifest.revision,
+    configSha256: manifest.configSha256,
+    status: 'converged',
+    ok: true,
+    verifiedAt: new Date().toISOString(),
+    durationMs: 0,
+    lastVerifiedDeploymentId: manifest.id,
+    lastVerifiedRevision: manifest.revision,
+    checks: enrolled.checks,
+  }).catch(() => undefined);
+}
+
+function waitTimeoutMs(raw: number | string | undefined): number {
+  if (raw === undefined) return 300_000;
+  const parsed = Number(raw);
+  if (!Number.isFinite(parsed) || parsed < 1 || parsed > 3600)
+    throw new FleetUsageError(
+      '--wait-timeout must be between 1 and 3600 seconds.'
+    );
+  return Math.round(parsed * 1000);
 }
 
 /** The account's home on a worker, as its SSH alias reports it. */

@@ -39,6 +39,10 @@ export interface BootstrapPayload {
    */
   restartBusy?: boolean;
   clientSettings?: string;
+  /** Worker-scoped bucket configuration delivered once during enrollment
+   * so the worker's pull agent can fetch deployments and report status.
+   */
+  workerBucket?: string;
   /** `converge --allow-mise-downgrade`: the worker's bootstrap installs the
    * mise the revision pins even when the worker runs a newer one.
    */
@@ -163,11 +167,7 @@ export async function bootstrapRemote(
       command,
       input: bootstrapInput(
         payload.config,
-        payload.clientSettings
-          ? Buffer.from(payload.clientSettings).toString('base64') +
-              '\n' +
-              transfer.bundle
-          : transfer.bundle,
+        extraStdin(payload, transfer.bundle),
         readsTailnetKey(payload.script) ? (tailnetKey ?? '') : null
       ),
     },
@@ -176,12 +176,26 @@ export async function bootstrapRemote(
   return { node: node.id, checks };
 }
 
+function extraStdin(payload: BootstrapPayload, bundle: string): string {
+  const lines: string[] = [];
+  if (payload.clientSettings)
+    lines.push(Buffer.from(payload.clientSettings).toString('base64'));
+  if (payload.workerBucket && payload.script.includes('worker-bucket'))
+    lines.push(Buffer.from(payload.workerBucket).toString('base64'));
+  lines.push(bundle);
+  return lines.join('\n');
+}
+
 function bootstrapFlags(payload: BootstrapPayload): string[] {
+  const hasBucket = Boolean(
+    payload.workerBucket && payload.script.includes('worker-bucket')
+  );
   return [
-    ...(payload.allowMiseDowngrade || payload.clientSettings
+    ...(payload.allowMiseDowngrade || payload.clientSettings || hasBucket
       ? [payload.allowMiseDowngrade ? WORKER_MISE_DOWNGRADE : '']
       : []),
     ...(payload.clientSettings ? ['client-preferences'] : []),
+    ...(hasBucket ? ['worker-bucket'] : []),
   ];
 }
 

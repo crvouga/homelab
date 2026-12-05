@@ -271,6 +271,16 @@ export const CHECK_OWNERS: CheckOwner[] = [
     manual:
       'The heartbeat is kept in the bucket fleet.json names: name it, or restore access to it, then run notify again.',
   },
+  {
+    pattern: 'deployment:*',
+    manual:
+      'Deployments are published to the fleet bucket by converge on the manager; verify the bucket and credentials, then rerun converge.',
+  },
+  {
+    pattern: 'worker:pull-sync',
+    manual:
+      'Workers pull the published deployment from the bucket on a timer (homelab-worker-pull.timer). Inspect journalctl -u homelab-worker-pull on the worker; it retries automatically on its next tick.',
+  },
 ];
 
 const matches = (pattern: string, id: string): boolean =>

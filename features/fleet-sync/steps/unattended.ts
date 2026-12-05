@@ -228,7 +228,7 @@ Given(
     unattended(world).report = {
       version: 3,
       command: 'converge',
-      execution: 'manager-push',
+      execution: 'worker-pull',
       ok: true,
       applied: true,
       desiredRevision: 'a'.repeat(40),

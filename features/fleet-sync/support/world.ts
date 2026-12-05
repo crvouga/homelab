@@ -133,6 +133,7 @@ const VALUE_FLAGS = new Set([
   'canary',
   'workspace',
   'config',
+  'waitTimeout',
 ]);
 const camel = (flag: string): string =>
   flag.replace(/-([a-z])/g, (_match, letter: string) => letter.toUpperCase());

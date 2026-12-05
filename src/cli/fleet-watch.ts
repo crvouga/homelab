@@ -12,6 +12,12 @@ import {
   type WatchMemory,
 } from '../notify';
 import { connection } from '../state/connection';
+import { pullStore } from '../pull/store';
+import {
+  formatPullOverview,
+  inspectPullFleet,
+  type FleetPullOverview,
+} from '../pull/watch';
 import { loadEnrollment } from '../state/enrollment';
 import type { Enrollment } from '../machine/state';
 import { selectionText } from '../revision-selection';
@@ -44,6 +50,8 @@ export interface FleetWatchServices {
   notify: NotifyConfig | undefined;
   /** The approved revision and what selected it; null when none is approved. */
   revision?: () => Promise<WatchedRevision | null>;
+  /** Pull convergence status from the bucket; null when none is published. */
+  pullStatus?: () => Promise<FleetPullOverview | null>;
   /** The machines as `check --workers` sees them now. */
   status: () => Promise<NodeReport[]>;
   store: WatchStore | null;
@@ -107,13 +115,16 @@ export async function fleetWatch(
     services.now(),
     notify?.repeatHours ?? 0
   );
-  const revision = (await services.revision?.().catch(() => null)) ?? null;
+  const [revision, pullStatus] = await Promise.all([
+    services.revision?.().catch(() => null) ?? null,
+    services.pullStatus?.().catch(() => null) ?? null,
+  ]);
   const seen = revisionSeen(previous, revision);
   const notifications = [...seen.notifications, ...health.notifications];
   const memory = { ...health.memory, ...seen.remembered };
   const checks: Check[] = [];
-  for (const notification of notifications)
-    if (notify)
+  if (notify) {
+    for (const notification of notifications)
       checks.push(
         ...(await deliver(
           notify,
@@ -122,10 +133,12 @@ export async function fleetWatch(
           services.send
         ))
       );
-  if (!notify) checks.push(unconfigured('warn'));
+  } else {
+    checks.push(unconfigured('warn'));
+  }
   if (services.autoPark) checks.push(...(await services.autoPark(reports)));
   checks.push(await heartbeat(services.store, JSON.stringify(memory)));
-  return outcome(checks, notifications, revision);
+  return outcome(checks, notifications, revision, pullStatus);
 }
 
 function unconfigured(status: 'warn' | 'fail'): Check {
@@ -182,11 +195,13 @@ function revisionLine(revision: WatchedRevision): string {
 function outcome(
   checks: Check[],
   notifications: Notification[],
-  revision: WatchedRevision | null = null
+  revision: WatchedRevision | null = null,
+  pullStatus: FleetPullOverview | null = null
 ): CommandOutcome {
   const ok = !checks.some((check) => check.status === 'fail');
   const lines = [
     ...(revision ? [revisionLine(revision)] : []),
+    ...(pullStatus ? [formatPullOverview(pullStatus)] : []),
     ...notifications.map(
       (entry) =>
         `${entry.event} ${entry.node}${entry.checks.length ? `: ${entry.checks.join(', ')}` : ''}`
@@ -200,6 +215,7 @@ function outcome(
       command: 'notify',
       ok,
       ...(revision ? { revision } : {}),
+      ...(pullStatus ? { pullStatus } : {}),
       notifications,
       checks,
     },
@@ -246,11 +262,22 @@ export function bucketStore(bucket: Bucket | null): WatchStore | null {
 export function watchServices(
   status: () => Promise<NodeReport[]>
 ): FleetWatchServices {
+  const bucket = connection().bucket;
+  const pull = pullStore(bucket);
   return {
     notify: fleet.notify,
     revision: watchedRevision,
+    ...(pull
+      ? {
+          pullStatus: () =>
+            inspectPullFleet(
+              pull,
+              fleet.workers.map((worker) => worker.id)
+            ),
+        }
+      : {}),
     status,
-    store: bucketStore(connection().bucket),
+    store: bucketStore(bucket),
     secrets: secret,
     send: fetch,
     now: () => new Date(),

@@ -50,7 +50,7 @@ export interface ManagerNode extends NodeReport {
 export interface ManagerReport {
   version: 3;
   command: 'converge';
-  execution: 'manager-push';
+  execution: 'worker-pull';
   ok: boolean;
   applied: boolean;
   versionParity?: {
@@ -187,7 +187,7 @@ export async function synchronizeManager(
   const report: ManagerReport = {
     version: 3,
     command: 'converge',
-    execution: 'manager-push',
+    execution: 'worker-pull',
     ok: false,
     applied: false,
     desiredRevision: input.revision,

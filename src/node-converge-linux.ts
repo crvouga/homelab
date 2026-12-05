@@ -214,6 +214,7 @@ async function applyBaseline(
         development_user: user.username,
         development_uid: user.uid,
         development_home: user.homedir,
+        worker_node_id: node,
         // The web profile brings headless Chromium (tasks/browser.yml).
         worker_tool_profiles: workerSelection(fleet, node).profiles,
         // What the firewall opens beyond the tailnet (tasks/firewall.yml).
@@ -273,6 +274,7 @@ async function baselineServicesActive(
     '--quiet',
     'ssh.service',
     'tailscaled.service',
+    'homelab-worker-pull.timer',
     ...(features.containers ? ['docker.service'] : []),
   ]);
   if (!system.ok) return false;

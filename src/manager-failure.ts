@@ -21,7 +21,7 @@ export function managerFailure(
   return {
     version: 3,
     command: 'converge',
-    execution: 'manager-push',
+    execution: 'worker-pull',
     ok: false,
     applied: false,
     desiredRevision: revision,

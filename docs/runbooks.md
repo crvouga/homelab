@@ -14,7 +14,7 @@ It reads a code by where it stands, never by the word it ends with. The CLI
 proxy documents the codes of its own commands in
 [its README](../cliproxy/README.md); the ones converge reports are here.
 
-There are 471 codes; 111 need a person.
+There are 483 codes; 112 need a person.
 
 ## Bootstrap of a new or returning worker
 
@@ -751,3 +751,23 @@ To authorize every enrolled environment's agents to work with full access on eve
 - `SSH_POLICY_ACCOUNT_MISMATCH`: the effective policy maps the requested SSH account to a different local account. Reconcile the scoped account mapping with its infrastructure owner. **Needs a person.**
 - `SSH_POLICY_FORWARDING_DENIED`: a durable grant exists but does not allow the editor's local forwarding channel. The consumer infrastructure owner reconciles its forwarding permission. **Needs a person.**
 - `SSH_FORWARDING_UNVERIFIED`: the bounded direct-tcpip probe did not receive a response from the declared T3 loopback endpoint. Converge the owned endpoint and SSH configuration, resolve any separately reported trust, network, credential or policy failure, then repeat verification. A shell session alone does not pass forwarding.
+
+## Pull-based worker synchronization
+
+- **Meaning:** The manager publishes an immutable deployment manifest, revision bundle and current pointer to the fleet bucket. Each enrolled worker polls the bucket via `homelab-worker-pull.timer`, verifies digests, converges locally and reports structured status to `workers/<node>/status.json`.
+- **Confirm:** Run `homelab converge --json` or `homelab notify --json` on the manager, or inspect `journalctl -u homelab-worker-pull` on the worker.
+- **Fix:** Ensure the fleet bucket is configured in `fleet.json` and reachable with valid credentials. On the worker, verify `~/.config/homelab/worker-bucket.json` (mode `0600`) and `homelab-worker-pull.timer`.
+- **Escalate:** If a worker repeatedly fails pull convergence after network and bucket access are restored, file an issue with the failure code and check IDs (never credentials or raw logs).
+
+- `DEPLOYMENT_BUCKET_NOT_CONFIGURED`: no storage bucket is configured under `state` in `fleet.json`, so no deployment could be published for pull-based workers. Configure `state` in `fleet.json` and rerun converge. **Needs a person.**
+- `DEPLOYMENT_PUBLISH_FAILED`: uploading the revision bundle, deployment manifest or current pointer to the fleet bucket failed. Verify bucket credentials and connectivity with `homelab state`, then rerun converge.
+- `WORKER_PULL_TIMEOUT`: an enrolled worker did not report convergence for the published deployment before the wait deadline. Check its connectivity and `journalctl -u homelab-worker-pull` on the worker; it will catch up automatically once reachable.
+- `WORKER_PULL_FAILED`: the worker pulled the published deployment and reported a blocking convergence failure. Inspect the worker's reported checks or `journalctl -u homelab-worker-pull`.
+- `PULL_MANIFEST_INVALID`: the published deployment manifest in the bucket was missing or failed digest verification. Republish with `homelab converge` on the manager.
+- `PULL_CONFIG_DIGEST_MISMATCH`: the fleet configuration text did not match its SHA-256 digest in the manifest. Republish with `homelab converge` on the manager.
+- `PULL_BUNDLE_MISSING`: the content-addressed Git bundle for the approved revision was not found in the bucket. Republish with `homelab converge` on the manager.
+- `PULL_BUNDLE_DIGEST_MISMATCH`: the downloaded revision bundle failed SHA-256 verification. Republish with `homelab converge` on the manager.
+- `PULL_GIT_INIT_FAILED`: initializing the fleet-owned revision directory on the worker failed. Check disk space and permissions under `~/.local/share/personal/fleet/revisions`.
+- `PULL_GIT_FETCH_FAILED`: fetching the approved commit from the verified bundle failed on the worker. Remove the incomplete revision directory so the next pull retries cleanly.
+- `PULL_GIT_CHECKOUT_FAILED`: checking out the approved commit failed on the worker. Inspect and remove any corrupted revision directory under `~/.local/share/personal/fleet/revisions`.
+- `PULL_CONVERGE_FAILED`: local `node-converge` did not return valid JSON check evidence during a pull run. Inspect `journalctl -u homelab-worker-pull` on the worker.

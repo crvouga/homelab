@@ -26,7 +26,7 @@ Feature: homelab converge refuses before it changes anything
       And the report has:
         | applied   | false        |
         | version   | 3            |
-        | execution | manager-push |
+        | execution | worker-pull |
 
     Scenario Outline: Selecting workers with "<selection>" needs a roster, and tailnet discovery never stands in for one
       When the operator runs "homelab converge <selection> --revision aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa --dry-run --json"

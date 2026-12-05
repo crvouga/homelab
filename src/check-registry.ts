@@ -553,6 +553,10 @@ export const CHECK_MEANINGS: Record<string, string> = {
     "The worker's T3 service is active, enabled for boot and restarts after a failure.",
   'worker:ubuntu': 'Required Ubuntu release and architecture.',
   'worker:vault-renewal': 'The worker renews its Vault identity unattended.',
+  'deployment:publish':
+    'The manager published the immutable deployment manifest, revision bundle and current pointer to the fleet bucket.',
+  'worker:pull-sync':
+    'The worker pulled the published deployment from the bucket, verified its digests and converged locally.',
   'workstation:configuration': 'The homelab launcher is installed and linked.',
   'workstation:installation': 'The homelab launcher could be installed.',
 };

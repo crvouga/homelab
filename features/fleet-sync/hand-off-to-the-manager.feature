@@ -80,6 +80,7 @@ Feature: converge started on a worker is handed to the manager
         | --maintenance-reboot   | --maintenance-reboot                        | --maintenance-reboot                                                    |
         | --measure-mise         | --measure-mise                              | nothing: it is refused on a worker, whose hand-off asks the manager by itself |
         | --no-restart-busy      | --no-restart-busy                            | --no-restart-busy                                                       |
+        | --no-wait              | --no-wait                                    | --no-wait                                                               |
         | --node                 | --node w1 --node w2                         | --node w1 --node w2                                                     |
         | --non-interactive      | --non-interactive                           | --non-interactive                                                       |
         | --only                 | --only legacy-monitoring                             | --only legacy-monitoring                                                         |
@@ -89,6 +90,7 @@ Feature: converge started on a worker is handed to the manager
         | --schedule             | --schedule status                           | --schedule status                                                       |
         | --take-over            | --take-over                                 | --take-over                                                             |
         | --vault-password-login | --vault-password-login                      | --vault-password-login                                                  |
+        | --wait-timeout         | --wait-timeout 60                           | --wait-timeout 60                                                       |
         | --workspace            | --workspace /checkout                       | nothing: the manager runs from its own checkout of the revision         |
         | --yes                  | --yes                                       | --yes                                                                   |
 

@@ -136,7 +136,7 @@ function statusReport(platform: Platform, now = new Date()): CommandOutcome {
     data: {
       version: 2,
       command: 'converge',
-      execution: 'manager-push',
+      execution: 'worker-pull',
       scheduling: scheduleStatus(platform),
       intervalSeconds:
         history.schedule?.intervalSeconds ?? SCHEDULE_INTERVAL_SECONDS,
