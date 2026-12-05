@@ -545,7 +545,7 @@ fleet.json contents.
   `converge` fetches that copy again when it is deleted, but the proxy then
   needs `homelab proxy install` once more.
 - The manager is a Mac host. There is no container image of the manager.
-- On the manager, `homelab converge --schedule follow --apply --yes` opts into the latest published release. Each tick stages the package separately, validates its published commit and runs converge from the fleet project. Workers pull the verified manager deployment when online. An installation failure leaves the published pointer and scheduler intact. Inspect the schedule log for the failure code. To return to the project's pinned release, run `homelab converge --schedule enable --apply --yes` there.
+- On the manager, `homelab converge --schedule follow --apply --yes` opts into the latest published release. Each tick stages the package separately, validates its published commit and runs converge from the fleet project. Workers pull the verified manager deployment when online. Each tick uses `--no-restart-busy` to preserve active T3 turns. To update a previously installed follower, rerun the follow command from the updated package. An installation failure leaves the published pointer and scheduler intact. Inspect the schedule log for the failure code. To return to the project's pinned release, run `homelab converge --schedule enable --apply --yes` there.
 - `converge --schedule enable --apply --yes` is installed by that command
   on the manager, not yet by the manager's playbook. Run it from the
   project that holds `fleet.json`: the job starts there, so each run follows

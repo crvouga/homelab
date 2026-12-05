@@ -149,7 +149,8 @@ Feature: Workers automatically pull the approved deployment from the bucket
       And worker "worker-two" reconciles
       And the following schedule ticks with published version "1.1.0" at revision "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
       When worker "worker-one" reconciles
-      Then worker "worker-one" reported status "converged" for revision "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+      Then the published deployment preserves busy T3 turns
+      And worker "worker-one" reported status "converged" for revision "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
       And worker "worker-two" reported status "converged" for revision "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
       And worker "worker-two" reconciles
       And worker "worker-two" reported status "converged" for revision "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
