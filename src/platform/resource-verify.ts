@@ -10,6 +10,7 @@ const GUARDS = {
   'systemd-oomd.service': 'OOMD_INACTIVE',
   'personal-fleet-pressure-guard.service': 'PRESSURE_GUARD_INACTIVE',
   'personal-fleet-disk-guard.service': 'DISK_GUARD_INACTIVE',
+  'personal-fleet-worktree-reaper.timer': 'WORKTREE_REAPER_INACTIVE',
   'personal-fleet-disk-gc.timer': 'DISK_GC_TIMER_MISSING',
 };
 const PRESSURE_POLICY_REMEDY =
@@ -112,6 +113,25 @@ async function ancestorTasks(
   return undefined;
 }
 
+async function applicationSwap(
+  run: Runner,
+  limits: AgentSliceLimits
+): Promise<[string, string] | undefined> {
+  const shown = await run([
+    'systemctl',
+    '--user',
+    'show',
+    'app.slice',
+    '--property=MemorySwapMax',
+    '--value',
+  ]);
+  return limitMismatch(
+    'app.slice',
+    { MemorySwapMax: shown.ok ? shown.stdout.trim() : '' },
+    { MemorySwapMax: limits.swapMiB * MIB }
+  );
+}
+
 /** A running per-server slice must match the thread budget. None running passes. */
 async function serverSlices(
   run: Runner,
@@ -122,7 +142,7 @@ async function serverSlices(
     'systemctl',
     '--user',
     'show',
-    '--property=MemoryHigh,MemoryMax,TasksMax',
+    '--property=MemoryHigh,MemoryMax,MemorySwapMax,TasksMax',
     'app-t3code-agents-*.slice',
   ]);
   if (!shown.ok)
@@ -133,6 +153,7 @@ async function serverSlices(
   const expected = {
     MemoryHigh: sliceBytes(mib, limits.threadHighPercent),
     MemoryMax: sliceBytes(mib, limits.threadMaxPercent),
+    MemorySwapMax: limits.swapMiB * MIB,
     TasksMax: limits.tasks,
   };
   for (const block of shown.stdout.trim().split(/\n\s*\n/)) {
@@ -157,6 +178,18 @@ const guardsRunning: Probe = async (run) => {
         `${unit} is not running. Reapply converge; runaway memory or disk use is unguarded until then.`,
       ];
   }
+  const reaper = await run([
+    'systemctl',
+    'show',
+    'personal-fleet-worktree-reaper.service',
+    '--property=Result',
+    '--value',
+  ]);
+  if (!reaper.ok || reaper.stdout.trim() !== 'success')
+    return [
+      'WORKTREE_REAPER_FAILED',
+      'Inspect journalctl -u personal-fleet-worktree-reaper.service for the last cleanup result.',
+    ];
   const timer = await run([
     'systemctl',
     'is-enabled',
@@ -351,6 +384,7 @@ const agentSliceBounded: Probe = async (run) => {
   });
   return (
     mismatch ??
+    (await applicationSwap(run, limits)) ??
     (await ancestorTasks(run, limits)) ??
     serverSlices(run, mib, limits)
   );

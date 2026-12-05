@@ -1,8 +1,9 @@
 #!/usr/bin/python3
-"""Shed an attributed CPU or I/O offender; report memory pressure without killing sessions."""
+"""Shed an attributed CPU or I/O offender; request settled-worktree cleanup on memory pressure."""
 import argparse
 import json
 from pathlib import Path
+import subprocess
 import time
 
 
@@ -60,6 +61,7 @@ class Guard:
     def __init__(self):
         self.since = {}
         self.next_action = 0
+        self.next_reaper_request = 0
         self.previous = {}
         self.cpu = {}
         self.sampled_at = None
@@ -140,6 +142,17 @@ class Guard:
                 args.marker.touch()
             else:
                 args.marker.unlink(missing_ok=True)
+        if memory_due and now >= self.next_reaper_request and not args.dry_run:
+            # The timer and guard start the same oneshot. systemd serializes them
+            # and runs the cleanup with the worker account's access to local T3.
+            self.next_reaper_request = now + args.cooldown
+            try:
+                queued = subprocess.run(
+                    ['/usr/bin/systemctl', '--no-block', 'start', 'personal-fleet-worktree-reaper.service'],
+                    capture_output=True, timeout=args.interval, check=False).returncode == 0
+            except (OSError, subprocess.TimeoutExpired):
+                queued = False
+            print(json.dumps(dict(event='worktree_reaper_request', queued=queued, memory=memory)), flush=True)
         if not candidates or now < self.next_action:
             return
         _, scope, evidence = max(candidates, key=lambda item: (item[0], item[1]))

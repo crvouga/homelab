@@ -237,11 +237,11 @@
       "pageCluster": 0
     },
     "agentSlice": {
-      "highPercent": 60,
-      "maxPercent": 70,
-      "threadHighPercent": 58,
-      "threadMaxPercent": 68,
-      "swapMiB": 4096,
+      "highPercent": 72,
+      "maxPercent": 80,
+      "threadHighPercent": 70,
+      "threadMaxPercent": 78,
+      "swapMiB": 8192,
       "tasks": 16384,
       "userTasksMax": 65536,
       "weight": 50
@@ -260,6 +260,11 @@
     "tmpMaxSize": "25%",
     "tmpAge": "2d",
     "varTmpAge": "14d",
+    "worktreeReaper": {
+      "graceMinutes": 30,
+      "termSeconds": 5,
+      "intervalMinutes": 5
+    },
     "pressureGuard": {
       "threshold": 50,
       "cpuThreshold": 80,

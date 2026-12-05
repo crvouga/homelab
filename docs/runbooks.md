@@ -107,6 +107,7 @@ There are 491 codes; 112 need a person.
 - `RESOURCE_CAPACITY_REQUIRED`: resource capacity required.
 - `OOMD_INACTIVE`: systemd-oomd has stopped.
 - `AGENT_PRESSURE_KILL_ENABLED`: the worker user service, an aggregate slice or an active thread slice still enables pressure killing, or its policy could not be measured. Run `homelab converge`; it migrates existing slices and their property overrides without restarting agents. Inspect higher-priority drop-ins if it persists.
+- `WORKTREE_REAPER_INACTIVE` or `WORKTREE_REAPER_FAILED`: inspect `journalctl -u personal-fleet-worktree-reaper.service` on the worker. Run `homelab converge` to restore its timer.
 - `PRESSURE_GUARD_INACTIVE`: the pressure guard has stopped.
 - `DISK_GUARD_INACTIVE`: the disk guard has stopped.
 - `DISK_GC_TIMER_MISSING`: the disk GC timer is missing, stopped or disabled.
@@ -153,8 +154,10 @@ There are 491 codes; 112 need a person.
 - `SSH_CONFIG_REJECTED`: `sshd -t` refused the complete SSH configuration with the fragments converge wrote. The previous fragments were restored and sshd was not reloaded, so the worker serves SSH as before. On the worker `sudo sshd -t` names the line; it is usually another fragment under `/etc/ssh/sshd_config.d` that a person corrects before `homelab converge` is run again. **Needs a person.**
 
 On workers, automatically named `systemd-run --user` services and scopes
-share the T3 agents' memory budget. Memory pressure is reported without
-killing a session; hard caps contain allocations. Under attributed sustained
+share the T3 agents' memory budget. Sustained memory pressure asks the
+worktree reaper to clean up processes left by settled threads. Inspect
+`journalctl -u personal-fleet-worktree-reaper.service --since yesterday`
+for cleanup decisions. Hard caps contain allocations. Under attributed sustained
 CPU or I/O pressure the guard can stop an agent or a transient build, including
 a job still running in `app.slice` from before the policy was applied.
 The same check counts systemd-oomd agent kills separately. A kill during a
@@ -516,7 +519,7 @@ runaway, write `1` to that agent scope’s `cgroup.kill`.
 - **Escalate:** A defect of the release needs an issue in the homelab repository.
 
 - `AGENT_SLICE_MISSING`: the user manager cannot load the T3 agent slice. Check the T3 release and run converge.
-- `AGENT_LIMIT_OVERRIDDEN`: a higher-priority setting overrides an agent slice limit, a per-server slice is still on an older memory or task cap, `app-t3code.slice` allows fewer tasks than the agent budget, or the per-user slice's task cap is below the policy. Run converge and inspect the effective properties.
+- `AGENT_LIMIT_OVERRIDDEN`: a higher-priority setting overrides an agent slice limit, a per-server slice is still on an older memory, swap or task cap, the application slice has a stale swap cap, `app-t3code.slice` allows fewer tasks than the agent budget, or the per-user slice's task cap is below the policy. Run converge and inspect the effective properties.
 - `AGENT_MEMORY_LIMIT_MISSING`: agent memory limit missing.
 - `PROXY_RECONCILE_UNVERIFIED`: proxy reconcile unverified.
 

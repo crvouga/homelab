@@ -1,0 +1,49 @@
+---
+- name: Install the worktree reaper
+  ansible.builtin.copy:
+    src: '{{ playbook_dir }}/worktree-reaper.py'
+    dest: /usr/local/lib/personal-fleet-worktree-reaper.py
+    owner: root
+    group: root
+    mode: '0644'
+
+- name: Declare the worktree reaper and its timer
+  ansible.builtin.copy:
+    dest: '/etc/systemd/system/{{ item.unit }}'
+    content: '{{ item.content }}'
+    owner: root
+    group: root
+    mode: '0644'
+  loop:
+    - unit: personal-fleet-worktree-reaper.service
+      content: |
+        # Managed by personal converge.
+        [Unit]
+        Description=Reap orphan processes from settled T3 worktrees
+        ConditionPathExists={{ development_home }}/.t3/userdata/statev2.sqlite
+        [Service]
+        Type=oneshot
+        User={{ development_user }}
+        ExecStart=/usr/bin/python3 -I -B /usr/local/lib/personal-fleet-worktree-reaper.py --home {{ development_home }} --agent-tree /sys/fs/cgroup/user.slice/user-{{ development_uid }}.slice/user@{{ development_uid }}.service/app.slice/app-t3code.slice/app-t3code-agents.slice --grace-minutes {{ resourceSafety.worktreeReaper.graceMinutes }} --term-seconds {{ resourceSafety.worktreeReaper.termSeconds }}
+        NoNewPrivileges=true
+        Nice=10
+    - unit: personal-fleet-worktree-reaper.timer
+      content: |
+        # Managed by personal converge.
+        [Unit]
+        Description=Check settled T3 worktrees for orphan processes
+        [Timer]
+        OnBootSec={{ resourceSafety.worktreeReaper.intervalMinutes }}min
+        OnUnitActiveSec={{ resourceSafety.worktreeReaper.intervalMinutes }}min
+        [Install]
+        WantedBy=timers.target
+  loop_control:
+    label: '{{ item.unit }}'
+  register: worktree_reaper_units
+
+- name: Schedule worktree orphan cleanup
+  ansible.builtin.systemd_service:
+    name: personal-fleet-worktree-reaper.timer
+    daemon_reload: '{{ worktree_reaper_units.changed }}'
+    enabled: true
+    state: started
