@@ -762,7 +762,11 @@ function applyLocked(
         { ...request, rolledOut },
         settings,
         run,
-        (report) => record.settle(report.ok, appliedRevisions(report))
+        (report) =>
+          record.settle(
+            report.ok && !report.nodes.some((node) => node.verificationPending),
+            appliedRevisions(report)
+          )
       );
     } finally {
       await record.abandon();

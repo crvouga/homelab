@@ -1,3 +1,6 @@
+import { waitForPulledWorker } from '../../src/cli/fleet-sync-remote';
+import { syncProgress } from '../../src/cli/fleet-sync-progress';
+import type { WorkerDeployment } from '../../src/manager-sync';
 import { followRelease } from '../../src/scheduled-release';
 import { expect } from 'bun:test';
 import {
@@ -49,6 +52,7 @@ export class PullWorld extends World {
   outcome?: ReconcileOutcome;
   commands: string[][] = [];
   overview?: FleetPullOverview | null;
+  noWaitReport?: WorkerDeployment | null;
   serializedWorkerBucket?: string;
   cleanRevisions = new Set<string>();
 
@@ -507,5 +511,36 @@ Then(
     expect(parsed['secretAccessKey']).toBe('WORKER_SECRET');
     expect(world.serializedWorkerBucket).not.toContain('MANAGER_KEY');
     expect(world.serializedWorkerBucket).not.toContain('MANAGER_SECRET');
+  }
+);
+
+When(
+  'the manager checks worker {string} without waiting',
+  async (world, node: string) => {
+    world.noWaitReport = await waitForPulledWorker(
+      world.ensureBucket(),
+      { id: node, ssh: node, workspace: '~', required: [] },
+      world.published!.manifest,
+      {
+        wait: false,
+        targeted: false,
+        progress: syncProgress(false),
+        waitTimeoutMs: 0,
+      }
+    );
+  }
+);
+
+Then(
+  'the no-wait pull check reports failure {string}',
+  (world, code: string) => {
+    expect(world.noWaitReport?.verificationPending).toBeUndefined();
+    expect(world.noWaitReport?.checks).toContainEqual(
+      expect.objectContaining({
+        id: 'worker:pull-sync',
+        status: 'fail',
+        summary: code,
+      })
+    );
   }
 );

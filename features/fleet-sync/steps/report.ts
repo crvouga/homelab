@@ -2,7 +2,10 @@ import { measureParity } from '../../../src/version-parity';
 import { fleet } from '../../../src/fleet-config';
 import { expect } from 'bun:test';
 import { managerText, splitSummary } from '../../../src/cli/fleet-sync-output';
-import { applyAcceptance } from '../../../src/cli/fleet-sync-remote';
+import {
+  applyAcceptance,
+  enforceParity,
+} from '../../../src/cli/fleet-sync-remote';
 import {
   reconcileObservations,
   type ManagerNode,
@@ -230,5 +233,65 @@ Then(
         pending: [reason],
       }))
     );
+  }
+);
+
+Given(
+  'the manager verified its revision and these versions:',
+  (world, table: DataTable) => {
+    const report = state(world).report!;
+    report.nodes.push({
+      node: fleet.manager.id,
+      role: 'manager',
+      reachability: 'online',
+      desiredRevision: report.desiredRevision,
+      appliedRevision: report.desiredRevision,
+      durationMs: 0,
+      checks: table
+        .list()
+        .map((id) => ({ id, status: 'pass', summary: 'verified' })),
+    });
+  }
+);
+Given('the workers are awaiting pull verification', (world) => {
+  const report = state(world).report!;
+  report.applied = false;
+  for (const worker of fleet.workers)
+    report.nodes.push({
+      node: worker.id,
+      role: 'worker',
+      reachability: 'online',
+      desiredRevision: report.desiredRevision,
+      appliedRevision: null,
+      verificationPending: true,
+      durationMs: 0,
+      checks: [
+        { id: 'worker:pull-sync', status: 'pass', summary: 'published' },
+      ],
+    });
+});
+Given(
+  'the deployment publication check is {string}',
+  (world, status: 'pass' | 'fail') => {
+    state(world).report!.checks.push({
+      id: 'deployment:publish',
+      status,
+      summary: 'publication',
+    });
+  }
+);
+When('parity and acceptance are evaluated for publication', (world) => {
+  const report = state(world).report!;
+  enforceParity({ ...fleet, softwarePolicy: 'latest-supported' }, report, true);
+  applyAcceptance(report, false);
+  state(world).printed = managerText(report);
+});
+Then(
+  'worker parity remains incomplete and publication acceptance is {word}',
+  (world, accepted: string) => {
+    const report = state(world).report!;
+    expect(report.versionParity?.complete).toBe(false);
+    expect(report.ok).toBe(accepted === 'true');
+    expect(report.acceptance?.accepted).toBe(report.ok);
   }
 );

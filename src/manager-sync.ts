@@ -28,7 +28,12 @@ import {
 import { clockOffsetCheck } from './clock';
 import type { RevisionSelection } from './revision-selection';
 
-export interface ManagerNode extends NodeReport {
+export interface WorkerDeployment extends NodeReport {
+  /** The manager published the deployment and has no fresh worker result yet. */
+  verificationPending?: true;
+}
+
+export interface ManagerNode extends WorkerDeployment {
   /** The singleton manager converges locally; workers over SSH. */
   role?: 'manager' | 'worker';
   reachability: 'online' | 'offline' | 'missing' | 'conflict' | 'unknown';
@@ -84,7 +89,7 @@ export interface ManagerReport {
 export type DeployNode = (
   node: FleetNode,
   revision: string
-) => Promise<NodeReport>;
+) => Promise<WorkerDeployment>;
 
 /** Minimal read-only POSIX inspection requires no workspace, Node, Bun or Git.
  * Given the manager's clock, it also measures the worker's clock against it
@@ -392,7 +397,8 @@ async function deployNode(
       input.nodes.find((node) => node.id === result.node)!,
       input.revision
     );
-    ran = true;
+    ran = !outcome.verificationPending;
+    if (outcome.verificationPending) result.verificationPending = true;
     reconcileObservations(result, outcome.checks);
     if (!outcome.checks.length)
       result.checks.push({
@@ -412,7 +418,8 @@ async function deployNode(
     });
   }
   result.durationMs += Date.now() - started;
-  if (!result.checks.some(blocking)) result.appliedRevision = input.revision;
+  if (ran && !result.checks.some(blocking))
+    result.appliedRevision = input.revision;
   return ran;
 }
 

@@ -169,3 +169,28 @@ Feature: converge prints a short report that is the same every time
     Given a converge report that applied the revision "approved", with the dashboard "unused"
     When version parity is measured for the declared fleet
     Then the parity report lists every unmeasured machine as pending for "rollout"
+
+  Rule: Successful publication may precede complete worker verification
+
+    Scenario Outline: A no-wait publication with pending worker parity has a distinct outcome
+      Given the manager verified its revision and these versions:
+        | tool:mise |
+        | tool:bun |
+        | tool:node |
+        | beszel:version |
+        | beszel:connection |
+        | beszel:freshness |
+        | beszel:agent-version |
+        | t3:version |
+        | t3:running-version |
+        | t3:desktop-installed |
+      And the workers are awaiting pull verification
+      And the deployment publication check is "<publication>"
+      When parity and acceptance are evaluated for publication
+      Then worker parity remains incomplete and publication acceptance is <accepted>
+      And the printed report contains "<verdict>"
+
+      Examples:
+        | publication | accepted | verdict |
+        | pass        | true     | PUBLISHED — WORKER VERIFICATION PENDING |
+        | fail        | false    | ACTION REQUIRED |
