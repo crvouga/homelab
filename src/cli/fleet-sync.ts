@@ -1043,7 +1043,7 @@ async function scheduleRequest(
 function validateSchedule(schedule: unknown): void {
   if (
     schedule !== undefined &&
-    !['enable', 'pause', 'resume', 'disable', 'status'].includes(
+    !['enable', 'follow', 'pause', 'resume', 'disable', 'status'].includes(
       String(schedule)
     )
   )

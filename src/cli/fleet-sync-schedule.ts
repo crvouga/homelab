@@ -25,7 +25,7 @@ import { machineRoot } from './fleet-sync';
 export const SCHEDULE_LABEL = macos.fleetSync.label;
 const LABEL = SCHEDULE_LABEL;
 export type ScheduleAction =
-  'enable' | 'pause' | 'resume' | 'disable' | 'status';
+  'enable' | 'follow' | 'pause' | 'resume' | 'disable' | 'status';
 interface ScheduleInput {
   action: ScheduleAction;
   revision: string;
@@ -184,6 +184,24 @@ function removeSchedule(
     },
   };
 }
+export function installReleaseCommand(
+  prefix: string,
+  name: string,
+  version: string
+): string[] {
+  return [
+    'npm',
+    'install',
+    '--prefix',
+    prefix,
+    '--prefer-online',
+    '--ignore-scripts',
+    '--no-audit',
+    '--no-fund',
+    `${name}@${version}`,
+  ];
+}
+
 async function enableSchedule(
   input: ScheduleInput,
   run: Runner,
@@ -197,16 +215,7 @@ async function enableSchedule(
   const root = input.root ?? machineRoot();
   const prefix = join(root, 'runtime');
   const installed = await run(
-    [
-      'npm',
-      'install',
-      '--prefix',
-      prefix,
-      '--ignore-scripts',
-      '--no-audit',
-      '--no-fund',
-      `${published.name}@${published.version}`,
-    ],
+    installReleaseCommand(prefix, published.name, published.version),
     { timeoutMs: 120_000 }
   );
   if (!installed.ok)
@@ -223,7 +232,19 @@ async function enableSchedule(
   const result = platform.installScheduledJob({
     label: LABEL,
     intervalSeconds,
-    command: scheduledCommand(published, input.revision, prefix),
+    command:
+      input.action === 'follow'
+        ? [
+            '/usr/bin/env',
+            'bun',
+            join(
+              prefix,
+              'node_modules',
+              published.name,
+              'src/scheduled-release.ts'
+            ),
+          ]
+        : scheduledCommand(published, input.revision, prefix),
     logDir: join(root, 'logs'),
     workingDirectory: directory,
     env: scheduledEnvironment(),
@@ -238,7 +259,9 @@ async function enableSchedule(
       scheduling: result.ok ? 'enabled' : 'action-required',
       revision: input.revision,
       summary:
-        'Manager schedule uses one exact package and approved revision. Linux user scheduling requires lingering; macOS LaunchAgent requires the manager user session. Inspect status and logs; boot acceptance is separate.',
+        input.action === 'follow'
+          ? 'Each scheduled run installs and verifies the latest published release before converging.'
+          : 'Manager schedule uses one exact package and approved revision. Linux user scheduling requires lingering; macOS LaunchAgent requires the manager user session. Inspect status and logs; boot acceptance is separate.',
     },
   };
 }

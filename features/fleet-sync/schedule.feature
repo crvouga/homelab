@@ -21,6 +21,7 @@ Feature: The manager's schedule changes only when that is authorized
     Examples:
       | action  |
       | enable  |
+      | follow  |
       | pause   |
       | resume  |
       | disable |
@@ -57,6 +58,19 @@ Feature: The manager's schedule changes only when that is authorized
       And the scheduled job's PATH names only the fleet's own tools and the system's
       And the fleet state records the schedule as on, every 30 minutes
       And the report does not mention "raw output"
+
+    Scenario: Following releases installs a recoverable scheduler that stages the latest release on each tick
+      Given the CLI is the published release "1.4.0" of the commit "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      And npm installs any package it is asked to
+      And the platform installs a scheduled job it is asked to
+      When the schedule action "follow" is requested with authorization
+      Then the command exits with 0
+      And npm installed exactly "@crvouga/homelab@1.4.0"
+      And the scheduled job "personal-fleet-sync" runs, every 30 minutes:
+        | /usr/bin/env |
+        | bun |
+        | {root}/runtime/node_modules/@crvouga/homelab/src/scheduled-release.ts |
+      And the scheduled job starts in the project that holds fleet.json
 
     Scenario: A converge a person starts leaves pending updates for an explicit maintenance run
       When the converge request is read

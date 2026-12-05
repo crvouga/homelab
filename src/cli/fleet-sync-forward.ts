@@ -18,7 +18,7 @@ export const NO_FORWARD_ENV = 'PERSONAL_FLEET_NO_FORWARD';
 /** Streams the remote command: progress on stderr, the report on stdout. */
 export type ForwardSpawn = (
   command: string[]
-) => Promise<{ exitCode: number; stdout: string }>;
+) => Promise<{ exitCode: number; stdout: string; stderr?: string }>;
 
 export function forwardingDisabled(): boolean {
   return Boolean(process.env[NO_FORWARD_ENV]);
@@ -115,11 +115,11 @@ export async function forwardToManager(
   // A test must inject the spawn: it can never reach the real manager.
   if (!remote.spawn && process.env['NODE_ENV'] === 'test')
     throw new Error('FLEET_FORWARD_IN_TEST');
-  const spawnRemote = remote.spawn ?? spawnInherited;
+  const spawnRemote =
+    remote.spawn ??
+    ((command) => spawnInherited(command, Boolean(options.json)));
   const { manager } = definition;
-  process.stderr.write(
-    `converge runs on the manager; handing off to ${manager.id} over SSH…\n`
-  );
+  process.stderr.write(`converge runs on the manager; handing off over SSH…\n`);
   const result = await spawnRemote(
     managerCommand(definition, options, revision, remote)
   );
@@ -131,7 +131,12 @@ export async function forwardToManager(
       /* Fall through to the structured failure below. */
     }
   }
-  const failure = handOffFailure(result.exitCode, definition, revision);
+  const failure = handOffFailure(
+    result.exitCode,
+    definition,
+    revision,
+    result.stderr
+  );
   if (failure && !stdout) return failure;
   return {
     exitCode: result.exitCode,
@@ -146,10 +151,11 @@ export async function forwardToManager(
 function handOffFailure(
   exitCode: number,
   definition: FleetDefinition,
-  revision: string | undefined
+  revision: string | undefined,
+  stderr = ''
 ): CommandOutcome | null {
-  const { manager } = definition;
   const { repository } = definition.source;
+  const selected = { revision: revision ?? null };
   const failed = (code: string, error: string, more: object = {}) => ({
     exitCode: 1,
     data: { version: 1, ok: false, code, error, ...more },
@@ -158,7 +164,7 @@ function handOffFailure(
     return failed(
       'FLEET_REVISION_UNMERGED',
       `The revision is not on the default branch of ${repository}, so the manager changed nothing. Merge it first, or pass --allow-unmerged to converge the fleet to an unmerged revision on purpose: every machine, the manager included, then gets that revision's toolchain and policy.`,
-      { revision: revision ?? null }
+      selected
     );
   if (exitCode === GUARD_EXIT.sourceMismatch)
     return failed('FLEET_SOURCE_MISMATCH', sourceMismatchRemedy(repository), {
@@ -168,24 +174,34 @@ function handOffFailure(
     return failed(
       'FLEET_REVISION_UNVERIFIED',
       `The manager changed nothing: it has no copy of ${repository} yet, or could not fetch it, so it is not known whether its default branch holds the revision. Run converge once on the manager itself, and check its network and Git access; --allow-unmerged converges without asking.`,
-      { revision: revision ?? null }
+      selected
     );
   if (exitCode === GUARD_EXIT.miseDowngrade)
     return failed(
       'FLEET_MISE_DOWNGRADE',
       `The manager changed nothing: the revision pins an older mise than the manager runs, and its toolchain bootstrap is from before the rule that keeps a newer mise, so it would replace it. Every checkout on the manager whose mise.toml asks for a newer mise would then stop working. Converge to a revision whose bootstrap keeps a newer mise (any release since that rule), or pass --allow-mise-downgrade to install the older mise on purpose.`,
-      { revision: revision ?? null }
+      selected
     );
   if (exitCode === GUARD_EXIT.miseUnmeasured)
     return failed(
       'FLEET_MISE_UNMEASURED',
       `The manager changed nothing: the revision's toolchain bootstrap is from before the rule that keeps a newer mise, so it would replace a newer one, and the homelab installed on the manager could not say which mise the workers run (it is from before that question, or the manager has none on its PATH). Run homelab converge on the manager itself once, with a current release, so that it can answer; or converge to a revision whose bootstrap keeps a newer mise (any release since that rule); or pass --allow-mise-downgrade to install the older mise on purpose.`,
-      { revision: revision ?? null }
+      selected
+    );
+  if (
+    exitCode === 255 &&
+    /permission denied \([^)]*\)|too many authentication failures|no supported authentication methods available/i.test(
+      stderr
+    )
+  )
+    return failed(
+      'FLEET_MANAGER_SSH_AUTH_FAILED',
+      'SSH authentication to the manager failed. Run homelab converge from the fleet project on the macOS manager to bootstrap the fleet, or restore the authorized SSH identity for hand-off.'
     );
   if (exitCode === 255)
     return failed(
       'FLEET_MANAGER_UNREACHABLE',
-      `Could not reach the manager (${manager.id}) over SSH. Wake it, check Tailscale and SSH (Remote Login), or run converge on the manager directly.`
+      `Could not reach the manager over SSH. Wake it, check Tailscale and SSH (Remote Login), or run converge on the manager directly.`
     );
   return null;
 }
@@ -387,17 +403,26 @@ export function forwardedFlags(
 }
 
 function spawnInherited(
-  command: string[]
-): Promise<{ exitCode: number; stdout: string }> {
+  command: string[],
+  quiet: boolean
+): Promise<{ exitCode: number; stdout: string; stderr?: string }> {
   return new Promise((resolve) => {
     const child = spawn(command[0]!, command.slice(1), {
-      stdio: ['ignore', 'pipe', 'inherit'],
+      stdio: ['ignore', 'pipe', 'pipe'],
+      env: { ...process.env, LC_ALL: 'C' },
+    });
+    let stderr = '';
+    child.stderr.setEncoding('utf8').on('data', (chunk: string) => {
+      stderr = (stderr + chunk).slice(-8192);
+      if (!quiet) process.stderr.write(chunk);
     });
     let stdout = '';
     child.stdout.setEncoding('utf8').on('data', (chunk: string) => {
       stdout += chunk;
     });
     child.on('error', () => resolve({ exitCode: 255, stdout: '' }));
-    child.on('close', (code) => resolve({ exitCode: code ?? 1, stdout }));
+    child.on('close', (code) =>
+      resolve({ exitCode: code ?? 1, stdout, stderr })
+    );
   });
 }

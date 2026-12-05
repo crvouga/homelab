@@ -14,7 +14,7 @@ It reads a code by where it stands, never by the word it ends with. The CLI
 proxy documents the codes of its own commands in
 [its README](../cliproxy/README.md); the ones converge reports are here.
 
-There are 483 codes; 112 need a person.
+There are 491 codes; 112 need a person.
 
 ## Bootstrap of a new or returning worker
 
@@ -759,6 +759,14 @@ To authorize every enrolled environment's agents to work with full access on eve
 - **Fix:** Ensure the fleet bucket is configured in `fleet.json` and reachable with valid credentials. On the worker, verify `~/.config/homelab/worker-bucket.json` (mode `0600`) and `homelab-worker-pull.timer`.
 - **Escalate:** If a worker repeatedly fails pull convergence after network and bucket access are restored, file an issue with the failure code and check IDs (never credentials or raw logs).
 
+- `PULL_DEPLOYMENT_READ_FAILED`: verify bucket access and the current deployment document. Republish with manager converge if the pointer is corrupt.
+- `PULL_STATUS_READ_FAILED`: the worker's report could not be read or validated. Restore bucket access and check the next timer run.
+- `PULL_NEVER_REPORTED`: the bucket has no report for the worker. Run targeted converge on the manager to bootstrap it.
+- `PULL_VERIFICATION_STALE`: more than two drift verification intervals have passed. Check worker connectivity and the timer journal. On the manager run `homelab converge --node ID` to reinstall the declared timer over SSH.
+- `FLEET_MANAGER_SSH_AUTH_FAILED`: the manager answered SSH and rejected authentication. Bootstrap directly from the fleet project on the macOS manager with `homelab converge`. Restore authorized SSH access for subsequent hand-offs.
+- `SCHEDULE_RELEASE_INSTALL_FAILED`: the following schedule could not stage the published release. Check registry connectivity. The next tick retries.
+- `SCHEDULE_RELEASE_INVALID`: the staged package lacks valid release provenance or a usable entry point. Restore the pinned schedule from the project with `homelab converge --schedule enable --apply --yes`.
+- `SCHEDULE_RELEASE_CONVERGE_FAILED`: inspect the candidate's converge report in the schedule log. Correct the reported failure and retry, or enable the pinned schedule from the project.
 - `DEPLOYMENT_BUCKET_NOT_CONFIGURED`: no storage bucket is configured under `state` in `fleet.json`, so no deployment could be published for pull-based workers. Configure `state` in `fleet.json` and rerun converge. **Needs a person.**
 - `DEPLOYMENT_PUBLISH_FAILED`: uploading the revision bundle, deployment manifest or current pointer to the fleet bucket failed. Verify bucket credentials and connectivity with `homelab state`, then rerun converge.
 - `WORKER_PULL_TIMEOUT`: an enrolled worker did not report convergence for the published deployment before the wait deadline. Check its connectivity and `journalctl -u homelab-worker-pull` on the worker; it will catch up automatically once reachable.

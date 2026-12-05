@@ -124,6 +124,39 @@ Feature: Workers automatically pull the approved deployment from the bucket
         | worker-three | parked    |
         | worker-four  | pending   |
 
+    Scenario: A stopped timer goes stale on the same deployment and a bucket read error is distinct
+      Given a pull bucket and a worker "worker-one"
+      And the manager published revision "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa" with config '{"version":3}'
+      And worker "worker-one" has already reconciled at "2026-12-01T10:00:00Z"
+      And the status object for "worker-two" cannot be read
+      When the timer has stopped and the overview for "worker-one,worker-two,worker-three" is inspected at "2026-12-01T12:01:00Z"
+      Then the pull overview counts are:
+        | worker       | state      |
+        | worker-one   | stale      |
+        | worker-two   | unreadable |
+        | worker-three | pending    |
+
     Scenario: Worker bucket serialization prefers dedicated worker credentials over manager keys
       When a worker bucket is serialized with dedicated worker credentials
       Then the serialized worker bucket holds the dedicated worker credentials and not the manager credentials
+
+  Rule: The manager can follow published releases on its schedule
+
+    Scenario: A second release reaches an online worker and an offline worker catches up when it returns
+      Given a pull bucket
+      And the following schedule ticks with published version "1.0.0" at revision "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      And worker "worker-one" reconciles
+      And worker "worker-two" reconciles
+      And the following schedule ticks with published version "1.1.0" at revision "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+      When worker "worker-one" reconciles
+      Then worker "worker-one" reported status "converged" for revision "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+      And worker "worker-two" reported status "converged" for revision "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      And worker "worker-two" reconciles
+      And worker "worker-two" reported status "converged" for revision "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+
+    Scenario: A failed install preserves the verified deployment for recovery
+      Given a pull bucket
+      And the following schedule ticks with published version "1.1.0" at revision "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+      When the next release installation fails
+      Then the schedule reports "SCHEDULE_RELEASE_INSTALL_FAILED"
+      And the current pointer names revision "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"

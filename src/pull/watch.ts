@@ -1,7 +1,9 @@
 import { readCurrentPointer, readWorkerStatus, type PullStore } from './store';
 
+import { staleVerification } from './types';
+
 export interface WorkerPullOverview {
-  state: 'converged' | 'failed' | 'parked' | 'pending';
+  state: 'converged' | 'failed' | 'parked' | 'pending' | 'stale' | 'unreadable';
   revision: string | null;
   verifiedAt?: string;
   failureCode?: string;
@@ -20,14 +22,45 @@ export interface FleetPullOverview {
  */
 export async function inspectPullFleet(
   store: PullStore,
-  workerIds: string[]
+  workerIds: string[],
+  now = new Date()
 ): Promise<FleetPullOverview | null> {
-  const pointer = await readCurrentPointer(store).catch(() => null);
+  const pointer = await readCurrentPointer(store);
   if (!pointer) return null;
   const entries = await Promise.all(
     workerIds.map(async (id): Promise<[string, WorkerPullOverview]> => {
-      const status = await readWorkerStatus(store, id).catch(() => null);
-      if (!status) return [id, { state: 'pending', revision: null }];
+      let status;
+      try {
+        status = await readWorkerStatus(store, id);
+      } catch {
+        return [
+          id,
+          {
+            state: 'unreadable',
+            revision: null,
+            failureCode: 'PULL_STATUS_READ_FAILED',
+          },
+        ];
+      }
+      if (!status)
+        return [
+          id,
+          {
+            state: 'pending',
+            revision: null,
+            failureCode: 'PULL_NEVER_REPORTED',
+          },
+        ];
+      if (staleVerification(status.verifiedAt, now))
+        return [
+          id,
+          {
+            state: 'stale',
+            revision: status.revision,
+            verifiedAt: status.verifiedAt,
+            failureCode: 'PULL_VERIFICATION_STALE',
+          },
+        ];
       if (status.deploymentId !== pointer.deploymentId) {
         return [
           id,
@@ -58,10 +91,19 @@ export async function inspectPullFleet(
 }
 
 export function formatPullOverview(overview: FleetPullOverview): string {
-  const counts = { converged: 0, failed: 0, parked: 0, pending: 0 };
+  const counts = {
+    converged: 0,
+    failed: 0,
+    parked: 0,
+    pending: 0,
+    stale: 0,
+    unreadable: 0,
+  };
   for (const entry of Object.values(overview.workers)) counts[entry.state]++;
   const parts = [
     `${counts.converged} converged`,
+    ...(counts.stale ? [`${counts.stale} stale`] : []),
+    ...(counts.unreadable ? [`${counts.unreadable} unreadable`] : []),
     ...(counts.pending ? [`${counts.pending} pending`] : []),
     ...(counts.failed ? [`${counts.failed} failed`] : []),
     ...(counts.parked ? [`${counts.parked} parked`] : []),

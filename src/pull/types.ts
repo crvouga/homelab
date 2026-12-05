@@ -3,6 +3,18 @@ import { z } from 'zod';
 import { cleanCheck, MAX_CONVERGENCE_CHECKS, validCheck } from '../protocol';
 import type { Check } from '../types';
 
+import policy from '../../ansible/ubuntu/policy.json';
+
+export function staleVerification(
+  verifiedAt: string,
+  now = new Date()
+): boolean {
+  return (
+    now.getTime() - Date.parse(verifiedAt) >
+    2 * policy.pullAgent.driftCheckMinutes * 60_000
+  );
+}
+
 export const DEPLOYMENTS_PREFIX = 'deployments';
 export const CURRENT_DEPLOYMENT_OBJECT = `${DEPLOYMENTS_PREFIX}/current.json`;
 export const BUNDLES_PREFIX = `${DEPLOYMENTS_PREFIX}/bundles`;
