@@ -187,11 +187,12 @@ Then(
 function answers(
   world: FleetSyncWorld,
   exitCode: number,
-  stdout: string
+  stdout: string,
+  stderr = ''
 ): void {
   world.spawn = async (command) => {
     world.spawned.push(command);
-    return { exitCode, stdout };
+    return { exitCode, stdout, stderr };
   };
 }
 
@@ -215,6 +216,10 @@ Given(
     answers(world, code, '');
   }
 );
+
+Given('SSH denies the hand-off with {string}', (world, stderr: string) => {
+  answers(world, 255, '', stderr);
+});
 
 Given('a hand-off would fail the scenario', (world) => {
   world.spawn = forbid(world, 'hand off to the manager');

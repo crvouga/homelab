@@ -288,10 +288,18 @@ When(
   async (world, list: string) => {
     world.overview = await inspectPullFleet(
       world.ensureBucket(),
-      list.split(',').map((s) => s.trim())
+      list.split(',').map((s) => s.trim()), new Date('2026-12-01T10:02:00Z')
     );
   }
 );
+
+Given('the status object for {string} cannot be read', (world, id: string) => {
+  mkdirSync(join(world.bucketDir!, 'workers', id, 'status.json'), {recursive: true});
+});
+
+When('the timer has stopped and the overview for {string} is inspected at {string}', async (world, list: string, at: string) => {
+  world.overview = await inspectPullFleet(world.ensureBucket(), list.split(','), new Date(at));
+});
 
 When(
   'a worker bucket is serialized with dedicated worker credentials',

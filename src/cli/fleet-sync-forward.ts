@@ -18,7 +18,7 @@ export const NO_FORWARD_ENV = 'PERSONAL_FLEET_NO_FORWARD';
 /** Streams the remote command: progress on stderr, the report on stdout. */
 export type ForwardSpawn = (
   command: string[]
-) => Promise<{ exitCode: number; stdout: string }>;
+) => Promise<{ exitCode: number; stdout: string; stderr?: string }>;
 
 export function forwardingDisabled(): boolean {
   return Boolean(process.env[NO_FORWARD_ENV]);
@@ -118,7 +118,7 @@ export async function forwardToManager(
   const spawnRemote = remote.spawn ?? spawnInherited;
   const { manager } = definition;
   process.stderr.write(
-    `converge runs on the manager; handing off to ${manager.id} over SSH…\n`
+    `converge runs on the manager; handing off over SSH…\n`
   );
   const result = await spawnRemote(
     managerCommand(definition, options, revision, remote)
@@ -131,7 +131,7 @@ export async function forwardToManager(
       /* Fall through to the structured failure below. */
     }
   }
-  const failure = handOffFailure(result.exitCode, definition, revision);
+  const failure = handOffFailure(result.exitCode, definition, revision, result.stderr);
   if (failure && !stdout) return failure;
   return {
     exitCode: result.exitCode,
@@ -146,9 +146,9 @@ export async function forwardToManager(
 function handOffFailure(
   exitCode: number,
   definition: FleetDefinition,
-  revision: string | undefined
+  revision: string | undefined,
+  stderr = ''
 ): CommandOutcome | null {
-  const { manager } = definition;
   const { repository } = definition.source;
   const failed = (code: string, error: string, more: object = {}) => ({
     exitCode: 1,
@@ -182,10 +182,13 @@ function handOffFailure(
       `The manager changed nothing: the revision's toolchain bootstrap is from before the rule that keeps a newer mise, so it would replace a newer one, and the homelab installed on the manager could not say which mise the workers run (it is from before that question, or the manager has none on its PATH). Run homelab converge on the manager itself once, with a current release, so that it can answer; or converge to a revision whose bootstrap keeps a newer mise (any release since that rule); or pass --allow-mise-downgrade to install the older mise on purpose.`,
       { revision: revision ?? null }
     );
+  if (exitCode === 255 && /permission denied \([^)]*\)|too many authentication failures|no supported authentication methods available/i.test(stderr))
+    return failed('FLEET_MANAGER_SSH_AUTH_FAILED',
+      'SSH authentication to the manager failed. Run homelab converge from the fleet project on the macOS manager to bootstrap the fleet, or restore the authorized SSH identity for hand-off.');
   if (exitCode === 255)
     return failed(
       'FLEET_MANAGER_UNREACHABLE',
-      `Could not reach the manager (${manager.id}) over SSH. Wake it, check Tailscale and SSH (Remote Login), or run converge on the manager directly.`
+      `Could not reach the manager over SSH. Wake it, check Tailscale and SSH (Remote Login), or run converge on the manager directly.`
     );
   return null;
 }
@@ -388,16 +391,22 @@ export function forwardedFlags(
 
 function spawnInherited(
   command: string[]
-): Promise<{ exitCode: number; stdout: string }> {
+): Promise<{ exitCode: number; stdout: string; stderr?: string }> {
   return new Promise((resolve) => {
     const child = spawn(command[0]!, command.slice(1), {
-      stdio: ['ignore', 'pipe', 'inherit'],
+      stdio: ['ignore', 'pipe', 'pipe'],
+      env: { ...process.env, LC_ALL: 'C' },
+    });
+    let stderr = '';
+    child.stderr.setEncoding('utf8').on('data', (chunk: string) => {
+      stderr = (stderr + chunk).slice(-8192);
+      process.stderr.write(chunk);
     });
     let stdout = '';
     child.stdout.setEncoding('utf8').on('data', (chunk: string) => {
       stdout += chunk;
     });
     child.on('error', () => resolve({ exitCode: 255, stdout: '' }));
-    child.on('close', (code) => resolve({ exitCode: code ?? 1, stdout }));
+    child.on('close', (code) => resolve({ exitCode: code ?? 1, stdout, stderr }));
   });
 }

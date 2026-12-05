@@ -1,3 +1,4 @@
+import { staleVerification } from '../pull/watch';
 import { sshArgs } from '../ssh';
 import { sshConnectivity } from '../ssh-health';
 import { managerCustomizations } from '../state/t3-customizations';
@@ -214,6 +215,7 @@ export async function selected(
       ...rebootOptions(options),
       store,
       published: () => publishedManifest,
+      targeted: Boolean(options.node?.length),
       wait: options.wait !== false,
       waitTimeoutMs: waitTimeoutMs(options.waitTimeout),
     })
@@ -473,6 +475,7 @@ function deployWithMonitoring(
     force?: boolean;
     store: PullStore | null;
     published: () => WorkerDeploymentManifest | null;
+    targeted: boolean;
     wait: boolean;
     waitTimeoutMs: number;
   }
@@ -590,10 +593,15 @@ async function waitForPulledWorker(
   store: PullStore,
   node: FleetNode,
   manifest: WorkerDeploymentManifest,
-  ui: { progress: SyncProgress; wait: boolean; waitTimeoutMs: number }
+  ui: { targeted: boolean; progress: SyncProgress; wait: boolean; waitTimeoutMs: number }
 ): Promise<NodeReport | null> {
-  const prior = await readWorkerStatus(store, node.id).catch(() => null);
-  if (!prior) return null;
+  let prior;
+  try {
+    prior = await readWorkerStatus(store, node.id);
+  } catch {
+    return {node: node.id, checks: [{id: 'worker:pull-sync', status:'fail', summary:'PULL_STATUS_READ_FAILED', remedy: {action:'Verify bucket read access and the worker status document.'}}]};
+  }
+  if (!prior || (ui.targeted && staleVerification(prior.verifiedAt))) return null;
   if (!ui.wait) {
     return {
       node: node.id,

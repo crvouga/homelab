@@ -315,6 +315,15 @@ Feature: converge started on a worker is handed to the manager
       And the report has:
         | code | FLEET_MANAGER_UNREACHABLE |
 
+    Scenario: A manager that rejected authentication gives a manager-side bootstrap remedy
+      Given SSH denies the hand-off with "private-target: Permission denied (publickey)."
+      When "converge --dry-run --json" at revision "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa" is handed to the manager
+      Then the command exits with 1
+      And the report has:
+        | code | FLEET_MANAGER_SSH_AUTH_FAILED |
+      And the report mentions "from the fleet project on the macOS manager"
+      And the report does not mention "private-target"
+
     Scenario: A test can never reach the real manager
       Given nothing stands in for the SSH connection to the manager
       When "converge" at revision "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa" is handed to the manager
