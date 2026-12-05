@@ -220,6 +220,25 @@ assert int((group / 'memory.peak').read_text()) <= cap
         subprocess.run(ssh + [f'systemctl --user stop {unit} {QUIET} {runaway_unit}'], capture_output=True, timeout=10)
 
 
+def test_pull_user_bus(ssh):
+    """Run a user-manager probe inside the installed system service."""
+    run(ssh + ["""set -eu
+unit=homelab-worker-pull.service
+drop=/run/systemd/system/$unit.d
+sudo mkdir -p "$drop"
+cleanup() {
+  sudo rm -f "$drop/90-test-user-bus.conf"
+  sudo systemctl daemon-reload
+}
+trap cleanup EXIT
+printf '%s\n' '[Service]' 'ExecStart=' 'ExecStart=/usr/bin/systemctl --user is-active basic.target' |
+  sudo tee "$drop/90-test-user-bus.conf" >/dev/null
+sudo systemctl daemon-reload
+sudo systemctl start "$unit"
+"""])
+    print('Worker pull system service reached the development user manager', flush=True)
+
+
 def test_io_guard(ssh):
     """Give one disposable block device slow writes while SSH and another session stay live."""
     quiet = 't3code-quiet.scope'
@@ -368,6 +387,7 @@ ssh_keys:
         command = "cd baseline && ansible-playbook baseline.yml --extra-vars '" + json.dumps({'development_user': 'fleettest', 'development_uid': 1000, 'development_home': HOME, 'tailscale_address': '100.64.0.2', 'ssh_port': 22, 'worker_exposure': EXPOSURE, 'worker_tool_profiles': ['web']}) + "'"
         first = run(ssh + [command])
         (ROOT / 'first-apply.log').write_text(first.stdout + first.stderr)
+        test_pull_user_bus(ssh)
         if DESKTOP and not SOAK_SECONDS:
             setup = run(ssh + [fixture_setup])
             (ROOT / 'fixture-before-reboot.log').write_text(setup.stdout + setup.stderr)

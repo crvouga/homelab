@@ -47,6 +47,10 @@ When(
   }
 );
 
+Then('the resource remedy includes {string}', (world, detail: string) => {
+  expect(world.checks[0]?.remedy?.action).toContain(detail);
+});
+
 When('the worker pressure interventions are inspected', async (world) => {
   world.checks = [await pressureEvents(world.run)];
 });

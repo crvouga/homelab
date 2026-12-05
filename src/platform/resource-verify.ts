@@ -37,10 +37,20 @@ function sliceBytes(mib: number, percent: number): number {
   return Math.floor((mib * percent) / 100) * MIB;
 }
 
-const AGENT_LIMIT_OVERRIDDEN = [
-  'AGENT_LIMIT_OVERRIDDEN',
-  'Run converge to restore the aggregate and per-server T3 agent limits and the per-user task cap, then inspect higher-priority drop-ins if the check still fails.',
-] as [string, string];
+function limitFailure(detail: string): [string, string] {
+  return [
+    'AGENT_LIMIT_OVERRIDDEN',
+    detail +
+      '. Run converge to restore the declared limits, then inspect higher-priority drop-ins if the check still fails.',
+  ];
+}
+
+// Only numeric limits and systemd's infinity sentinel may leave the probe.
+function measuredLimit(value: string | undefined): string {
+  return value && /^(?:[0-9]{1,20}|infinity)$/.test(value)
+    ? value
+    : 'unavailable';
+}
 
 type AgentSliceLimits = typeof policy.resourceSafety.agentSlice;
 
@@ -48,30 +58,18 @@ function memTotalMiB(stdout: string): number {
   return Math.floor(Number(/^MemTotal:\s+(\d+) kB$/m.exec(stdout)?.[1]) / 1024);
 }
 
-function sameNumbers(
+function limitMismatch(
+  unit: string,
   fields: Record<string, string>,
   expected: Record<string, number>
-): boolean {
-  return Object.entries(expected).every(
-    ([key, value]) => Number(fields[key]) === value
-  );
-}
-
-/** Every `systemctl show` block has each expected property. */
-function blocksMatch(
-  stdout: string,
-  expected: Record<string, number>
-): boolean {
-  return stdout
-    .trim()
-    .split(/\n\s*\n/)
-    .filter((block) => block.trim())
-    .every((block) =>
-      Object.entries(expected).every(([key, value]) => {
-        const found = new RegExp(`^${key}=(.*)$`, 'm').exec(block)?.[1];
-        return Number(found) === value;
-      })
-    );
+): [string, string] | undefined {
+  for (const [key, value] of Object.entries(expected)) {
+    if (Number(fields[key]) !== value)
+      return limitFailure(
+        `${unit} ${key} expected ${value}, observed ${measuredLimit(fields[key])}`
+      );
+  }
+  return undefined;
 }
 
 function pressureAuto(stdout: string): boolean {
@@ -85,7 +83,7 @@ function pressureAuto(stdout: string): boolean {
 async function ancestorTasks(
   run: Runner,
   limits: AgentSliceLimits
-): Promise<boolean> {
+): Promise<[string, string] | undefined> {
   const [parent, login] = await Promise.all([
     run([
       'systemctl',
@@ -102,12 +100,16 @@ async function ancestorTasks(
       `user-${userInfo().uid}.slice`,
     ]),
   ]);
-  return (
-    parent.ok &&
-    tasksAdmit(parent.stdout, limits.tasks) &&
-    login.ok &&
-    tasksAdmit(login.stdout, limits.userTasksMax)
-  );
+  for (const [unit, result, floor] of [
+    ['app-t3code.slice', parent, limits.tasks],
+    ['user slice', login, limits.userTasksMax],
+  ] as const) {
+    if (!result.ok || !tasksAdmit(result.stdout, floor))
+      return limitFailure(
+        `${unit} TasksMax expected at least ${floor}, observed ${measuredLimit(result.ok ? /^TasksMax=(.*)$/m.exec(result.stdout)?.[1] : undefined)}`
+      );
+  }
+  return undefined;
 }
 
 /** A running per-server slice must match the thread budget. None running passes. */
@@ -123,16 +125,24 @@ async function serverSlices(
     '--property=MemoryHigh,MemoryMax,TasksMax',
     'app-t3code-agents-*.slice',
   ]);
-  if (!shown.ok) return AGENT_LIMIT_OVERRIDDEN;
+  if (!shown.ok)
+    return limitFailure(
+      'Per-server slice limits could not be read from the user manager'
+    );
   if (!shown.stdout.trim()) return undefined;
   const expected = {
     MemoryHigh: sliceBytes(mib, limits.threadHighPercent),
     MemoryMax: sliceBytes(mib, limits.threadMaxPercent),
     TasksMax: limits.tasks,
   };
-  return blocksMatch(shown.stdout, expected)
-    ? undefined
-    : AGENT_LIMIT_OVERRIDDEN;
+  for (const block of shown.stdout.trim().split(/\n\s*\n/)) {
+    const fields = Object.fromEntries(
+      block.split('\n').map((line) => line.split('='))
+    );
+    const mismatch = limitMismatch('Per-server slice', fields, expected);
+    if (mismatch) return mismatch;
+  }
+  return undefined;
 }
 
 /** A failure code and remedy, or undefined when the probe passes. */
@@ -268,21 +278,26 @@ const agentsBounded: Probe = async (run) => {
     't3code-codex-*.scope',
     '--property=MemoryMax,MemoryMin',
   ]);
-  const fields = scopes.stdout.trim().split('\n').filter(Boolean);
-  if (
-    !scopes.ok ||
-    fields.some(
-      (line) =>
-        (line.startsWith('MemoryMax=') && line !== 'MemoryMax=infinity') ||
-        (line.startsWith('MemoryMin=') &&
-          Number(line.slice('MemoryMin='.length)) <
-            policy.resourceSafety.agentTool.providerReserveMiB * MIB)
+  if (!scopes.ok)
+    return limitFailure(
+      'Shared provider scope limits could not be read from the user manager'
+    );
+  const reserve = policy.resourceSafety.agentTool.providerReserveMiB * MIB;
+  for (const line of scopes.stdout.trim().split('\n')) {
+    const [key, raw] = line.split('=');
+    const value = measuredLimit(raw);
+    if (key === 'MemoryMax' && value !== 'infinity')
+      return limitFailure(
+        `Shared provider scope MemoryMax expected infinity, observed ${value}`
+      );
+    if (
+      key === 'MemoryMin' &&
+      !(Number(value) >= reserve || value === 'infinity')
     )
-  )
-    return [
-      'AGENT_LIMIT_OVERRIDDEN',
-      'Run homelab converge to migrate existing shared Codex scopes and remove stale property overrides. Verify a fresh Bash command enters a homelab-tool scope before heavy work.',
-    ];
+      return limitFailure(
+        `Shared provider scope MemoryMin expected at least ${reserve}, observed ${value}`
+      );
+  }
   return undefined;
 };
 
@@ -324,20 +339,21 @@ const agentSliceBounded: Probe = async (run) => {
     return ['AGENT_PRESSURE_KILL_ENABLED', PRESSURE_POLICY_REMEDY];
   const mib = memTotalMiB(memory.stdout);
   const limits = policy.resourceSafety.agentSlice;
-  if (
-    !memory.ok ||
-    !sameNumbers(fields, {
-      MemoryHigh: sliceBytes(mib, limits.highPercent),
-      MemoryMax: sliceBytes(mib, limits.maxPercent),
-      MemorySwapMax: limits.swapMiB * MIB,
-      TasksMax: limits.tasks,
-      CPUWeight: limits.weight,
-      IOWeight: limits.weight,
-    })
-  )
-    return AGENT_LIMIT_OVERRIDDEN;
-  if (!(await ancestorTasks(run, limits))) return AGENT_LIMIT_OVERRIDDEN;
-  return serverSlices(run, mib, limits);
+  if (!memory.ok || !Number.isFinite(mib))
+    return limitFailure('Worker memory size could not be measured');
+  const mismatch = limitMismatch('app-t3code-agents.slice', fields, {
+    MemoryHigh: sliceBytes(mib, limits.highPercent),
+    MemoryMax: sliceBytes(mib, limits.maxPercent),
+    MemorySwapMax: limits.swapMiB * MIB,
+    TasksMax: limits.tasks,
+    CPUWeight: limits.weight,
+    IOWeight: limits.weight,
+  });
+  return (
+    mismatch ??
+    (await ancestorTasks(run, limits)) ??
+    serverSlices(run, mib, limits)
+  );
 };
 
 const swapActive: Probe = async (run) => {

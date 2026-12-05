@@ -93,6 +93,12 @@ Feature: A worker's memory and disk guards are measured where they run
     Then the check warns
     And the summary of the check is "In the last 24 hours the pressure guard stopped 0 workloads (CPU: 0, I/O: 0, memory: 0, unknown cause: 0). Dry runs: 0. Unclassified historical records: 0. The sustained-pressure marker is absent. systemd-oomd agent kills: 0. Kernel shared-provider OOM kills: 1."
 
+  Scenario: A stale provider limit identifies the property and its measured value
+    Given the command "systemctl --user show t3code-codex-*.scope …" prints MemoryMax=9192091648
+    When the resource safety of the worker whose home is "/home/fixture" is measured
+    Then the summary of the check is "AGENT_LIMIT_OVERRIDDEN"
+    And the resource remedy includes "Shared provider scope MemoryMax expected infinity, observed 9192091648"
+
   Scenario: A guarded worker with headroom passes
     When the resource safety of the worker whose home is "/home/fixture" is measured
     Then the check passes
