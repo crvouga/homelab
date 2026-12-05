@@ -161,3 +161,10 @@ Feature: Workers automatically pull the approved deployment from the bucket
       When the next release installation fails
       Then the schedule reports "SCHEDULE_RELEASE_INSTALL_FAILED"
       And the current pointer names revision "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+
+    Scenario: No-wait publication still reports an already known worker failure
+      Given a pull bucket
+      And the manager published revision "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa" with config '{"version":3}'
+      And worker "worker-one" reported "failed" for the current deployment
+      When the manager checks worker "worker-one" without waiting
+      Then the no-wait pull check reports failure "BASELINE_FAILED"

@@ -20,7 +20,7 @@ import {
   writeWorkerStatus,
   type PullStore,
 } from '../pull/store';
-import type { WorkerDeploymentManifest } from '../pull/types';
+import type { WorkerDeploymentManifest, WorkerPullStatus } from '../pull/types';
 import { serializeWorkerBucket } from '../pull/worker-bucket';
 import { IDES } from '../ide';
 import { enabled, workerChecks } from '../ide/orchestrate';
@@ -73,7 +73,11 @@ import {
   type Runner,
 } from '../types';
 import { diagnostic } from '../diagnostics';
-import type { DeployNode, ManagerReport } from '../manager-sync';
+import type {
+  DeployNode,
+  ManagerReport,
+  WorkerDeployment,
+} from '../manager-sync';
 import type { FleetSyncOptions } from './fleet-sync';
 import type { Settings } from './settings';
 import type { CommandOutcome } from './contracts';
@@ -253,14 +257,25 @@ export async function selected(
   return outcome(report, planFingerprint, started);
 }
 
-function enforceParity(
+export function enforceParity(
   definition: FleetDefinition,
   report: ManagerReport,
   apply: boolean
 ) {
   if (!definition.softwarePolicy) return;
   report.versionParity = measureParity(definition, report);
-  if (apply && !report.versionParity.complete) report.ok = false;
+  const pendingPulls = new Set(
+    report.nodes
+      .filter((node) => node.verificationPending)
+      .map((node) => node.node)
+  );
+  if (
+    apply &&
+    report.versionParity.nodes.some(
+      (node) => node.pending.length > 0 && !pendingPulls.has(node.node)
+    )
+  )
+    report.ok = false;
 }
 
 /** Called after recording deployment and the bucket's final evidence. */
@@ -437,6 +452,7 @@ function recordNodeReleases(
   workspace: string
 ): void {
   for (const node of report.nodes) {
+    if (node.verificationPending) continue;
     const revision = node.appliedRevision ?? node.desiredRevision;
     const current = revision === release.revision;
     node.homelab = {
@@ -589,7 +605,7 @@ async function publishForWorkers(
   }
 }
 
-async function waitForPulledWorker(
+export async function waitForPulledWorker(
   store: PullStore,
   node: FleetNode,
   manifest: WorkerDeploymentManifest,
@@ -599,7 +615,7 @@ async function waitForPulledWorker(
     wait: boolean;
     waitTimeoutMs: number;
   }
-): Promise<NodeReport | null> {
+): Promise<WorkerDeployment | null> {
   let prior;
   try {
     prior = await readWorkerStatus(store, node.id);
@@ -621,13 +637,19 @@ async function waitForPulledWorker(
   if (!prior || (ui.targeted && staleVerification(prior.verifiedAt)))
     return null;
   if (!ui.wait) {
+    if (
+      prior.deploymentId === manifest.id &&
+      (!prior.ok || !staleVerification(prior.verifiedAt))
+    )
+      return pulledWorkerReport(node, manifest, prior);
     return {
       node: node.id,
+      verificationPending: true,
       checks: [
         {
           id: 'worker:pull-sync',
           status: 'pass',
-          summary: `Deployment ${manifest.id.slice(0, 12)} published; worker will pull on its next scheduled tick.`,
+          summary: `Deployment ${manifest.id.slice(0, 12)} published; worker verification pending.`,
         },
       ],
     };
@@ -653,6 +675,14 @@ async function waitForPulledWorker(
       ],
     };
   }
+  return pulledWorkerReport(node, manifest, reported);
+}
+
+function pulledWorkerReport(
+  node: FleetNode,
+  manifest: WorkerDeploymentManifest,
+  reported: WorkerPullStatus
+): NodeReport {
   return {
     node: node.id,
     checks: [

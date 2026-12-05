@@ -239,16 +239,24 @@ function verdictText(
   failing: boolean,
   options: OutputOptions
 ) {
+  if (failing) return c.red.bold(`${options.color ? '✖ ' : ''}ACTION REQUIRED`);
+  if (report.acceptance?.failOnWarning && !report.acceptance.accepted)
+    return c.yellow.bold('WARNING POLICY FAILED');
+  if (!report.ok) return c.red.bold('ACTION REQUIRED');
+  return successfulVerdict(c, report, options);
+}
+
+function successfulVerdict(
+  c: ChalkInstance,
+  report: ManagerReport,
+  options: OutputOptions
+) {
+  if (report.nodes.some((node) => node.verificationPending))
+    return c.green.bold('PUBLISHED — WORKER VERIFICATION PENDING');
+  if (report.applied && report.acceptance?.warnings)
+    return c.yellow.bold('CONVERGED WITH WARNINGS');
   const badge = options.color ? '✔ ' : '';
-  return failing
-    ? c.red.bold(`${options.color ? '✖ ' : ''}ACTION REQUIRED`)
-    : report.acceptance?.failOnWarning && !report.acceptance.accepted
-      ? c.yellow.bold('WARNING POLICY FAILED')
-      : report.applied && report.acceptance?.warnings
-        ? c.yellow.bold('CONVERGED WITH WARNINGS')
-        : report.applied
-          ? c.green.bold(`${badge}CONVERGED`)
-          : c.green.bold(`${badge}PREVIEW OK`);
+  return c.green.bold(badge + (report.applied ? 'CONVERGED' : 'PREVIEW OK'));
 }
 
 function grid(

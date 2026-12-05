@@ -121,6 +121,10 @@
         "properties": {
           "node": { "type": "string" },
           "role": { "enum": ["manager", "worker"] },
+          "verificationPending": {
+            "const": true,
+            "description": "The no-wait publication succeeded and this worker has not supplied fresh verification."
+          },
           "reachability": {
             "enum": ["online", "offline", "missing", "conflict", "unknown"]
           },
