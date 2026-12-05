@@ -80,11 +80,24 @@ Feature: Workers automatically pull the approved deployment from the bucket
       Then the reconcile outcome is "deferred-canary"
       And no local commands ran during the reconcile
 
+    Scenario Outline: Other workers defer when the canary verification is <reason>
+      Given a pull bucket and a worker "worker-two"
+      And the manager published revision "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa" with canary "worker-one"
+      And worker "worker-one" reported "<status>" for the current deployment
+      When worker "worker-two" reconciles at "<time>"
+      Then the reconcile outcome is "deferred-canary"
+      And no local commands ran during the reconcile
+
+      Examples:
+        | reason | status    | time                 |
+        | parked | parked    | 2026-12-01T10:02:00Z |
+        | stale  | converged | 2026-12-02T10:02:00Z |
+
     Scenario: A non-canary worker proceeds once the canary reports converged
       Given a pull bucket and a worker "worker-two"
       And the manager published revision "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa" with canary "worker-one"
       And worker "worker-one" reported "converged" for the current deployment
-      When worker "worker-two" reconciles
+      When worker "worker-two" reconciles at "2026-12-01T10:02:00Z"
       Then the reconcile outcome is "applied"
       And worker "worker-two" reported status "converged" for the current deployment
 
@@ -135,6 +148,15 @@ Feature: Workers automatically pull the approved deployment from the bucket
         | worker-one   | stale      |
         | worker-two   | unreadable |
         | worker-three | pending    |
+
+    Scenario: A worker verification dated in the future is stale
+      Given a pull bucket and a worker "worker-one"
+      And the manager published revision "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa" with config '{"version":3}'
+      And worker "worker-one" has already reconciled at "2026-12-02T10:00:00Z"
+      When the timer has stopped and the overview for "worker-one" is inspected at "2026-12-01T10:00:00Z"
+      Then the pull overview counts are:
+        | worker     | state |
+        | worker-one | stale |
 
     Scenario: Worker bucket serialization prefers dedicated worker credentials over manager keys
       When a worker bucket is serialized with dedicated worker credentials

@@ -9,10 +9,8 @@ export function staleVerification(
   verifiedAt: string,
   now = new Date()
 ): boolean {
-  return (
-    now.getTime() - Date.parse(verifiedAt) >
-    2 * policy.pullAgent.driftCheckMinutes * 60_000
-  );
+  const age = now.getTime() - Date.parse(verifiedAt);
+  return !(age >= 0 && age <= 2 * policy.pullAgent.driftCheckMinutes * 60_000);
 }
 
 export const DEPLOYMENTS_PREFIX = 'deployments';
@@ -50,12 +48,12 @@ export interface DeploymentSpec {
   revision: string;
   sourceRepository: string;
   config: string;
-  clientSettings?: string;
+  clientSettings?: string | undefined;
   restartBusy: boolean;
   allowMiseDowngrade: boolean;
   parkedWorkers: string[];
-  canary?: string;
-  targetWorkers?: string[];
+  canary?: string | undefined;
+  targetWorkers?: string[] | undefined;
   bundleSha256: string;
 }
 
@@ -115,26 +113,7 @@ const DeploymentManifestSchema = z
       (m.clientSettingsSha256 !== undefined &&
         sha256Hex(m.clientSettings) === m.clientSettingsSha256)
   )
-  .refine(
-    (m) =>
-      m.id ===
-      computeDeploymentId({
-        revision: m.revision,
-        sourceRepository: m.sourceRepository,
-        config: m.config,
-        ...(m.clientSettings !== undefined
-          ? { clientSettings: m.clientSettings }
-          : {}),
-        restartBusy: m.restartBusy,
-        allowMiseDowngrade: m.allowMiseDowngrade,
-        parkedWorkers: m.parkedWorkers,
-        ...(m.canary !== undefined ? { canary: m.canary } : {}),
-        ...(m.targetWorkers !== undefined
-          ? { targetWorkers: m.targetWorkers }
-          : {}),
-        bundleSha256: m.bundleSha256,
-      })
-  );
+  .refine((m) => m.id === computeDeploymentId(m));
 
 const CheckSchema = z.custom<Check>((value) => validCheck(value));
 
