@@ -110,7 +110,12 @@ Then('the seed joins with {string}', (world, argument: string) => {
   const joined = commands(world).find((line) =>
     line.startsWith('tailscale up')
   );
-  expect(joined?.split(' ')).toContain(argument);
+  const tokens = joined
+    ?.split(' ')
+    .map((token) =>
+      token.startsWith("'") && token.endsWith("'") ? token.slice(1, -1) : token
+    );
+  expect(tokens).toContain(argument);
 });
 
 Given('ssh-keygen makes the host key {string}', (world, key: string) => {
@@ -179,7 +184,14 @@ Then('the seed is cloud-init user data where:', (world, table: DataTable) => {
 });
 
 const commands = (world: FleetSyncWorld) =>
-  (userData(world)['runcmd'] as string[][]).map((command) => command.join(' '));
+  (userData(world)['runcmd'] as string[][]).flatMap((command) =>
+    command[0] === 'sh' && command[1] === '-ec' && command[2]
+      ? command[2]
+          .split('\n')
+          .map((line) => line.trim())
+          .filter(Boolean)
+      : [command.join(' ')]
+  );
 
 Then(
   'the seed installs the Tailscale version ansible\\/ubuntu\\/policy.json pins',
@@ -187,9 +199,15 @@ Then(
     const policy = JSON.parse(
       readFileSync(join(ROOT, 'ansible/ubuntu/policy.json'), 'utf8')
     ) as { tailscale: { version: string; keySha256: string } };
-    expect(commands(world)).toContain(
-      `apt-get install --yes tailscale=${policy.tailscale.version}`
-    );
+    expect(
+      commands(world).some(
+        (line) =>
+          line ===
+            `apt-get install --yes tailscale=${policy.tailscale.version}` ||
+          line ===
+            `apt-get install --yes 'tailscale=${policy.tailscale.version}'`
+      )
+    ).toBe(true);
     expect(
       commands(world).some((line) => line.includes(policy.tailscale.keySha256))
     ).toBe(true);

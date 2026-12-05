@@ -84,6 +84,8 @@
           - '--working-directory={{ worker_checkout }}/ansible/ubuntu'
           - '--setenv=ANSIBLE_CONFIG={{ worker_checkout }}/ansible/ansible.cfg'
           - --setenv=HOME=/root
+          - /usr/bin/flock
+          - '{{ home }}/.local/share/personal/fleet/remote-operation.lock'
           - /usr/bin/ansible-playbook
           - tailscale.yml
           - --extra-vars

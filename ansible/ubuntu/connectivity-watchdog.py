@@ -125,27 +125,36 @@ def is_container(detect_virt_command):
         return False
 
 
-def restart_network_services(systemctl, ip_command):
+def restart_network_services(systemctl, ip_command, force_network_manager=False):
     restarted = []
-    if not has_default_route(ip_command):
-        for unit in ('NetworkManager.service', 'systemd-networkd.service'):
-            try:
-                active = subprocess.run(
-                    [*systemctl, 'is-enabled', unit],
-                    capture_output=True,
-                    text=True,
-                    timeout=10,
-                )
-                if active.returncode == 0:
-                    subprocess.run(
-                        [*systemctl, 'restart', unit],
+    if force_network_manager or not has_default_route(ip_command):
+        chosen = None
+        for probe in ('is-active', 'is-enabled'):
+            for unit in ('NetworkManager.service', 'systemd-networkd.service'):
+                try:
+                    check = subprocess.run(
+                        [*systemctl, probe, unit],
                         capture_output=True,
-                        timeout=30,
+                        text=True,
+                        timeout=10,
                     )
-                    restarted.append(unit)
-                    break
+                    if check.returncode == 0:
+                        chosen = unit
+                        break
+                except (OSError, subprocess.SubprocessError):
+                    continue
+            if chosen:
+                break
+        if chosen:
+            try:
+                subprocess.run(
+                    [*systemctl, 'restart', chosen],
+                    capture_output=True,
+                    timeout=30,
+                )
+                restarted.append(chosen)
             except (OSError, subprocess.SubprocessError):
-                continue
+                pass
     try:
         subprocess.run(
             [*systemctl, 'restart', 'tailscaled.service'],

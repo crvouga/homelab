@@ -124,6 +124,7 @@ export async function installNativeT3(): Promise<void> {
   const directory = join(root, artifact.name);
   if (!existsSync(directory)) {
     const staging = join(root, `${artifact.name}.staging`);
+    rmSync(staging, { recursive: true, force: true });
     mkdirSync(staging, { recursive: true, mode: 0o700 });
     try {
       if (

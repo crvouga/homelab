@@ -14,7 +14,7 @@ It reads a code by where it stands, never by the word it ends with. The CLI
 proxy documents the codes of its own commands in
 [its README](../cliproxy/README.md); the ones converge reports are here.
 
-There are 491 codes; 112 need a person.
+There are 492 codes; 113 need a person.
 
 ## Bootstrap of a new or returning worker
 
@@ -211,6 +211,7 @@ runaway, write `1` to that agent scope’s `cgroup.kill`.
 - `FIREWALL_TAILNET_UNVERIFIED`: the tailnet path did not answer a new probe after the rules loaded; the previous rules were restored.
 - `FIREWALL_UNMANAGED_CONFLICT`: `/etc/personal-fleet/firewall.nft` exists without the fleet's marker. **Needs a person.**
 - `SSH_HARDENING_OVERRIDDEN`: `sshd -T` still allows passwords or root login: an earlier fragment or a Match block wins. **Needs a person.**
+- `SSH_NO_KEY_AUTH_LOCKOUT_REFUSED`: neither `authorized_keys` nor native Tailscale SSH is configured, so converge refused to disable password authentication to prevent SSH lockout. **Needs a person.**
 - `WORKER_AGENT_LISTENER_UNRESTRICTED`: a process an agent started (in its `t3code-<agent>-<id>.scope`), such as a development server, listens beyond loopback and the tailnet outside the allow-list. It is no fleet service and converge does not change it; it warns or fails by `otherListeners`. Have the agent bind it to `127.0.0.1` or stop it, or declare its port in `publicPorts`; it ends with the agent session.
 - `WORKER_EXPOSURE_UNOBSERVED`: the addresses, sockets or firewall could not be read with `sudo -n`.
 - `WORKER_FIREWALL_INACTIVE`: the fleet firewall is not loaded.

@@ -92,7 +92,9 @@ export class PullWorld extends World {
       if (command[0] === 'git' && command[1] === '-C') {
         const dir = command[2]!;
         const sub = command[3];
-        const rev = dir.split('/').at(-1)!;
+        const base = dir.split('/').at(-1)!;
+        const unpackMatch = /^\.unpack-([a-f0-9]{40})-/.exec(base);
+        const rev = unpackMatch ? unpackMatch[1]! : base;
         if (sub === 'init') {
           mkdirSync(join(dir, '.git'), { recursive: true });
           return ok();
@@ -198,6 +200,7 @@ When(
               bin: 'cli.mjs',
             })
           );
+          writeFileSync(join(root, 'cli.mjs'), '');
           return true;
         }
         expect(args.slice(2)).toEqual([

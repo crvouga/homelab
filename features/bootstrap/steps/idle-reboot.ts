@@ -26,6 +26,7 @@ const worker = part((world) => {
     required: join(directory, 'reboot-required'),
     uptime: join(directory, 'uptime'),
     lock: join(directory, 'lock-frontend'),
+    operationLock: join(directory, 'remote-operation.lock'),
     state: join(directory, 'statev2.sqlite'),
     database: undefined as Database | undefined,
     said: '',
@@ -92,6 +93,24 @@ Given('the package manager is busy', async (world) => {
   expect(new TextDecoder().decode(first.value)).toContain('held');
 });
 
+Given('a fleet operation holds its lock', async (world) => {
+  const { operationLock } = worker(world);
+  const holder = Bun.spawn(
+    [
+      'python3',
+      '-I',
+      '-c',
+      "import fcntl, sys, time\nh = open(sys.argv[1], 'a')\nfcntl.flock(h, fcntl.LOCK_EX)\nprint('held', flush=True)\ntime.sleep(60)",
+      operationLock,
+    ],
+    { stdout: 'pipe' }
+  );
+  world.defer(() => holder.kill());
+  const reader = holder.stdout.getReader();
+  const first = await reader.read();
+  expect(new TextDecoder().decode(first.value)).toContain('held');
+});
+
 When(
   /^the idle reboot runs, wanting (\d+) minutes of uptime and (\d+) minutes without an agent turn$/,
   (world, uptime: string, quiet: string) => {
@@ -117,6 +136,8 @@ When(
         state.uptime,
         '--dpkg-lock',
         state.lock,
+        '--operation-lock',
+        state.operationLock,
         '--reboot-command',
         state.reboot,
       ],

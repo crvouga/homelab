@@ -58,7 +58,10 @@ function directoryPullStore(root: string): PullStore {
     readBytes: (key) =>
       readFile(pathOf(key))
         .then((buf) => new Uint8Array(buf))
-        .catch(() => null),
+        .catch((error: NodeJS.ErrnoException) => {
+          if (error.code === 'ENOENT') return null;
+          throw error;
+        }),
     writeText: (key, text) => write(key, text),
     writeBytes: (key, bytes) => write(key, bytes),
   };
@@ -122,7 +125,8 @@ export async function publishDeployment(
   const bundleSha256 = spec.bundleSha256 ?? sha256Hex(spec.bundleBytes);
   const bundleKey = bundleObjectKey(spec.revision);
   let bundleUploaded = false;
-  if (!(await store.exists(bundleKey))) {
+  const existingBundle = await store.readBytes(bundleKey);
+  if (!existingBundle || sha256Hex(existingBundle) !== bundleSha256) {
     await store.writeBytes(
       bundleKey,
       spec.bundleBytes,
@@ -132,7 +136,10 @@ export async function publishDeployment(
   }
   const manifest = buildDeploymentManifest({ ...spec, bundleSha256 }, now);
   const manifestKey = manifestObjectKey(manifest.id);
-  if (!(await store.exists(manifestKey))) {
+  const existingManifest = parseDeploymentManifest(
+    await store.readText(manifestKey)
+  );
+  if (existingManifest?.id !== manifest.id) {
     await store.writeText(
       manifestKey,
       JSON.stringify(manifest, null, 2) + '\n',

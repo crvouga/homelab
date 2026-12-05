@@ -34,6 +34,38 @@
       - not ssh_owned_file.stat.exists or (ssh_previous.content | b64decode).startswith('# Managed by personal Fleet')
       - not ssh_hardening_file.stat.exists or (ssh_hardening_previous.content | b64decode).startswith('# Managed by personal Fleet')
     fail_msg: SSH_UNMANAGED_CONFIG_CONFLICT; review the existing fragment before adoption.
+- name: Inspect authorized SSH keys before disabling password authentication
+  ansible.builtin.stat:
+    path: '{{ development_home }}/.ssh/authorized_keys'
+  register: ssh_authorized_keys_stat
+- name: Read authorized SSH keys to verify non-password access remains available
+  ansible.builtin.slurp:
+    src: '{{ development_home }}/.ssh/authorized_keys'
+  when: ssh_authorized_keys_stat.stat.exists
+  register: ssh_authorized_keys_content
+  no_log: true
+- name: Inspect native Tailscale SSH state as an alternate non-password route
+  ansible.builtin.command:
+    argv: [tailscale, debug, prefs]
+  changed_when: false
+  check_mode: false
+  failed_when: false
+  register: ssh_tailscale_prefs
+  no_log: true
+- name: Refuse to disable password authentication without an authorized key or Tailscale SSH
+  ansible.builtin.assert:
+    that:
+      - >-
+        (ssh_authorized_keys_stat.stat.exists and
+         (ssh_authorized_keys_content.content | b64decode).splitlines()
+         | map('trim')
+         | reject('equalto', '')
+         | reject('match', '^#')
+         | list | length > 0)
+        or
+        (ssh_tailscale_prefs.rc == 0 and
+         (ssh_tailscale_prefs.stdout | from_json).RunSSH | default(false) | bool)
+    fail_msg: SSH_NO_KEY_AUTH_LOCKOUT_REFUSED; add an SSH public key to authorized_keys (or enable native Tailscale SSH) before disabling password authentication.
 - name: Stage and validate forwarding and authentication policy while preserving listeners
   block:
     - name: Write forwarding-only owned fragment

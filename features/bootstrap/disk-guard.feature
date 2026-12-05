@@ -68,3 +68,12 @@ Feature: The disk guard stops a runaway writer before a worker's disk is full
     And since the guard last looked, every service wrote 0 MiB
     When the guard looks
     Then "personal-fleet-disk-gc.service" is chosen, having written 10 MiB
+
+  Scenario: An interactive SSH session is never stopped when the disk is below its floor
+    Given these services have written to disk since they started:
+      | service                          | written |
+      | user-1000.slice/session-12.scope | 5 MiB   |
+    And the disk is below its floor of free space
+    And since the guard last looked, "session-12.scope" wrote 50 MiB and every other service 0 MiB
+    When the guard looks
+    Then no service is chosen

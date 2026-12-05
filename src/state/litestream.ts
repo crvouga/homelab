@@ -38,7 +38,7 @@ function binary(run: Runner, install: boolean): Promise<string | null> {
   if (known) return known;
   const found = locate().then(async (path) => {
     if (path || !install) return path;
-    await run(['mise', 'install', 'litestream'], {
+    await run(['mise', 'install', '--locked', 'litestream'], {
       ...options,
       timeoutMs: 180_000,
     });

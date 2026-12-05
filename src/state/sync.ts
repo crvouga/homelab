@@ -182,11 +182,24 @@ interface Observation {
   remote: Remote | null;
 }
 
+function readLocalHead(
+  database: string,
+  tolerateCorrupt: boolean
+): Head | null {
+  try {
+    return readHead(database);
+  } catch (error) {
+    if (tolerateCorrupt && !(error instanceof StateNewerError)) return null;
+    throw error;
+  }
+}
+
 async function observe(
   context: StateContext,
-  install = true
+  install = true,
+  tolerateCorruptLocal = false
 ): Promise<Observation> {
-  const local = readHead(databasePath(context.root));
+  const local = readLocalHead(databasePath(context.root), tolerateCorruptLocal);
   const { bucket } = context;
   if (!bucket) return { standing: 'local-only', local, remote: null };
   const remote = await fetchRemote({ ...context, bucket }, install);
@@ -246,7 +259,7 @@ async function observed(
   context: StateContext,
   force: boolean
 ): Promise<Standing> {
-  const observation = await observe(context);
+  const observation = await observe(context, true, force);
   try {
     return adopt(context, observation, force);
   } finally {

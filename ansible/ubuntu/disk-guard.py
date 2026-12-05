@@ -45,12 +45,23 @@ def leaf_writes(root):
     return writes
 
 
+def protected_cgroup(path):
+    """Never kill interactive SSH/login sessions or init."""
+    parts = Path(path).parts
+    return any(
+        part == 'init.scope' or (part.startswith('session-') and part.endswith('.scope'))
+        for part in parts
+    )
+
+
 def choose_victim(previous, current, low, threshold):
     """The top active writer below the reserve; threshold is a legacy argument."""
     if not low or not previous:
         return None
     best, best_delta = None, 0
     for path, total in current.items():
+        if protected_cgroup(path):
+            continue
         delta = total - previous.get(path, 0)
         if delta > best_delta:
             best, best_delta = path, delta

@@ -243,4 +243,4 @@ Feature: The bucket is the source of truth and a manager's copy is disposable
     Scenario: A change installs it
       Given manager "a" compared its copy with the bucket
       When manager "a" changes the configuration to "one"
-      Then "mise install litestream" was run
+      Then "mise install --locked litestream" was run

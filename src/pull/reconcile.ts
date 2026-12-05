@@ -211,6 +211,15 @@ async function ensureRevisionCheckout(
   const checkout = join(revisionsDir, manifest.revision);
   await mkdir(revisionsDir, { recursive: true, mode: 0o700 });
 
+  const revisionsInfo = await lstat(revisionsDir).catch(() => null);
+  if (revisionsInfo?.isSymbolicLink()) {
+    return { failure: checkoutFailure('SOURCE_CHECKOUT_CONFLICT') };
+  }
+  const checkoutInfo = await lstat(checkout).catch(() => null);
+  if (checkoutInfo?.isSymbolicLink()) {
+    return { failure: checkoutFailure('SOURCE_CHECKOUT_CONFLICT') };
+  }
+
   if (await isCleanCheckout(checkout, manifest.revision, options.run))
     return { checkout };
 
@@ -243,17 +252,25 @@ async function ensureRevisionCheckout(
   }
 
   const bundleFile = join(root, `pull-${randomUUID()}.bundle`);
+  const staging = join(
+    revisionsDir,
+    `.unpack-${manifest.revision}-${randomUUID()}`
+  );
   try {
     await writeFile(bundleFile, bytes, { mode: 0o600 });
     const failure = await unpackBundle(
-      checkout,
+      staging,
       bundleFile,
       manifest.revision,
       options.run
     );
-    return failure ? { failure } : { checkout };
+    if (failure) return { failure };
+    await rm(checkout, { recursive: true, force: true });
+    await rename(staging, checkout);
+    return { checkout };
   } finally {
     await unlink(bundleFile).catch(() => undefined);
+    await rm(staging, { recursive: true, force: true }).catch(() => undefined);
   }
 }
 
@@ -265,7 +282,7 @@ async function switchCurrentAndPrune(
   const revisionsDir = join(root, 'revisions');
   const link = join(root, 'current');
   const tmpLink = join(root, `current.${randomUUID()}.tmp`);
-  await symlink(join(revisionsDir, revision), tmpLink);
+  await symlink(join('revisions', revision), tmpLink);
   await rename(tmpLink, link);
 
   const entries = await readdir(revisionsDir).catch(() => []);
@@ -423,7 +440,10 @@ async function checkGates(
   if (manifest.targetWorkers && !manifest.targetWorkers.includes(options.node))
     return { action: 'skipped-scope', deploymentId: manifest.id };
   if (manifest.canary && manifest.canary !== options.node) {
-    const canaryStatus = await readWorkerStatus(options.store, manifest.canary);
+    const canaryStatus = await readWorkerStatus(
+      options.store,
+      manifest.canary
+    ).catch(() => null);
     const canaryReady =
       canaryStatus?.deploymentId === manifest.id &&
       canaryStatus.status === 'converged' &&
@@ -491,7 +511,6 @@ async function runLocalConverge(
     : timing.previous;
   if (ok && nextLocal) {
     await switchCurrentAndPrune(options.home, manifest.revision);
-    await writeLocalState(options.home, nextLocal);
   }
   const firstFail = checks.find(blocking);
   const status = buildStatus({
@@ -508,6 +527,9 @@ async function runLocalConverge(
     ...(firstFail ? { failureCode: firstFail.summary } : {}),
   });
   await writeWorkerStatus(options.store, status);
+  if (ok && nextLocal) {
+    await writeLocalState(options.home, nextLocal);
+  }
   return { action: 'applied', status };
 }
 

@@ -120,7 +120,10 @@ export function decide(
       reason:
         'No vX.Y.Z tag and nothing on npm yet: run `bun run bootstrap` once first.',
     };
-  const previous = tag ?? `v${published}`;
+  const previous =
+    tag && published && semver.gt(published, tag.slice(1))
+      ? `v${published}`
+      : (tag ?? `v${published}`);
   if (tag && git(['merge-base', '--is-ancestor', 'HEAD', tag]) !== null)
     return { release: false, reason: `HEAD is already in ${tag}.` };
   const log = git(['log', '--format=%B%x00', tag ? `${tag}..HEAD` : 'HEAD']);
@@ -154,7 +157,12 @@ function npmVersions(): string[] {
     encoding: 'utf8',
   });
   if (result.status !== 0) return [];
-  const versions: unknown = JSON.parse(result.stdout || '[]');
+  let versions: unknown;
+  try {
+    versions = JSON.parse(result.stdout || '[]');
+  } catch {
+    return [];
+  }
   return Array.isArray(versions)
     ? versions.filter((v): v is string => typeof v === 'string')
     : typeof versions === 'string'

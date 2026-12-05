@@ -5,12 +5,17 @@ import type { Check } from '../types';
 
 import policy from '../../ansible/ubuntu/policy.json';
 
+const MAX_FUTURE_SKEW_MS = policy.clock.failOffsetSeconds * 1000;
+
 export function staleVerification(
   verifiedAt: string,
   now = new Date()
 ): boolean {
   const age = now.getTime() - Date.parse(verifiedAt);
-  return !(age >= 0 && age <= 2 * policy.pullAgent.driftCheckMinutes * 60_000);
+  return !(
+    age >= -MAX_FUTURE_SKEW_MS &&
+    age <= 2 * policy.pullAgent.driftCheckMinutes * 60_000
+  );
 }
 
 export const DEPLOYMENTS_PREFIX = 'deployments';
@@ -73,7 +78,9 @@ export function computeDeploymentId(spec: DeploymentSpec): string {
       allowMiseDowngrade: spec.allowMiseDowngrade,
       parkedWorkers: [...spec.parkedWorkers].sort(),
       canary: spec.canary ?? null,
-      targetWorkers: spec.targetWorkers ? [...spec.targetWorkers].sort() : null,
+      targetWorkers: spec.targetWorkers?.length
+        ? [...spec.targetWorkers].sort()
+        : null,
       bundleSha256: spec.bundleSha256,
     })
   );

@@ -3,18 +3,10 @@
 # suites): the system libraries it loads, at the snapshot's exact versions,
 # and one pinned Chrome Headless Shell build. Applied to workers that select
 # the web tool profile; the launch below backs worker:browser.
-- name: Install the exact libraries headless Chromium loads
-  ansible.builtin.apt:
-    name: '{{ item.key }}={{ item.value }}'
-    state: present
-    lock_timeout: '{{ aptLockTimeoutSeconds }}'
-    allow_downgrade: false
-    allow_unauthenticated: false
-    fail_on_autoremove: true
-    policy_rc_d: 101
-  environment:
-    APT_CONFIG: /etc/personal-fleet/apt.conf
-  loop: '{{ browser.packages | dict2items }}'
+- name: Install the pinned libraries headless Chromium loads (keeping newer security updates)
+  ansible.builtin.include_tasks: install.yml
+  vars:
+    install_pins: '{{ browser.packages }}'
 - name: Name the headless shell build of this architecture
   ansible.builtin.set_fact:
     browser_build: "{{ browser.headlessShell['arm64' if ansible_facts.architecture == 'aarch64' else 'amd64'] }}"

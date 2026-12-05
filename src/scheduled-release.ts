@@ -2,7 +2,7 @@
 // Each tick stages the registry release separately so a failed install or
 // converge leaves the installed scheduler available for retry or recovery.
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve, sep } from 'node:path';
 import {
@@ -23,7 +23,17 @@ export async function followRelease(
   execute: Execute
 ): Promise<string | null> {
   const prefix = mkdtempSync(join(tmpdir(), 'homelab-release-'));
+  const cleanup = () => {
+    rmSync(prefix, { recursive: true, force: true });
+  };
+  const onSignal = () => {
+    cleanup();
+    process.exit(1);
+  };
+  process.once('SIGINT', onSignal);
+  process.once('SIGTERM', onSignal);
   try {
+    writeFileSync(join(prefix, 'package.json'), '{"private":true}\n', 'utf8');
     const installed = await execute(
       installReleaseCommand(prefix, name, 'latest'),
       'install'
@@ -34,10 +44,12 @@ export async function followRelease(
     if (
       candidate.name !== name ||
       !publishedRelease(candidate) ||
-      !candidate.bin ||
-      !resolve(root, candidate.bin).startsWith(root + sep)
+      !candidate.bin
     )
       return 'SCHEDULE_RELEASE_INVALID';
+    const realRoot = realpathSync(root);
+    const realBin = realpathSync(resolve(root, candidate.bin));
+    if (!realBin.startsWith(realRoot + sep)) return 'SCHEDULE_RELEASE_INVALID';
     const ok = await execute(
       [
         ...scheduledCommand(candidate, candidate.revision!, prefix).slice(1),
@@ -50,7 +62,9 @@ export async function followRelease(
   } catch {
     return 'SCHEDULE_RELEASE_INVALID';
   } finally {
-    rmSync(prefix, { recursive: true, force: true });
+    process.off('SIGINT', onSignal);
+    process.off('SIGTERM', onSignal);
+    cleanup();
   }
 }
 
@@ -60,7 +74,7 @@ if (import.meta.main) {
     async (args, stage) =>
       spawnSync(args[0]!, args.slice(1), {
         stdio: stage === 'install' ? 'ignore' : 'inherit',
-        ...(stage === 'install' ? { timeout: 120_000 } : {}),
+        timeout: stage === 'install' ? 120_000 : 1_800_000,
       }).status === 0
   );
   if (code) {

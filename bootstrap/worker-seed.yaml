@@ -31,35 +31,15 @@ write_files:
     permissions: '0600'
     content: "${AUTH_KEY}\n"
 runcmd:
-  - [visudo, -cf, '/etc/sudoers.d/personal-fleet-${USER}']
-  - [
-      curl,
-      --fail,
-      --silent,
-      --show-error,
-      --location,
-      --output,
-      /usr/share/keyrings/tailscale-archive-keyring.gpg,
-      'https://pkgs.tailscale.com/stable/ubuntu/${CODENAME}.noarmor.gpg',
-    ]
-  - [
-      sh,
-      -c,
-      "echo '${TAILSCALE_KEY_SHA256}  /usr/share/keyrings/tailscale-archive-keyring.gpg' | sha256sum -c -",
-    ]
-  - [
-      sh,
-      -c,
-      "echo 'deb [signed-by=/usr/share/keyrings/tailscale-archive-keyring.gpg] https://pkgs.tailscale.com/stable/ubuntu ${CODENAME} main' > /etc/apt/sources.list.d/tailscale.list",
-    ]
-  - [apt-get, update]
-  - [apt-get, install, --yes, 'tailscale=${TAILSCALE_VERSION}']
-  - [
-      tailscale,
-      up,
-      '--auth-key=file:/run/homelab/tailnet-auth-key',
-      '--hostname=${HOSTNAME}',
-      '--login-server=${LOGIN_SERVER}',
-      '--ssh=false',
-    ]
-  - [rm, -f, /run/homelab/tailnet-auth-key]
+  - - sh
+    - -ec
+    - |
+      trap 'rm -f /run/homelab/tailnet-auth-key' EXIT
+      visudo -cf '/etc/sudoers.d/personal-fleet-${USER}'
+      curl --fail --silent --show-error --location --output /usr/share/keyrings/tailscale-archive-keyring.gpg 'https://pkgs.tailscale.com/stable/ubuntu/${CODENAME}.noarmor.gpg'
+      echo '${TAILSCALE_KEY_SHA256}  /usr/share/keyrings/tailscale-archive-keyring.gpg' | sha256sum -c -
+      echo 'deb [signed-by=/usr/share/keyrings/tailscale-archive-keyring.gpg] https://pkgs.tailscale.com/stable/ubuntu ${CODENAME} main' > /etc/apt/sources.list.d/tailscale.list
+      apt-get update
+      apt-get install --yes 'tailscale=${TAILSCALE_VERSION}'
+      tailscale up --auth-key=file:/run/homelab/tailnet-auth-key '--hostname=${HOSTNAME}' '--login-server=${LOGIN_SERVER}' --ssh=false
+      rm -f /run/homelab/tailnet-auth-key
