@@ -1,0 +1,33 @@
+---
+- name: Declare disk read limits for the aggregate T3 agent slice
+  ansible.builtin.copy:
+    dest: /etc/systemd/user/app-t3code-agents.slice.d/65-homelab-read-limits.conf
+    owner: root
+    group: root
+    mode: '0644'
+    content: |
+      # Managed by personal converge.
+      [Slice]
+      IOReadBandwidthMax=/dev/block/{{ worker_agent_read_device.stdout }} {{ worker_agent_read_limits.bytesPerSecond }}
+      IOReadIOPSMax=/dev/block/{{ worker_agent_read_device.stdout }} {{ worker_agent_read_limits.iops }}
+  when: worker_agent_read_limits | length > 0
+  register: agent_read_policy
+
+- name: Remove the managed disk read limits when the declaration is removed
+  ansible.builtin.file:
+    path: /etc/systemd/user/app-t3code-agents.slice.d/65-homelab-read-limits.conf
+    state: absent
+  when: worker_agent_read_limits | length == 0
+  register: agent_read_removed
+
+- name: Load the disk read policy without restarting T3
+  become: true
+  become_user: '{{ development_user }}'
+  environment:
+    XDG_RUNTIME_DIR: '/run/user/{{ development_uid }}'
+  ansible.builtin.systemd_service:
+    scope: user
+    name: app-t3code-agents.slice
+    daemon_reload: true
+    state: '{{ "started" if worker_agent_read_limits | length > 0 else omit }}'
+  when: agent_read_policy.changed or agent_read_removed.changed or worker_agent_read_limits | length > 0

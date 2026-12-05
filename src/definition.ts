@@ -38,6 +38,11 @@ import {
 } from './agent-session-limit';
 import { parseTailnetConfig, type TailnetConfig } from './tailnet-control';
 
+export interface AgentReadLimits {
+  bytesPerSecond: number;
+  iops: number;
+}
+
 export interface MachineDefinition {
   id: string;
   /** A Host alias in the operator's own SSH configuration: an optional
@@ -56,6 +61,7 @@ export interface MachineDefinition {
   /** This worker's limit on agent sessions, over the fleet-wide
    * `worker.agentSessionLimit` (src/agent-session-limit.ts). */
   agentSessionLimit?: number;
+  agentReadLimits?: AgentReadLimits;
   /** Who restarts this machine after a power loss when it is a virtual
    * machine, such as "provider restarts instances"; shown with
    * worker:power-loss-recovery, which does not apply to one. */
@@ -482,6 +488,7 @@ function worker(value: unknown, path: string): MachineDefinition {
       'exposure',
       'features',
       'agentSessionLimit',
+      'agentReadLimits',
       'powerRecoveryNote',
       'labels',
       'billing',
@@ -540,6 +547,9 @@ function worker(value: unknown, path: string): MachineDefinition {
       ? {}
       : { features: features(fields['features'], `${path}.features`) }),
     ...sessionLimit(fields, path),
+    ...(fields['agentReadLimits'] === undefined
+      ? {}
+      : { agentReadLimits: agentReadLimits(fields['agentReadLimits'], `${path}.agentReadLimits`) }),
     ...(fields['powerRecoveryNote'] === undefined
       ? {}
       : {
@@ -552,6 +562,21 @@ function worker(value: unknown, path: string): MachineDefinition {
         }),
   };
 }
+function agentReadLimits(value: unknown, path: string): AgentReadLimits {
+  const fields = object(value, path);
+  keys(fields, ['bytesPerSecond', 'iops'], path);
+  return {
+    bytesPerSecond: readLimit(fields['bytesPerSecond'], `${path}.bytesPerSecond`, Number.MAX_SAFE_INTEGER),
+    iops: readLimit(fields['iops'], `${path}.iops`, 2 ** 32 - 2),
+  };
+}
+
+function readLimit(value: unknown, path: string, maximum: number): number {
+  return typeof value === 'number' && Number.isSafeInteger(value) && value >= 1 && value <= maximum
+    ? value
+    : fail(path, `a whole number from 1 to ${maximum}`, value);
+}
+
 /** A worker's own limit on agent sessions (src/agent-session-limit.ts). */
 function sessionLimit(
   fields: Record<string, unknown>,

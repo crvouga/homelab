@@ -32,6 +32,17 @@
           - ansible_facts.getent_passwd[development_user][1] | int == development_uid | int
           - ansible_facts.getent_passwd[development_user][4] == development_home
       tags: [always]
+    - name: Resolve the worker home disk before changing machine policy
+      ansible.builtin.command:
+        argv:
+          - /usr/bin/python3
+          - -IB
+          - '{{ playbook_dir }}/agent-read-device.py'
+          - '{{ development_home }}'
+      register: worker_agent_read_device
+      changed_when: false
+      check_mode: false
+      when: worker_agent_read_limits | default({}) | length > 0
     - name: Recover or refuse a broken package database
       ansible.builtin.import_tasks: tasks/dpkg.yml
     # Memory and disk safety must land even when the disk is nearly full.
@@ -93,6 +104,9 @@
       tags: [power]
     - name: Configure the development user
       ansible.builtin.import_tasks: tasks/user.yml
+    - name: Apply the declared T3 agent disk read limits
+      ansible.builtin.import_tasks: tasks/agent-read-limits.yml
+      when: worker_agent_read_limits is defined
     # After the user lingers: the limit is a unit of the user's own manager.
     - name: Hold or lift the declared agent session limit
       ansible.builtin.import_tasks: tasks/agent-session-limit.yml

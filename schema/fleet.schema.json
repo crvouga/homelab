@@ -220,6 +220,16 @@
               }
             }
           },
+          "agentReadLimits": {
+            "type": "object",
+            "description": "Aggregate T3 agent slice disk read limits for the block device backing the worker home.",
+            "additionalProperties": false,
+            "required": ["bytesPerSecond", "iops"],
+            "properties": {
+              "bytesPerSecond": { "type": "integer", "minimum": 1, "maximum": 9007199254740991 },
+              "iops": { "type": "integer", "minimum": 1, "maximum": 4294967294 }
+            }
+          },
           "agentSessionLimit": {
             "type": "integer",
             "minimum": 1,
