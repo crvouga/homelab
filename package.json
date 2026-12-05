@@ -46,7 +46,7 @@
     "test:vm-setup": "python3 -B -m unittest discover -s ansible/ubuntu/tests -p 'test_*.py'"
   },
   "dependencies": {
-    "@inquirer/prompts": "8.8.1",
+    "@inquirer/prompts": "8.8.2",
     "boxen": "9.0.0",
     "bun": "1.4.5",
     "chalk": "6.0.1",
