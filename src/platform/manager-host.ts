@@ -143,7 +143,9 @@ export const MACOS_MANAGER: ManagerHost = {
       docker === undefined
         ? item('docker-autostart-unverified', false, [
             '',
-            'Could not verify Docker Desktop autostart from its settings. Open Docker Desktop as the manager’s user and confirm Start at Login in Settings. If macOS denies access to the settings file, rerun converge from a signed-in session for that user with access to both Docker Desktop’s settings and GitHub authentication.',
+            process.env['HOMELAB_TRIGGER'] === 'schedule'
+              ? 'The scheduled manager could not read a boolean Start at Login setting. Confirm the setting in Docker Desktop. If macOS denied access, identify the responsible LaunchAgent executable using the TCC attribution log and authorize access to Docker Desktop’s settings for that executable. Run the installed LaunchAgent again to verify. See docs/manager-recovery.md, “Docker Desktop settings from a scheduled run”.'
+              : 'Could not verify Docker Desktop autostart from its settings. Open Docker Desktop as the manager’s user and confirm Start at Login in Settings. If macOS denies access to the settings file, rerun converge from a signed-in session for that user with access to both Docker Desktop’s settings and GitHub authentication.',
           ])
         : item('docker-autostart', docker, [
             'Docker Desktop starts at login, and with it the proxy and the hub.',

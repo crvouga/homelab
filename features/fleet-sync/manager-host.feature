@@ -95,6 +95,17 @@ Feature: The manager runs on a host behind one interface, and comes back by itse
         | unreadable |
         | missing    |
 
+    Scenario: A scheduled process that cannot verify Docker Desktop names the LaunchAgent permission setup
+      Given the macOS manager has everything that brings it back after a power cut
+      And the Docker Desktop settings file is unreadable
+      And the environment sets "HOMELAB_TRIGGER" to "schedule"
+      When the boot recovery of the macOS manager is measured
+      Then the check's status is "fail"
+      And the check's summary is "MANAGER_BOOT_RECOVERY_INCOMPLETE docker-autostart-unverified"
+      And the check's remedy contains "TCC attribution log"
+      And the check's remedy contains "Run the installed LaunchAgent again"
+      And the serialized check excludes the manager's home path
+
     Scenario Outline: <state> settings leave Docker Desktop autostart unverified
       Given the macOS manager has everything that brings it back after a power cut
       And the Docker Desktop settings contain '<settings>'
