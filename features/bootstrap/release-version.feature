@@ -56,6 +56,7 @@ Feature: The version a release publishes
         | tags                          | last    |
         | "v1.10.0", "v1.9.0", "v0.1.0" | v1.10.0 |
         | "v2-beta", "v1.0.0"           | v1.0.0  |
+        | "v02.0.0", "v1.0.0"           | v1.0.0  |
 
     Scenario: Without a tag there is no last release
       Given git lists no tags

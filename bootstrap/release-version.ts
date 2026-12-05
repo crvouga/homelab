@@ -25,6 +25,7 @@
 import { spawnSync } from 'node:child_process';
 import { appendFileSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import semver from 'semver';
 
 export interface Git {
   /** Run git and return stdout, or null when it exits non-zero. */
@@ -35,7 +36,12 @@ export type Decision =
   | { release: true; version: string; previous: string }
   | { release: false; reason: string; setup?: true };
 
-const TAG = /^v(\d+)\.(\d+)\.(\d+)$/;
+function releaseTag(tag: string): boolean {
+  const version = semver.valid(tag);
+  return (
+    version !== null && tag === `v${version}` && !semver.prerelease(version)
+  );
+}
 const BREAKING_SUBJECT = /^\w+(\([^)]*\))?!:/;
 const BREAKING_FOOTER = /^BREAKING[ -]CHANGE:/m;
 const FEATURE = /^feat(\([^)]*\))?:/;
@@ -54,23 +60,18 @@ export function bumpFor(messages: string[]): Bump {
 }
 
 export function bumpVersion(tag: string, bump: Bump): string {
-  const match = TAG.exec(tag);
-  if (!match) throw new Error(`Not a release tag: ${tag}`);
-  const [major, minor, patch] = match.slice(1).map(Number) as [
-    number,
-    number,
-    number,
-  ];
-  if (bump === 'major' && major > 0) return `${major + 1}.0.0`;
-  if (bump === 'patch') return `${major}.${minor}.${patch + 1}`;
-  return `${major}.${minor + 1}.0`;
+  if (!releaseTag(tag)) throw new Error(`Not a release tag: ${tag}`);
+  return semver.inc(
+    tag,
+    bump === 'major' && semver.major(tag) === 0 ? 'minor' : bump
+  )!;
 }
 
 function releaseTags(listed: string | null): string[] {
   return (listed ?? '')
     .split('\n')
     .map((tag) => tag.trim())
-    .filter((tag) => TAG.test(tag));
+    .filter(releaseTag);
 }
 
 export function latestTag(git: Git): string | null {
@@ -81,11 +82,10 @@ export function latestTag(git: Git): string | null {
 
 /** The newest stable `X.Y.Z` of these npm versions, or null. */
 export function newestPublished(versions: string[]): string | null {
-  const stable = versions
-    .filter((version) => TAG.test(`v${version}`))
-    .map((version) => version.split('.').map(Number) as number[]);
-  stable.sort((a, b) => b[0]! - a[0]! || b[1]! - a[1]! || b[2]! - a[2]!);
-  return stable[0]?.join('.') ?? null;
+  return semver.maxSatisfying(
+    versions.filter((v) => releaseTag(`v${v}`)),
+    '*'
+  );
 }
 
 /** Whether the release tag has its GitHub Release. */
@@ -123,8 +123,8 @@ export function decide(
   const previous = tag ?? `v${published}`;
   if (tag && git(['merge-base', '--is-ancestor', 'HEAD', tag]) !== null)
     return { release: false, reason: `HEAD is already in ${tag}.` };
-  const log =
-    git(['log', '--format=%B%x00', tag ? `${tag}..HEAD` : 'HEAD']) ?? '';
+  const log = git(['log', '--format=%B%x00', tag ? `${tag}..HEAD` : 'HEAD']);
+  if (log === null) throw new Error('Could not read release commit history.');
   const messages = log
     .split('\0')
     .map((message) => message.trim())

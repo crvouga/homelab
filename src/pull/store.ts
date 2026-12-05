@@ -1,7 +1,7 @@
-import { mkdir, readFile, stat } from 'node:fs/promises';
-import { dirname, join } from 'node:path';
+import { readFile, stat } from 'node:fs/promises';
+import { join } from 'node:path';
 import pWaitFor from 'p-wait-for';
-import writeFileAtomic from 'write-file-atomic';
+import { atomicWriteFile } from './atomic-write';
 import type { Bucket } from '../state/bucket';
 import {
   buildDeploymentManifest,
@@ -43,15 +43,8 @@ export function pullStore(bucket: Bucket | null): PullStore | null {
 
 function directoryPullStore(root: string): PullStore {
   const pathOf = (key: string) => join(root, key);
-  const write = async (key: string, data: string | Uint8Array) => {
-    const dest = pathOf(key);
-    await mkdir(dirname(dest), { recursive: true, mode: 0o700 });
-    await writeFileAtomic(
-      dest,
-      typeof data === 'string' ? data : Buffer.from(data),
-      { mode: 0o600 }
-    );
-  };
+  const write = (key: string, data: string | Uint8Array) =>
+    atomicWriteFile(pathOf(key), data);
   return {
     exists: async (key) =>
       stat(pathOf(key))

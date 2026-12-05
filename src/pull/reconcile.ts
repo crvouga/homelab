@@ -10,14 +10,15 @@ import {
   writeFile,
 } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
-import { dirname, join } from 'node:path';
+import { join } from 'node:path';
 import { randomUUID } from 'node:crypto';
-import writeFileAtomic from 'write-file-atomic';
+import { atomicWriteFile } from './atomic-write';
 import { z } from 'zod';
 import { cleanCheck, MAX_CONVERGENCE_CHECKS, validCheck } from '../protocol';
 import { blocking, type Check, type Runner } from '../types';
 import {
   parseLocalPullState,
+  staleVerification,
   sha256Hex,
   type LocalPullState,
   type WorkerDeploymentManifest,
@@ -63,19 +64,6 @@ const pullStatePath = (home: string): string =>
   join(fleetRoot(home), 'pull-state.json');
 const configDir = (home: string): string => join(home, '.config/homelab');
 
-async function atomicWriteFile(
-  path: string,
-  content: string | Uint8Array,
-  mode = 0o600
-): Promise<void> {
-  await mkdir(dirname(path), { recursive: true, mode: 0o700 });
-  await writeFileAtomic(
-    path,
-    typeof content === 'string' ? content : Buffer.from(content),
-    { mode }
-  );
-}
-
 async function readLocalState(home: string): Promise<LocalPullState | null> {
   const text = await readFile(pullStatePath(home), 'utf8').catch(() => null);
   return parseLocalPullState(text);
@@ -87,20 +75,19 @@ async function writeLocalState(
 ): Promise<void> {
   await atomicWriteFile(
     pullStatePath(home),
-    JSON.stringify(state, null, 2) + '\n',
-    0o600
+    JSON.stringify(state, null, 2) + '\n'
   );
 }
 
 async function isFastPathUpToDate(
   home: string,
   deploymentId: string,
-  now: Date,
+  timing: RunTiming,
   driftCheckIntervalMs: number
 ): Promise<boolean> {
-  const local = await readLocalState(home);
+  const local = timing.previous;
   if (!local || local.deploymentId !== deploymentId) return false;
-  const ageMs = now.getTime() - Date.parse(local.verifiedAt);
+  const ageMs = timing.startedMs - Date.parse(local.verifiedAt);
   if (Number.isNaN(ageMs) || ageMs < 0 || ageMs >= driftCheckIntervalMs)
     return false;
   const currentConfig = await readFile(
@@ -151,8 +138,8 @@ async function installWorkerConfig(
       }
     }
   }
-  await atomicWriteFile(target, config, 0o600);
-  await atomicWriteFile(recordPath, `${sent}\n`, 0o600);
+  await atomicWriteFile(target, config);
+  await atomicWriteFile(recordPath, `${sent}\n`);
   return null;
 }
 
@@ -356,7 +343,7 @@ async function ensureToolchain(
         },
       };
     }
-    await atomicWriteFile(readyFile, key, 0o600);
+    await atomicWriteFile(readyFile, key);
     return null;
   }
   if (!existsSync(join(checkout, 'node_modules'))) {
@@ -438,7 +425,10 @@ async function checkGates(
   if (manifest.canary && manifest.canary !== options.node) {
     const canaryStatus = await readWorkerStatus(options.store, manifest.canary);
     const canaryReady =
-      canaryStatus?.deploymentId === manifest.id && canaryStatus.ok;
+      canaryStatus?.deploymentId === manifest.id &&
+      canaryStatus.status === 'converged' &&
+      canaryStatus.ok &&
+      !staleVerification(canaryStatus.verifiedAt, timing.now());
     if (!canaryReady) {
       return {
         action: 'deferred-canary',
@@ -559,12 +549,17 @@ export async function reconcileWorker(
   const pointer = await readCurrentPointer(options.store);
   if (!pointer) return { action: 'no-deployment' };
 
+  const timing = {
+    startedMs,
+    now,
+    previous: await readLocalState(options.home),
+  };
   const upToDate =
     !options.force &&
     (await isFastPathUpToDate(
       options.home,
       pointer.deploymentId,
-      now(),
+      timing,
       driftMs
     ));
   if (upToDate) {
@@ -579,8 +574,6 @@ export async function reconcileWorker(
     options.store,
     pointer.deploymentId
   );
-  const previous = await readLocalState(options.home);
-  const timing: RunTiming = { startedMs, now, previous };
   if (!manifest || manifest.revision !== pointer.revision) {
     return reportInvalidManifest(options, pointer, timing);
   }
