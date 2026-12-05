@@ -41,6 +41,7 @@ export async function followRelease(
     const ok = await execute(
       [
         ...scheduledCommand(candidate, candidate.revision!, prefix).slice(1),
+        '--no-restart-busy',
         '--no-wait',
       ],
       'converge'

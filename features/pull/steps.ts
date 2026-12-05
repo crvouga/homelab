@@ -150,6 +150,7 @@ async function publishHelper(
   revision: string,
   options: {
     config?: string;
+    restartBusy?: boolean;
     parkedWorkers?: string[];
     canary?: string;
   } = {}
@@ -163,7 +164,7 @@ async function publishHelper(
     revision,
     sourceRepository: 'https://example.invalid/homelab.git',
     config: options.config ?? '{"version":3}',
-    restartBusy: true,
+    restartBusy: options.restartBusy ?? true,
     allowMiseDowngrade: false,
     parkedWorkers: options.parkedWorkers ?? [],
     ...(options.canary ? { canary: options.canary } : {}),
@@ -201,12 +202,15 @@ When(
           '--yes',
           '--non-interactive',
           '--json',
+          '--no-restart-busy',
           '--no-wait',
         ]);
         const manifest = JSON.parse(
           readFileSync(join(args[1]!, '../package.json'), 'utf8')
         );
-        await publishHelper(world, manifest.gitHead);
+        await publishHelper(world, manifest.gitHead, {
+          restartBusy: !args.includes('--no-restart-busy'),
+        });
         return true;
       }
     );
@@ -222,6 +226,13 @@ When('the next release installation fails', async (world) => {
       return false;
     }
   );
+});
+
+Then('the published deployment preserves busy T3 turns', async (world) => {
+  const store = world.ensureBucket();
+  const pointer = await readCurrentPointer(store);
+  const manifest = await readDeploymentManifest(store, pointer!.deploymentId);
+  expect(manifest?.restartBusy).toBe(false);
 });
 
 Then('the schedule reports {string}', (world, code: string) => {
