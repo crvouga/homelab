@@ -227,7 +227,10 @@ Converge migrates the existing slice drop-ins and removes persistent and
 runtime `systemctl set-property` overrides for the declared agent slice
 properties, including pressure mode and its old threshold, on both aggregate
 and existing thread slices. It clears swap-cap overrides on `app.slice`
-and removes a task cap on `app-t3code.slice`
+and watches for the aggregate memory and parent task overrides that T3 writes
+when its server starts or its memory budget changes. The watcher removes
+those runtime overrides as the worker user and reloads the user manager.
+Converge also removes a task cap on `app-t3code.slice`
 and on the designated user's `user-<uid>.slice` (a stale `TasksMax` there
 rejects forks for the whole login). It writes the declared per-user task cap
 in `user-.slice.d` and removes the `system.control` task cap, which would

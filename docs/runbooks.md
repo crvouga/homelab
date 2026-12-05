@@ -520,7 +520,7 @@ runaway, write `1` to that agent scope’s `cgroup.kill`.
 - **Escalate:** A defect of the release needs an issue in the homelab repository.
 
 - `AGENT_SLICE_MISSING`: the user manager cannot load the T3 agent slice. Check the T3 release and run converge.
-- `AGENT_LIMIT_OVERRIDDEN`: a higher-priority setting overrides an agent slice limit, a per-server slice is still on an older memory, swap or task cap, the application slice has a stale swap cap, `app-t3code.slice` allows fewer tasks than the agent budget, or the per-user slice's task cap is below the policy. Run converge and inspect the effective properties.
+- `AGENT_LIMIT_OVERRIDDEN`: a higher-priority setting overrides an agent slice limit, a per-server slice is still on an older memory, swap or task cap, the application slice has a stale swap cap, `app-t3code.slice` allows fewer tasks than the agent budget, or the per-user slice's task cap is below the policy. The check also fails when the runtime limit watcher is inactive. Run converge and inspect the effective properties and `systemctl status personal-fleet-agent-limits.path`.
 - `AGENT_MEMORY_LIMIT_MISSING`: agent memory limit missing.
 - `PROXY_RECONCILE_UNVERIFIED`: proxy reconcile unverified.
 

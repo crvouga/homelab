@@ -390,6 +390,55 @@
     daemon_reload: true
   when: app_budget.changed or agent_policy.changed or shared_provider_policy.changed or transient_limits.changed or agent_slices.changed or agent_overrides.changed
   failed_when: false
+# T3 writes runtime properties when its server starts and when RAM or swap
+# changes. Restore the managed drop-ins even between converge runs.
+- name: Watch the runtime slice properties written by T3
+  vars:
+    runtime_properties: '/run/user/{{ development_uid }}/systemd/user.control'
+    t3_overrides:
+      - app-t3code-agents.slice.d/50-MemoryHigh.conf
+      - app-t3code-agents.slice.d/50-MemoryMax.conf
+      - app-t3code.slice.d/50-TasksMax.conf
+      - app-t3code.slice.d/50-TasksMaxScale.conf
+  ansible.builtin.copy:
+    dest: '/etc/systemd/system/personal-fleet-agent-limits.{{ item.suffix }}'
+    content: '{{ item.content }}'
+    owner: root
+    group: root
+    mode: '0644'
+  loop:
+    - suffix: path
+      content: |
+        # Managed by personal converge.
+        [Unit]
+        Description=Watch T3 runtime overrides of the worker slice policy
+        [Path]
+        {% for override in t3_overrides %}
+        PathExists={{ runtime_properties }}/{{ override }}
+        {% endfor %}
+        [Install]
+        WantedBy=multi-user.target
+    - suffix: service
+      content: |
+        # Managed by personal converge.
+        [Unit]
+        Description=Restore the worker slice policy after T3 writes a runtime override
+        [Service]
+        Type=oneshot
+        User={{ development_user }}
+        Environment=XDG_RUNTIME_DIR=/run/user/{{ development_uid }}
+        ExecStart=/usr/bin/rm -f{% for override in t3_overrides %} {{ runtime_properties }}/{{ override }}{% endfor %}
+
+        ExecStart=/usr/bin/systemctl --user daemon-reload
+  loop_control:
+    label: '{{ item.suffix }}'
+  register: agent_limits_units
+- name: Enable live restoration of worker slice limits
+  ansible.builtin.systemd_service:
+    name: personal-fleet-agent-limits.path
+    daemon_reload: '{{ agent_limits_units.changed }}'
+    enabled: true
+    state: '{{ "restarted" if agent_limits_units.changed else "started" }}'
 - name: Run systemd-oomd
   ansible.builtin.systemd_service:
     name: systemd-oomd.service
