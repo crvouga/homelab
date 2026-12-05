@@ -201,8 +201,16 @@ print(json.dumps(dict(oom_policy=policy, oom_group=(group / 'memory.oom.group').
 assert policy == 'continue'
 assert (group / 'memory.oom.group').read_text().strip() == '0'
 before = int(dict(line.split() for line in (group / 'memory.events').read_text().splitlines())['oom_kill'])
-# Commit every page: calloc alone can reserve zero pages without charging the cgroup.
-child = subprocess.run(['python3', '-c', 'x = bytearray(128 * 1024 * 1024); x[::4096] = b"X" * (len(x) // 4096)'], timeout=30)
+# A scope inherits the SSH session's OOM protection. Only the disposable
+# allocator should be an eligible victim, as a real agent process is.
+allocate = '''from pathlib import Path
+adjustment = Path('/proc/self/oom_score_adj')
+adjustment.write_text('1000')
+assert adjustment.read_text().strip() == '1000'
+x = bytearray(128 * 1024 * 1024)
+x[::4096] = b"X" * (len(x) // 4096)
+'''
+child = subprocess.run(['python3', '-c', allocate], timeout=30)
 print(json.dumps(dict(child_returncode=child.returncode)), flush=True)
 assert child.returncode == -9, child.returncode
 after = int(dict(line.split() for line in (group / 'memory.events').read_text().splitlines())['oom_kill'])

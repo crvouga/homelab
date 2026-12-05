@@ -283,7 +283,7 @@ function registerSync({ program, defaults, complete }: Registration) {
     )
     .option(
       '--schedule <action>',
-      'Manager-only schedule: enable, pause, resume, disable, status'
+      'Manager-only schedule: enable (pinned), follow (latest published release), pause, resume, disable, status'
     )
     .option(
       '--only <scope>',

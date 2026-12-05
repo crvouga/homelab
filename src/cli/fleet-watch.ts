@@ -115,14 +115,25 @@ export async function fleetWatch(
     services.now(),
     notify?.repeatHours ?? 0
   );
+  const checks: Check[] = [];
   const [revision, pullStatus] = await Promise.all([
     services.revision?.().catch(() => null) ?? null,
-    services.pullStatus?.().catch(() => null) ?? null,
+    services.pullStatus?.().catch(() => {
+      checks.push({
+        id: 'worker:pull-sync',
+        status: 'fail',
+        summary: 'PULL_DEPLOYMENT_READ_FAILED',
+        remedy: {
+          action: 'Verify bucket access and the current deployment pointer.',
+        },
+      });
+      return null;
+    }) ?? null,
   ]);
   const seen = revisionSeen(previous, revision);
   const notifications = [...seen.notifications, ...health.notifications];
   const memory = { ...health.memory, ...seen.remembered };
-  const checks: Check[] = [];
+  checks.push(...pullChecks(pullStatus));
   if (notify) {
     for (const notification of notifications)
       checks.push(
@@ -139,6 +150,38 @@ export async function fleetWatch(
   if (services.autoPark) checks.push(...(await services.autoPark(reports)));
   checks.push(await heartbeat(services.store, JSON.stringify(memory)));
   return outcome(checks, notifications, revision, pullStatus);
+}
+
+function pullChecks(pullStatus: FleetPullOverview | null): Check[] {
+  const checks: Check[] = [];
+  for (const [node, report] of Object.entries(pullStatus?.workers ?? {})) {
+    checks.push({
+      id: 'worker:pull-sync',
+      status: ['converged', 'parked'].includes(report.state)
+        ? 'pass'
+        : report.state === 'pending'
+          ? 'warn'
+          : 'fail',
+      summary: `${node}: ${report.failureCode ?? report.state}`,
+      ...(['pending', 'stale'].includes(report.state)
+        ? {
+            remedy: {
+              action:
+                'Check the worker timer. From the manager, restore a missing timer over SSH.',
+              command: `homelab converge --node ${node}`,
+            },
+          }
+        : report.state === 'unreadable'
+          ? {
+              remedy: {
+                action:
+                  'Verify bucket read access and the worker status document.',
+              },
+            }
+          : {}),
+    });
+  }
+  return checks;
 }
 
 function unconfigured(status: 'warn' | 'fail'): Check {

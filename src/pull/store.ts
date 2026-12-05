@@ -11,6 +11,7 @@ import {
   parseCurrentPointer,
   parseDeploymentManifest,
   parseWorkerStatus,
+  staleVerification,
   sha256Hex,
   workerStatusObjectKey,
   type CurrentDeploymentPointer,
@@ -56,7 +57,11 @@ function directoryPullStore(root: string): PullStore {
       stat(pathOf(key))
         .then((info) => info.isFile())
         .catch(() => false),
-    readText: (key) => readFile(pathOf(key), 'utf8').catch(() => null),
+    readText: (key) =>
+      readFile(pathOf(key), 'utf8').catch((error: NodeJS.ErrnoException) => {
+        if (error.code === 'ENOENT') return null;
+        throw error;
+      }),
     readBytes: (key) =>
       readFile(pathOf(key))
         .then((buf) => new Uint8Array(buf))
@@ -157,8 +162,13 @@ export async function publishDeployment(
 
 export const readCurrentPointer = async (
   store: PullStore
-): Promise<CurrentDeploymentPointer | null> =>
-  parseCurrentPointer(await store.readText(CURRENT_DEPLOYMENT_OBJECT));
+): Promise<CurrentDeploymentPointer | null> => {
+  const text = await store.readText(CURRENT_DEPLOYMENT_OBJECT);
+  const value = parseCurrentPointer(text);
+  if (text !== null && !value)
+    throw new Error('Invalid pull report in storage');
+  return value;
+};
 
 export const readDeploymentManifest = async (
   store: PullStore,
@@ -171,8 +181,13 @@ export const readDeploymentManifest = async (
 export const readWorkerStatus = async (
   store: PullStore,
   node: string
-): Promise<WorkerPullStatus | null> =>
-  parseWorkerStatus(await store.readText(workerStatusObjectKey(node)));
+): Promise<WorkerPullStatus | null> => {
+  const text = await store.readText(workerStatusObjectKey(node));
+  const value = parseWorkerStatus(text);
+  if (text !== null && !value)
+    throw new Error('Invalid pull report in storage');
+  return value;
+};
 
 export async function writeWorkerStatus(
   store: PullStore,
@@ -216,7 +231,10 @@ export async function waitForWorkers(
       );
       let canaryFailed = false;
       for (const { node, status } of fetched) {
-        if (status?.deploymentId === deploymentId) {
+        if (
+          status?.deploymentId === deploymentId &&
+          !staleVerification(status.verifiedAt)
+        ) {
           results.set(node, status);
           settled.add(node);
           options.onStatus?.(node, status);

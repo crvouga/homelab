@@ -288,10 +288,10 @@ Given(
 );
 
 When(
-  /^the schedule action "(enable|pause|resume|disable|status)" is requested (with|without) authorization$/,
+  /^the schedule action "(enable|follow|pause|resume|disable|status)" is requested (with|without) authorization$/,
   async (
     world,
-    action: 'enable' | 'pause' | 'resume' | 'disable' | 'status',
+    action: 'enable' | 'follow' | 'pause' | 'resume' | 'disable' | 'status',
     authorization: string
   ) => {
     world.outcome = await managerSchedule(

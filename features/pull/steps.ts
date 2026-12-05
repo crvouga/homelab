@@ -1,3 +1,4 @@
+import { followRelease } from '../../src/scheduled-release';
 import { expect } from 'bun:test';
 import {
   mkdirSync,
@@ -41,6 +42,8 @@ export class PullWorld extends World {
   store?: PullStore;
   workerHome?: string;
   workerId?: string;
+  workerHomes = new Map<string, string>();
+  releaseFailure: string | null = null;
   published?: PublishResult;
   previousDeploymentId?: string | undefined;
   outcome?: ReconcileOutcome;
@@ -62,13 +65,15 @@ export class PullWorld extends World {
 
   ensureWorker(id: string): string {
     this.workerId = id;
-    if (!this.workerHome) {
-      this.workerHome = mkdtempSync(join(tmpdir(), 'homelab-pull-worker-'));
-      this.defer(() =>
-        rmSync(this.workerHome!, { recursive: true, force: true })
-      );
+    let home = this.workerHomes.get(id);
+    if (!home) {
+      const created = mkdtempSync(join(tmpdir(), 'homelab-pull-worker-'));
+      this.defer(() => rmSync(created, { recursive: true, force: true }));
+      this.workerHomes.set(id, created);
+      home = created;
     }
-    return this.workerHome;
+    this.workerHome = home;
+    return home;
   }
 
   fakeRunner(): Runner {
@@ -165,6 +170,63 @@ async function publishHelper(
     bundleBytes,
   });
 }
+
+When(
+  'the following schedule ticks with published version {string} at revision {string}',
+  async (world, version: string, revision: string) => {
+    world.releaseFailure = await followRelease(
+      'homelab',
+      async (args, stage) => {
+        if (stage === 'install') {
+          expect(args.at(-1)).toBe('homelab@latest');
+          const root = join(
+            args[args.indexOf('--prefix') + 1]!,
+            'node_modules/homelab'
+          );
+          mkdirSync(root, { recursive: true });
+          writeFileSync(
+            join(root, 'package.json'),
+            JSON.stringify({
+              name: 'homelab',
+              version,
+              gitHead: revision,
+              bin: 'cli.mjs',
+            })
+          );
+          return true;
+        }
+        expect(args.slice(2)).toEqual([
+          'converge',
+          '--apply',
+          '--yes',
+          '--non-interactive',
+          '--json',
+          '--no-wait',
+        ]);
+        const manifest = JSON.parse(
+          readFileSync(join(args[1]!, '../package.json'), 'utf8')
+        );
+        await publishHelper(world, manifest.gitHead);
+        return true;
+      }
+    );
+    expect(world.releaseFailure).toBeNull();
+  }
+);
+
+When('the next release installation fails', async (world) => {
+  world.releaseFailure = await followRelease(
+    'homelab',
+    async (_args, stage) => {
+      expect(stage).toBe('install');
+      return false;
+    }
+  );
+});
+
+Then('the schedule reports {string}', (world, code: string) => {
+  expect(world.releaseFailure).toBe(code);
+});
 
 When(
   'the manager publishes revision {string} with config {string}',
@@ -288,7 +350,25 @@ When(
   async (world, list: string) => {
     world.overview = await inspectPullFleet(
       world.ensureBucket(),
-      list.split(',').map((s) => s.trim())
+      list.split(',').map((s) => s.trim()),
+      new Date('2026-12-01T10:02:00Z')
+    );
+  }
+);
+
+Given('the status object for {string} cannot be read', (world, id: string) => {
+  mkdirSync(join(world.bucketDir!, 'workers', id, 'status.json'), {
+    recursive: true,
+  });
+});
+
+When(
+  'the timer has stopped and the overview for {string} is inspected at {string}',
+  async (world, list: string, at: string) => {
+    world.overview = await inspectPullFleet(
+      world.ensureBucket(),
+      list.split(','),
+      new Date(at)
     );
   }
 );
