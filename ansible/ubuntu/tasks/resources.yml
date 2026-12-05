@@ -355,7 +355,7 @@
     path: '{{ item.path }}'
     state: absent
   loop: '{{ agent_override_files.files }}'
-  when: item.path is match('^.*/(?:app-t3code-agents(?:-[^/]*)?\\.slice|t3code-codex-[^/]+\\.scope)\\.d/50-[^/]+\\.conf$') or item.path is match('^.*/app-t3code\\.slice\\.d/50-TasksMax(?:Scale)?\\.conf$')
+  when: item.path is match('^.*/(?:app-t3code-agents(?:-[^/]*)?\\.slice|t3code-codex-[^/]+\\.scope)\\.d/50-[^/]+\\.conf$') or item.path is match('^.*/app-t3code\\.slice\\.d/50-TasksMax(?:Scale)?\\.conf$') or item.path is match('^.*/app\\.slice\\.d/50-MemorySwapMax\\.conf$')
   register: agent_overrides
 # These files outrank user-.slice.d. Putting TasksMax back into one of
 # them would hide the drop-in again, so this task only removes them.
@@ -604,6 +604,9 @@
     enabled: true
     state: started
   when: development_source is defined and disk_gc_source.stat.exists
+
+- name: Reap orphaned T3 worktree processes
+  ansible.builtin.import_tasks: worktree-reaper.yml
 
 - name: Install the agent pressure guard
   ansible.builtin.copy:

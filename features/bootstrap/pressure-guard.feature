@@ -6,10 +6,27 @@ Feature: A quiet session survives another workload's stalls
       | agents/thread.slice/t3code-claude-b.scope | 900    | 40   | 1                | 0      | 0           |
       | app-com-t3tools.scope                     | 1000   | 500  | 9                | 80     | 0           |
 
-  Scenario: Sustained memory pressure leaves sessions to their declared hard caps
+  Scenario: Sustained memory pressure requests settled-worktree cleanup once during cooldown
     Given host memory PSI is 80 percent
     When the guard samples host I/O PSI "0,0,0,0,0" every 10 seconds with 0 device bytes per second, threshold 50, duration 30 and cooldown 120
     Then it records 0 kills and only "none" receives a kill
+    And it makes 1 settled-worktree cleanup request
+
+  Scenario: A brief memory stall leaves worktree cleanup to the timer
+    Given host memory PSI is 80 percent
+    When the guard samples host I/O PSI "0,0,0" every 10 seconds with 0 device bytes per second, threshold 50, duration 30 and cooldown 120
+    Then it makes 0 settled-worktree cleanup requests
+
+  Scenario: Cleanup can be requested again if memory pressure outlasts the cooldown
+    Given host memory PSI is 80 percent
+    When the guard samples host I/O PSI "0,0,0,0,0,0" every 30 seconds with 0 device bytes per second, threshold 50, duration 30 and cooldown 120
+    Then it makes 2 settled-worktree cleanup requests
+
+  Scenario: A dry run never starts worktree cleanup
+    Given host memory PSI is 80 percent
+    And the pressure guard is in dry-run mode
+    When the guard samples host I/O PSI "0,0,0,0" every 10 seconds with 0 device bytes per second, threshold 50, duration 30 and cooldown 120
+    Then it makes 0 settled-worktree cleanup requests
 
   Scenario Outline: Attribute persistent stalls to a busy scope before ending a session
     When the guard samples host I/O PSI "<psi>" every 10 seconds with <rate> device bytes per second, threshold 50, duration 30 and cooldown 120

@@ -84,41 +84,54 @@ it preserves monitoring identity, configuration and history.
 
 ## Docker Desktop settings from a scheduled run
 
-The LaunchAgent reads Docker Desktop’s current Start at Login setting before
-publishing. If the scheduled report says `docker-autostart-unverified` while
-interactive converge passes, check access from the installed job.
+The installed LaunchAgent checks the boolean `AutoStart` in Docker Desktop’s
+current settings before publishing. A visible **Data shared by Docker and
+affiliated apps** grant for mise can coexist with a denied scheduled read.
+If the scheduled report says `docker-autostart-unverified` even with that
+switch on, a release containing the shortcut reader can use a separate grant through Apple
+Shortcuts. This procedure requires no Full Disk Access.
 
-1. Sign in as the manager user. In Docker Desktop Settings → General, enable
-   **Start Docker Desktop when you sign in to your computer**. Docker stores
-   this setting in `~/Library/Group Containers/group.com.docker/settings-store.json`.
-   A missing file or non-boolean setting also fails verification. Open Docker
-   Desktop and save the setting in that case.
-2. Start Apple's read-only privacy attribution log. Leave it running for
-   the next scheduled tick. To start an actual scheduled converge immediately,
-   run the second command in a separate Terminal window.
+1. In Docker Desktop Settings → General, enable **Start Docker Desktop when
+   you sign in to your computer**. Docker documents the manager user's
+   settings file at `~/Library/Group Containers/group.com.docker/settings-store.json`.
+2. In the manager user's Shortcuts app, create a shortcut named exactly
+   **Read Docker Desktop Settings for homelab**. Add **Get File from Folder**.
+   Use the folder picker (⌘⇧G) to select
+   `~/Library/Group Containers/group.com.docker` and enter
+   `settings-store.json` as the relative path. Keep **Error If Not Found**
+   enabled. Add **Get Text from Input** as the final action, taking the file
+   from the first action. This looks up the current file by name on every run,
+   including after Docker replaces it. The shortcut needs only that folder
+   and those two read actions. A saved copy or a literal answer would make
+   the gate measure the wrong thing.
+3. Run the shortcut once as the signed-in manager user to handle any access
+   prompt. Allow access to the selected Docker folder for this shortcut.
+   To check that the command completes without printing the settings, run
 
    ```sh
-   log stream --debug --predicate 'subsystem == "com.apple.TCC" AND eventMessage BEGINSWITH "AttributionChain"'
+   /usr/bin/shortcuts run 'Read Docker Desktop Settings for homelab' --output-path - --output-type public.plain-text >/dev/null
    ```
+
+   The scheduled job tries the shortcut when it cannot read the file directly.
+   A file reported missing fails verification immediately.
+   It parses the JSON in memory and reports only the outcome. A successful
+   read of `false` fails as `docker-autostart`. A failed command, malformed
+   JSON or a missing or non-boolean value fails as `docker-autostart-unverified`.
+
+4. For acceptance, wait for the installed release follower’s next tick or
+   start that same job now, with its installed environment and flags.
 
    ```sh
    launchctl kickstart "gui/$(id -u)/personal-fleet-sync"
    ```
 
-3. For a denied request at the time of that run, identify the responsible
-   app or executable in the attribution chain. In **System Settings →
-   Privacy & Security**, allow that identity access to the Docker settings
-   folder if macOS offers a folder-specific grant. On managed Macs the
-   administrator can configure Privacy Preferences Policy Control for the
-   responsible signed identity. Older systems may offer only Full Disk
-   Access. That permission applies to other programs the runtime executes
-   and covers files outside Docker, so review its scope before granting it.
-   An interactive Terminal grant applies to a different launch context.
-   Keep the attribution log on the manager.
-4. Start the installed job again or wait for its next tick. Confirm its
-   scheduled report passes `manager:boot-recovery`. Recheck attribution
-   if a runtime upgrade changes the identity macOS evaluates.
+   Check the **new scheduled report** for a passing `manager:boot-recovery`.
+   For a pending release, confirm that the same run passes
+   `deployment:publish` and the deployment pointer advances to the selected
+   revision. If access is still denied, check the shortcut’s folder selection
+   and privacy permissions in the signed-in user’s Shortcuts app. Leave the
+   gate in place until the installed job can read the current setting.
 
-[Docker Desktop settings](https://docs.docker.com/desktop/settings-and-maintenance/settings/) ·
-[Apple privacy attribution and managed permissions](https://support.apple.com/guide/deployment/privacy-preferences-policy-control-payload-dep38df53c2a/web) ·
-[Apple folder-specific and Full Disk Access permissions](https://support.apple.com/en-us/149699)
+[Docker Desktop settings and file location](https://docs.docker.com/desktop/settings-and-maintenance/settings/) ·
+[Apple’s Shortcuts command-line guide](https://support.apple.com/guide/shortcuts-mac/run-shortcuts-from-the-command-line-apd455c82f02/mac) ·
+[shortcuts(1) output path and type](https://keith.github.io/xcode-man-pages/shortcuts.1.html)
