@@ -584,6 +584,7 @@ function mayDeploy(result: ManagerNode, nodes: FleetNode[]): boolean {
  */
 export function blocksPromotion(check: Check): boolean {
   if (!blocking(check)) return false;
+  if (check.id === 'worker:pull-sync') return true;
   return !/^(worker:|beszel:|provider:|agent:|proxy:|t3:end-to-end$|t3:paired-access$|t3:policy-loaded$|t3:running-version$|ubuntu:boot-policy$)/.test(
     check.id
   );

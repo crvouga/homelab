@@ -1,13 +1,8 @@
-import {
-  existsSync,
-  mkdirSync,
-  readFileSync,
-  renameSync,
-  writeFileSync,
-} from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
 import type { FleetDefinition, MachineDefinition } from './definition';
+import { atomicWriteFileSync } from './pull/atomic-write';
 import { stateRoot } from './state/paths';
 
 /** How the manager reaches a worker, written once: every direct SSH session
@@ -108,9 +103,7 @@ export function renderKnownHosts(
   const path = knownHostsPath(env);
   const text = knownHostsText(pinnedKeys(definition, pins));
   if (existsSync(path) && readFileSync(path, 'utf8') === text) return path;
-  mkdirSync(dirname(path), { recursive: true, mode: 0o700 });
-  writeFileSync(`${path}.new`, text, { mode: 0o600 });
-  renameSync(`${path}.new`, path);
+  atomicWriteFileSync(path, text);
   return path;
 }
 

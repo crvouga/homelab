@@ -1,5 +1,5 @@
+import { z } from 'zod';
 import { FleetUsageError } from '../errors';
-import { record } from '../config';
 
 /** The IDEs homelab supports. The support matrix in the README lists the
  * same; enabling one on the fleet is `ides` in fleet.json, not new code.
@@ -23,36 +23,43 @@ export const idesOf = (definition: { ides?: readonly IdeId[] }): IdeId[] => [
   ...(definition.ides ?? ['t3']),
 ];
 
-export function parseIdes(value: unknown): IdeId[] {
-  if (
-    !Array.isArray(value) ||
-    value.length === 0 ||
-    new Set(value).size !== value.length ||
-    value.some((id) => !SUPPORTED_IDES.includes(id as IdeId))
-  )
-    invalid(`ides lists each of ${SUPPORTED_IDES.join(', ')} at most once.`);
-  return value as IdeId[];
-}
+const IdesSchema = z
+  .array(z.enum(SUPPORTED_IDES))
+  .min(1)
+  .refine((ids) => new Set(ids).size === ids.length);
 
-function meshPolicy(value: unknown): T3Definition {
-  if (value === undefined) return {};
-  if (value !== 'full-access') invalid('t3.meshAccess must be full-access.');
-  return { meshAccess: value };
+const T3Schema = z.strictObject(
+  {
+    pairOnEnrollment: z
+      .boolean({ error: 't3.pairOnEnrollment must be a boolean.' })
+      .optional(),
+    meshAccess: z
+      .literal('full-access', { error: 't3.meshAccess must be full-access.' })
+      .optional(),
+  },
+  { error: 't3 holds only pairOnEnrollment and meshAccess.' }
+);
+
+export function parseIdes(value: unknown): IdeId[] {
+  const parsed = IdesSchema.safeParse(value);
+  if (!parsed.success)
+    invalid(`ides lists each of ${SUPPORTED_IDES.join(', ')} at most once.`);
+  return parsed.data;
 }
 
 export function parseT3(value: unknown): T3Definition {
-  if (
-    !record(value) ||
-    Object.keys(value).some(
-      (key) => !['pairOnEnrollment', 'meshAccess'].includes(key)
-    )
-  )
-    invalid('t3 holds only pairOnEnrollment and meshAccess.');
-  const result = meshPolicy(value['meshAccess']);
-  if (value['pairOnEnrollment'] !== undefined) {
-    if (typeof value['pairOnEnrollment'] !== 'boolean')
-      invalid('t3.pairOnEnrollment must be a boolean.');
-    result.pairOnEnrollment = value['pairOnEnrollment'];
+  const parsed = T3Schema.safeParse(value);
+  if (!parsed.success) {
+    const issue = parsed.error.issues[0];
+    invalid(
+      issue?.code === 'unrecognized_keys'
+        ? 't3 holds only pairOnEnrollment and meshAccess.'
+        : (issue?.message ?? 't3 holds only pairOnEnrollment and meshAccess.')
+    );
   }
-  return result;
+  const { pairOnEnrollment, meshAccess } = parsed.data;
+  return {
+    ...(meshAccess !== undefined ? { meshAccess } : {}),
+    ...(pairOnEnrollment !== undefined ? { pairOnEnrollment } : {}),
+  };
 }

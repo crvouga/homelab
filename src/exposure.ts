@@ -1,5 +1,5 @@
+import { z } from 'zod';
 import type { FleetDefinition } from './definition';
-import { record } from './config';
 
 /** What a worker opens beyond loopback and the tailnet (docs/ubuntu-sync.md,
  * Exposure). Declared fleet-wide as `worker.exposure` and per worker as
@@ -41,42 +41,33 @@ export const DEFAULT_EXPOSURE: ExposurePolicy = {
 export const EXPOSURE_EXPECTED =
   'publicSsh (true or false), publicPorts and tailnetOnlyPorts (lists of {protocol: tcp or udp, port}, each port once and in one list only) and otherListeners ("warn" or "fail")';
 
-function publicPort(value: unknown): PublicPort | null {
-  if (!record(value)) return null;
-  const { protocol, port } = value;
-  if (Object.keys(value).some((key) => key !== 'protocol' && key !== 'port'))
-    return null;
-  if (protocol !== 'tcp' && protocol !== 'udp') return null;
-  if (!Number.isInteger(port) || Number(port) < 1 || Number(port) > 65535)
-    return null;
-  return { protocol, port: port as number };
-}
+const PublicPortSchema = z.strictObject({
+  protocol: z.enum(['tcp', 'udp']),
+  port: z.number().int().min(1).max(65535),
+});
 
-/** A list of ports, each once; null when it is not one. */
-function publicPorts(value: unknown): PublicPort[] | null {
-  if (!Array.isArray(value) || value.length > 32) return null;
-  const parsed = value.map(publicPort);
-  if (parsed.some((entry) => entry === null)) return null;
-  const ports = parsed as PublicPort[];
-  const keys = ports.map((entry) => `${entry.protocol}/${entry.port}`);
-  return new Set(keys).size === keys.length ? ports : null;
-}
+const PublicPortsSchema = z
+  .array(PublicPortSchema)
+  .max(32)
+  .refine(
+    (ports) =>
+      new Set(ports.map((entry) => `${entry.protocol}/${entry.port}`)).size ===
+      ports.length
+  );
 
-const FIELDS: Record<string, (value: unknown) => boolean> = {
-  publicSsh: (value) => typeof value === 'boolean',
-  publicPorts: (value) => publicPorts(value) !== null,
-  tailnetOnlyPorts: (value) => publicPorts(value) !== null,
-  otherListeners: (value) => value === 'warn' || value === 'fail',
-};
+export const ExposureDeclarationSchema = z
+  .strictObject({
+    publicSsh: z.boolean().optional(),
+    publicPorts: PublicPortsSchema.optional(),
+    tailnetOnlyPorts: PublicPortsSchema.optional(),
+    otherListeners: z.enum(['warn', 'fail']).optional(),
+  })
+  .refine((declared) => !portInBothLists(declared as ExposureDeclaration));
 
 /** An exposure declaration, or null when it is not one. */
 export function parseExposure(value: unknown): ExposureDeclaration | null {
-  if (!record(value)) return null;
-  const valid = Object.entries(value).every(
-    ([key, field]) => Object.hasOwn(FIELDS, key) && FIELDS[key]!(field)
-  );
-  const declared = { ...value } as ExposureDeclaration;
-  return valid && !portInBothLists(declared) ? declared : null;
+  const parsed = ExposureDeclarationSchema.safeParse(value);
+  return parsed.success ? (parsed.data as ExposureDeclaration) : null;
 }
 
 /** Whether a port is both opened to everyone and held to the tailnet: one

@@ -25,6 +25,7 @@
       RestartSec=5
       {% if item in (remoteAccessServices | default(['ssh', 'tailscaled'])) %}
       OOMScoreAdjust=-1000
+      ManagedOOMPreference=omit
       CPUWeight=1000
       IOWeight=1000
       {% endif %}

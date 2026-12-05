@@ -59,6 +59,36 @@ def package_manager_busy(path):
     return False
 
 
+def operation_lock_busy(path):
+    """True while a converge, pull, or upgrade holds the flock-based operation lock."""
+    if not path or not os.path.exists(path):
+        return False
+    try:
+        descriptor = os.open(path, os.O_RDONLY)
+    except OSError:
+        return True
+    try:
+        fcntl.flock(descriptor, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except OSError:
+        return True
+    finally:
+        os.close(descriptor)
+    return False
+
+
+def unit_active(unit):
+    """True while the named systemd unit is active or activating."""
+    try:
+        result = subprocess.run(
+            ['/usr/bin/systemctl', 'is-active', '--quiet', unit],
+            capture_output=True,
+            timeout=10,
+        )
+        return result.returncode == 0
+    except (OSError, subprocess.SubprocessError):
+        return False
+
+
 def agent_turns(arguments):
     """None when the worker is idle, otherwise why it is not."""
     if not os.path.exists(arguments.state):
@@ -100,6 +130,8 @@ def main():
     parser.add_argument('--reboot-required', default=REBOOT_REQUIRED)
     parser.add_argument('--uptime', default=UPTIME)
     parser.add_argument('--dpkg-lock', default=DPKG_LOCK)
+    parser.add_argument('--operation-lock', default=None)
+    parser.add_argument('--busy-unit', action='append', default=[])
     parser.add_argument('--reboot-command', nargs='+', default=['/usr/bin/systemctl', 'reboot'])
     arguments = parser.parse_args()
 
@@ -113,6 +145,13 @@ def main():
     if package_manager_busy(arguments.dpkg_lock):
         say('Reboot pending; the package manager is busy.')
         return 0
+    if operation_lock_busy(arguments.operation_lock):
+        say('Reboot pending; a fleet operation is running.')
+        return 0
+    for unit in arguments.busy_unit:
+        if unit_active(unit):
+            say(f'Reboot pending; waiting for {unit}.')
+            return 0
     reason = agent_turns(arguments)
     if reason:
         say(f'Reboot pending; waiting: {reason}.')

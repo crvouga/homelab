@@ -1,8 +1,7 @@
-import { randomUUID } from 'node:crypto';
-import { lstat, mkdir, open, readFile, rename, unlink } from 'node:fs/promises';
+import { lstat, readFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
-import { dirname } from 'node:path';
 import { FleetUsageError } from '../errors';
+import { atomicWriteFile } from '../pull/atomic-write';
 import { adoptEarlier, readLegacy } from './legacy';
 import { databasePath, stateRoot } from './paths';
 import { readDocument, writeDocument } from './store';
@@ -47,16 +46,5 @@ export async function writeRosterText(
     writeDocument(databasePath(stateRoot(env, home)), 'roster', text);
     return;
   }
-  await mkdir(dirname(path), { recursive: true, mode: 0o700 });
-  const temporary = `${path}.${randomUUID()}.tmp`;
-  const handle = await open(temporary, 'wx', 0o600);
-  try {
-    await handle.writeFile(text);
-    await handle.sync();
-    await handle.close();
-    await rename(temporary, path);
-  } finally {
-    await handle.close();
-    await unlink(temporary).catch(() => undefined);
-  }
+  await atomicWriteFile(path, text);
 }

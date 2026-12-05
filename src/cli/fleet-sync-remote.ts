@@ -200,10 +200,11 @@ export async function selected(
             result.checks.push(clientFailure());
           }
         }
-        if (options.apply && payload?.config && !result.checks.some(blocking)) {
+        if (shouldPublishDeployment(options, payload, result.checks)) {
           const pub = await publishForWorkers(store, canonical, {
             options,
-            payload,
+            payload: payload!,
+            scoped,
           });
           publishedManifest = pub.manifest;
           notes.push(pub.check);
@@ -544,10 +545,27 @@ function deployWithMonitoring(
   };
 }
 
+function shouldPublishDeployment(
+  options: FleetSyncOptions,
+  payload: BootstrapPayload | null,
+  checks: Check[]
+): boolean {
+  return Boolean(
+    options.apply &&
+    payload?.config &&
+    !options.node?.length &&
+    !checks.some(blocking)
+  );
+}
+
 async function publishForWorkers(
   store: PullStore | null,
   canonical: FleetDefinition,
-  input: { options: FleetSyncOptions; payload: BootstrapPayload }
+  input: {
+    options: FleetSyncOptions;
+    payload: BootstrapPayload;
+    scoped: FleetDefinition;
+  }
 ): Promise<{ manifest: WorkerDeploymentManifest | null; check: Check }> {
   if (!store) {
     return {
@@ -564,7 +582,7 @@ async function publishForWorkers(
       },
     };
   }
-  const { options, payload } = input;
+  const { options, payload, scoped } = input;
   try {
     const published = await publishDeployment(store, {
       revision: options.revision!,
@@ -576,8 +594,7 @@ async function publishForWorkers(
       restartBusy: payload.restartBusy !== false,
       allowMiseDowngrade: payload.allowMiseDowngrade === true,
       parkedWorkers: Object.keys(readParked()),
-      ...canary(canonical, options),
-      ...(options.node?.length ? { targetWorkers: options.node } : {}),
+      ...canary(scoped, options),
       bundleBytes: Buffer.from(payload.bundle, 'base64'),
       bundleSha256: payload.digest,
     });

@@ -385,10 +385,14 @@ if [ -z "$toolchain_warm" ] && ! $bounded bash bootstrap/bootstrap.sh --worker -
     *) die TOOLCHAIN_CONVERGENCE_FAILED;;
   esac
 fi
+if [ -z "$toolchain_warm" ] && [ -d node_modules ]; then
+  : >node_modules/.homelab-deps-ready
+fi
 # A new revision's checkout still needs its own (cached, frozen) dependencies.
-if [ -n "$toolchain_warm" ] && [ ! -d node_modules ]; then
+if [ -n "$toolchain_warm" ] && [ ! -f node_modules/.homelab-deps-ready ]; then
   # shellcheck disable=SC2086
   $bounded mise exec --locked bun -- bun install --frozen-lockfile >/dev/null 2>&1 || die TOOLCHAIN_FROZEN_DEPENDENCIES_FAILED
+  : >node_modules/.homelab-deps-ready
 fi
 [ -n "$toolchain_warm" ] || printf '%s' "$toolchain_key" >"$ready_file"
 # Every synced revision is a full checkout with its own dependencies (about
@@ -425,7 +429,7 @@ trap - EXIT INT TERM
 # session: the session may be gone by the time it ends. The evidence is then
 # printed for the manager that is still connected, under the same lock.
 code=0
-printf '%s' "$client_preferences" | mise exec --locked bun -- bun src/node-converge.ts "$node" "$revision" "$t3_restart" >"$result.partial" 2>"$root/remote-operation.log" || code=$?
+printf '%s' "$client_preferences" | timeout 5400 mise exec --locked bun -- bun src/node-converge.ts "$node" "$revision" "$t3_restart" >"$result.partial" 2>"$root/remote-operation.log" || code=$?
 mv -f -- "$result.partial" "$result"
 operation finished ",\"finished\":$(date +%s),\"exit\":$code"
 cat -- "$result" || true

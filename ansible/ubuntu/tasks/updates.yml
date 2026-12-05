@@ -36,7 +36,7 @@
         Description=Reboot the worker to finish updates while it runs no agent turn
         [Service]
         Type=oneshot
-        ExecStart=/usr/bin/python3 -I -B /usr/local/lib/personal-fleet/idle-reboot.py --t3-idle /usr/local/lib/personal-fleet/t3-idle.py --state {{ development_home }}/.t3/userdata/statev2.sqlite --idle-minutes {{ updates.idleReboot.idleMinutes }} --min-uptime-minutes {{ updates.idleReboot.minUptimeMinutes }}
+        ExecStart=/usr/bin/python3 -I -B /usr/local/lib/personal-fleet/idle-reboot.py --t3-idle /usr/local/lib/personal-fleet/t3-idle.py --state {{ development_home }}/.t3/userdata/statev2.sqlite --idle-minutes {{ updates.idleReboot.idleMinutes }} --min-uptime-minutes {{ updates.idleReboot.minUptimeMinutes }} --operation-lock {{ development_home }}/.local/share/personal/fleet/remote-operation.lock --busy-unit homelab-tailscale-upgrade.service
         TimeoutStartSec=5min
     - dest: /etc/systemd/system/personal-fleet-idle-reboot.timer
       content: |

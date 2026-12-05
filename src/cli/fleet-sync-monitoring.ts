@@ -1,3 +1,4 @@
+import pWaitFor from 'p-wait-for';
 import type { FleetNode, Runner, Check } from '../types';
 import type { FleetDefinition } from '../definition';
 import { hubUrl, roleOf } from '../topology';
@@ -177,14 +178,20 @@ async function waitForSample(
   request: Parameters<typeof verifyBeszel>[2],
   deadlineMs: number
 ) {
-  const deadline = Date.now() + deadlineMs;
   let evidence = await verifyBeszel(hub, node, request);
-  while (
-    Date.now() < deadline &&
+  if (
+    deadlineMs > 0 &&
     evidence.checks.some((check) => check.summary === 'BESZEL_METRICS_STALE')
   ) {
-    await new Promise((resolve) => setTimeout(resolve, 10_000));
-    evidence = await verifyBeszel(hub, node, request);
+    await pWaitFor(
+      async () => {
+        evidence = await verifyBeszel(hub, node, request);
+        return !evidence.checks.some(
+          (check) => check.summary === 'BESZEL_METRICS_STALE'
+        );
+      },
+      { interval: 10_000, timeout: deadlineMs }
+    ).catch(() => undefined);
   }
   return evidence;
 }

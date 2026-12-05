@@ -537,7 +537,7 @@ async function restore(
           : [],
     });
   }
-  if (pending(target) && !options.yes)
+  if (!options.yes && pending(target))
     throw new FleetUsageError(
       'This machine has fleet state the bucket does not hold, and --restore discards it. Upload it with --push, or repeat with --yes to discard it.'
     );

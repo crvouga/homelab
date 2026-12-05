@@ -12,6 +12,8 @@
   tasks:
     - name: Require a supported Ubuntu release
       ansible.builtin.import_tasks: tasks/release.yml
+    - name: Repair any interrupted dpkg state before inspecting or upgrading Tailscale
+      ansible.builtin.import_tasks: tasks/dpkg.yml
     - name: Inspect installed packages before possible network interruption
       ansible.builtin.package_facts:
         manager: apt
@@ -70,23 +72,26 @@
         group: root
         mode: '0644'
       register: tailscale_source
-    - name: Install the approved version when absent, or upgrade to it in maintenance
-      ansible.builtin.apt:
-        name: 'tailscale={{ tailscale.version }}'
-        state: present
-        update_cache: true
-        cache_valid_time: 0
-        lock_timeout: '{{ aptLockTimeoutSeconds }}'
-        allow_downgrade: false
-        allow_unauthenticated: false
-      when: >-
-        'tailscale' not in ansible_facts.packages
-        or (tailscale_upgrade | default(false) | bool and tailscale_pin.rc == 1)
-    - name: Enable and start the native daemon, preserving existing identity
-      ansible.builtin.systemd_service:
-        name: tailscaled.service
-        enabled: true
-        state: started
+    - name: Install or upgrade Tailscale while keeping tailscaled recoverable on failure
+      block:
+        - name: Install the approved version when absent, or upgrade to it in maintenance
+          ansible.builtin.apt:
+            name: 'tailscale={{ tailscale.version }}'
+            state: present
+            update_cache: true
+            cache_valid_time: 0
+            lock_timeout: '{{ aptLockTimeoutSeconds }}'
+            allow_downgrade: false
+            allow_unauthenticated: false
+          when: >-
+            'tailscale' not in ansible_facts.packages
+            or (tailscale_upgrade | default(false) | bool and tailscale_pin.rc == 1)
+      always:
+        - name: Enable and start the native daemon, preserving existing identity
+          ansible.builtin.systemd_service:
+            name: tailscaled.service
+            enabled: true
+            state: started
     - name: Inspect native authentication without prompting or opening a browser
       ansible.builtin.command:
         argv: [tailscale, status, '--json']

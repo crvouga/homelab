@@ -55,3 +55,10 @@ Feature: An idle worker reboots itself to finish its updates
     When the idle reboot runs, wanting 60 minutes of uptime and 30 minutes without an agent turn
     Then the worker is not rebooted
     And the idle reboot says "the package manager is busy"
+
+  Scenario: A worker running a fleet operation waits
+    A converge or pull reconciliation is never cut off by an idle reboot.
+    Given a fleet operation holds its lock
+    When the idle reboot runs, wanting 60 minutes of uptime and 30 minutes without an agent turn
+    Then the worker is not rebooted
+    And the idle reboot says "a fleet operation is running"

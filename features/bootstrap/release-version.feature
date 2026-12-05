@@ -127,3 +127,10 @@ Feature: The version a release publishes
       And the commits since the last tag are "Merge pull request #7 from x/y", "feat: add a flag"
       When the release is decided
       Then the version "0.3.0" is released, after "v0.2.0"
+
+    Scenario: A version already on npm without its git tag advances past npm instead of colliding
+      Given git lists the tags "v0.2.0", newest first
+      And npm holds the versions "0.2.0", "0.2.1"
+      And the commits since the last tag are "fix: recover from interrupted tag push"
+      When the release is decided
+      Then the version "0.2.2" is released, after "v0.2.1"

@@ -1,5 +1,6 @@
 import { readFile, lstat } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
+import { z } from 'zod';
 import { FleetUsageError } from '../errors';
 import { record } from '../config';
 import { parseSelection, type RevisionSelection } from '../revision-selection';
@@ -60,29 +61,21 @@ export async function ensurePrivateRoot(root: string): Promise<void> {
   }
 }
 
-function validWorkers(value: unknown): boolean {
-  return (
-    value === undefined ||
-    (record(value) &&
-      Object.entries(value).every(
-        ([id, revision]) =>
-          /^[a-z][a-z0-9-]{0,62}$/.test(id) && isRevision(revision)
-      ))
-  );
-}
+const idField = z.string().regex(/^[a-z][a-z0-9-]{0,62}$/);
+const revisionField = z.string().regex(/^[a-f0-9]{40}$/);
+const isoTimeField = z
+  .string()
+  .refine((value) => !Number.isNaN(Date.parse(value)));
 
-function validRetired(value: unknown): boolean {
-  return (
-    value === undefined ||
-    (record(value) &&
-      Object.entries(value).every(
-        ([id, at]) =>
-          /^[a-z][a-z0-9-]{0,62}$/.test(id) &&
-          typeof at === 'string' &&
-          !Number.isNaN(Date.parse(at))
-      ))
-  );
-}
+const EnrollmentSchema = z.looseObject({
+  version: z.literal(1),
+  id: idField,
+  approvedRevision: revisionField,
+  appliedRevision: revisionField.optional(),
+  previousRevision: revisionField.optional(),
+  workers: z.record(idField, revisionField).optional(),
+  retired: z.record(idField, isoTimeField).optional(),
+});
 
 /** What selected the approved revision, or nothing when the record does not
  * say so in words this version knows: it only describes the past, so an
@@ -98,23 +91,8 @@ function selectedBy(value: unknown): Pick<Enrollment, 'selectedBy'> {
 
 /** A valid enrollment record, or null. */
 export function parseEnrollment(data: unknown): Enrollment | null {
-  if (!record(data) || data['version'] !== 1) return null;
-  if (
-    typeof data['id'] !== 'string' ||
-    !/^[a-z][a-z0-9-]{0,62}$/.test(data['id'])
-  )
-    return null;
-  return isRevision(data['approvedRevision']) &&
-    ['appliedRevision', 'previousRevision'].every(
-      (key) => data[key] === undefined || isRevision(data[key])
-    ) &&
-    validWorkers(data['workers']) &&
-    validRetired(data['retired'])
-    ? withSelection(data)
-    : null;
-}
-
-function withSelection(data: Record<string, unknown>): Enrollment {
-  const { selectedBy: stored, ...rest } = data;
+  const parsed = EnrollmentSchema.safeParse(data);
+  if (!parsed.success) return null;
+  const { selectedBy: stored, ...rest } = parsed.data;
   return { ...(rest as unknown as Enrollment), ...selectedBy(stored) };
 }

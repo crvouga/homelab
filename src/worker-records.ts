@@ -1,6 +1,7 @@
 import { spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { isAbsolute, join } from 'node:path';
+import { z } from 'zod';
 import { record } from './config';
 import { DefinitionError, HOST_KEY, parseT3ConnectOrigin } from './definition';
 
@@ -78,85 +79,78 @@ function invalid(
   });
 }
 
-function string(
-  value: unknown,
-  pattern: RegExp,
-  path: string,
-  expected: string
-): string {
-  if (typeof value !== 'string' || !pattern.test(value))
-    invalid(path, expected, value);
-  return value as string;
-}
+const portSchema = z
+  .number({ error: 'a port from 1 to 65535' })
+  .int('a port from 1 to 65535')
+  .min(1, 'a port from 1 to 65535')
+  .max(65535, 'a port from 1 to 65535');
 
-function port(value: unknown, path: string): number {
-  if (!Number.isInteger(value) || Number(value) < 1 || Number(value) > 65535)
-    invalid(path, 'a port from 1 to 65535', value);
-  return value as number;
-}
+const WorkerRecordSchema = z.strictObject(
+  {
+    id: z.string({ error: 'a lowercase id' }).regex(ID, 'a lowercase id'),
+    tailnetName: z
+      .string({ error: 'a host name' })
+      .regex(HOST, 'a host name')
+      .optional(),
+    address: z
+      .string({ error: 'a host name or IP address' })
+      .regex(HOST, 'a host name or IP address')
+      .optional(),
+    user: z.string({ error: 'a login name' }).regex(USER, 'a login name'),
+    port: portSchema.optional(),
+    hostKey: z
+      .string({ error: 'one SSH public key, "TYPE BASE64"' })
+      .regex(HOST_KEY, 'one SSH public key, "TYPE BASE64"')
+      .optional(),
+    t3Port: portSchema.optional(),
+    t3ConnectOrigin: z.unknown().optional(),
+    labels: z.unknown().optional(),
+    billing: z.unknown().optional(),
+  },
+  { error: 'an object' }
+);
 
-/** One record, or a DefinitionError naming the field that is wrong. */
-export function parseRecord(value: unknown, path: string): WorkerRecord {
-  if (!record(value)) return invalid(path, 'an object', value);
-  const unknown = Object.keys(value).find(
-    (key) => !RECORD_FIELDS.includes(key)
-  );
-  if (unknown !== undefined)
+const RecordSourceSchema = z.union([
+  z.strictObject({ file: z.string() }),
+  z.strictObject({ command: z.array(z.string()).min(1) }),
+]);
+
+function reportRecordIssue(
+  issue: z.core.$ZodIssue,
+  value: Record<string, unknown>,
+  path: string
+): never {
+  if (issue.code === 'unrecognized_keys' && issue.keys[0]) {
+    const unknown = issue.keys[0];
     invalid(
       `${path}.${unknown}`,
       `one of ${RECORD_FIELDS.join(', ')}`,
       value[unknown],
       'DEFINITION_UNKNOWN'
     );
-  const id = string(value['id'], ID, `${path}.id`, 'a lowercase id');
-  if (value['tailnetName'] === undefined && value['address'] === undefined)
+  }
+  const key = typeof issue.path[0] === 'string' ? issue.path[0] : undefined;
+  invalid(
+    key ? `${path}.${key}` : path,
+    issue.message,
+    key ? value[key] : value
+  );
+}
+
+/** One record, or a DefinitionError naming the field that is wrong. */
+export function parseRecord(value: unknown, path: string): WorkerRecord {
+  if (!record(value)) return invalid(path, 'an object', value);
+  const parsed = WorkerRecordSchema.safeParse(value);
+  if (!parsed.success) reportRecordIssue(parsed.error.issues[0]!, value, path);
+  const { t3ConnectOrigin, ...fields } = parsed.data;
+  if (fields.tailnetName === undefined && fields.address === undefined)
     invalid(`${path}.tailnetName`, 'a tailnet name, or an address', undefined);
+  const cleaned = Object.fromEntries(
+    Object.entries(fields).filter(([, entry]) => entry !== undefined)
+  );
   return {
-    id,
-    ...(value['tailnetName'] === undefined
-      ? {}
-      : {
-          tailnetName: string(
-            value['tailnetName'],
-            HOST,
-            `${path}.tailnetName`,
-            'a host name'
-          ),
-        }),
-    ...(value['address'] === undefined
-      ? {}
-      : {
-          address: string(
-            value['address'],
-            HOST,
-            `${path}.address`,
-            'a host name or IP address'
-          ),
-        }),
-    user: string(value['user'], USER, `${path}.user`, 'a login name'),
-    ...(value['port'] === undefined
-      ? {}
-      : { port: port(value['port'], `${path}.port`) }),
-    ...(value['hostKey'] === undefined
-      ? {}
-      : {
-          hostKey: string(
-            value['hostKey'],
-            HOST_KEY,
-            `${path}.hostKey`,
-            'one SSH public key, "TYPE BASE64"'
-          ),
-        }),
-    ...(value['t3Port'] === undefined
-      ? {}
-      : { t3Port: port(value['t3Port'], `${path}.t3Port`) }),
-    ...parseT3ConnectOrigin(value['t3ConnectOrigin'], path),
-    ...(value['labels'] === undefined
-      ? {}
-      : { labels: value['labels'] as Record<string, string> }),
-    ...(value['billing'] === undefined
-      ? {}
-      : { billing: value['billing'] as WorkerRecord['billing'] & object }),
+    ...(cleaned as unknown as WorkerRecord),
+    ...parseT3ConnectOrigin(t3ConnectOrigin, path),
   };
 }
 
@@ -200,16 +194,8 @@ export function recordWorker(entry: WorkerRecord): Record<string, unknown> {
 }
 
 function source(value: unknown, path: string): RecordSource {
-  if (record(value) && typeof value['file'] === 'string' && !value['command'])
-    return { file: value['file'] };
-  if (
-    record(value) &&
-    Array.isArray(value['command']) &&
-    value['command'].length > 0 &&
-    value['command'].every((entry) => typeof entry === 'string') &&
-    value['file'] === undefined
-  )
-    return { command: value['command'] as string[] };
+  const parsed = RecordSourceSchema.safeParse(value);
+  if (parsed.success) return parsed.data;
   return invalid(path, '{ "file": PATH } or { "command": [ARGV] }', value);
 }
 

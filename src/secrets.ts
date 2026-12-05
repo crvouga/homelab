@@ -2,6 +2,7 @@ import { spawn } from 'node:child_process';
 import { readFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
+import { z } from 'zod';
 
 /** The secrets fleet code needs, by what they are for. Where each one is kept
  * is the fleet's own choice, declared under `secrets` in its configuration.
@@ -246,62 +247,37 @@ const execute: SecretCommand = (argv) =>
     child.on('close', (code) => resolve(code === 0 ? output : null));
   });
 
-type Fields = Record<string, unknown>;
-const text = (value: unknown): value is string =>
-  typeof value === 'string' && value.length > 0 && value.length <= 512;
-const only = (value: Fields, allowed: string[]) =>
-  Object.keys(value).every((key) => allowed.includes(key));
+const secretText = z.string().min(1).max(512);
+const VaultLocationSchema = z.strictObject({
+  path: secretText,
+  field: secretText,
+});
+const VaultLocationsSchema = z.strictObject({
+  ...Object.fromEntries(
+    SECRET_NAMES.map((name) => [name, VaultLocationSchema])
+  ),
+  ...Object.fromEntries(
+    OPTIONAL_SECRET_NAMES.map((name) => [name, VaultLocationSchema.optional()])
+  ),
+});
 
-const PARSERS: Record<string, (value: Fields) => SecretsConfig | null> = {
-  env: (value) => (only(value, ['provider']) ? { provider: 'env' } : null),
-  file: (value) =>
-    only(value, ['provider', 'directory']) &&
-    (value['directory'] === undefined || text(value['directory']))
-      ? {
-          provider: 'file',
-          ...(text(value['directory'])
-            ? { directory: value['directory'] }
-            : {}),
-        }
-      : null,
-  sops: (value) =>
-    only(value, ['provider', 'file']) && text(value['file'])
-      ? { provider: 'sops', file: value['file'] }
-      : null,
-  vault: (value) => {
-    const { address, mount } = value;
-    const locations = vaultLocations(value['locations']);
-    return only(value, ['provider', 'address', 'mount', 'locations']) &&
-      text(address) &&
-      /^https:\/\/[A-Za-z0-9.-]{1,253}$/.test(address) &&
-      text(mount) &&
-      locations
-      ? { provider: 'vault', address, mount, locations }
-      : null;
-  },
-};
-
-function vaultLocations(value: unknown): VaultLocations | null {
-  if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
-  const fields = value as Fields;
-  if (!only(fields, [...SECRET_NAMES, ...OPTIONAL_SECRET_NAMES])) return null;
-  const optional = OPTIONAL_SECRET_NAMES.filter((name) => name in fields);
-  const valid = [...SECRET_NAMES, ...optional].every((name) => {
-    const location = fields[name] as Fields | undefined;
-    return (
-      location !== null &&
-      typeof location === 'object' &&
-      only(location, ['path', 'field']) &&
-      text(location['path']) &&
-      text(location['field'])
-    );
-  });
-  return valid ? (fields as VaultLocations) : null;
-}
+const SecretsConfigSchema = z.discriminatedUnion('provider', [
+  z.strictObject({ provider: z.literal('env') }),
+  z.strictObject({
+    provider: z.literal('file'),
+    directory: secretText.optional(),
+  }),
+  z.strictObject({ provider: z.literal('sops'), file: secretText }),
+  z.strictObject({
+    provider: z.literal('vault'),
+    address: secretText.regex(/^https:\/\/[A-Za-z0-9.-]{1,253}$/),
+    mount: secretText,
+    locations: VaultLocationsSchema,
+  }),
+]);
 
 /** The `secrets` block of a fleet configuration, or null when it is invalid. */
 export function parseSecretsConfig(value: unknown): SecretsConfig | null {
-  if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
-  const fields = value as Fields;
-  return PARSERS[String(fields['provider'])]?.(fields) ?? null;
+  const parsed = SecretsConfigSchema.safeParse(value);
+  return parsed.success ? (parsed.data as SecretsConfig) : null;
 }

@@ -1,4 +1,5 @@
 import { isIP } from 'node:net';
+import { z } from 'zod';
 import { record } from './config';
 import type { Check, Runner } from './types';
 
@@ -37,19 +38,57 @@ export async function discoverTailnet(run: Runner): Promise<Tailnet> {
   }
 }
 
+const safeLabel = z
+  .string()
+  .min(1)
+  .max(256)
+  .refine((v) => !/[\x00-\x1f\x7f]/.test(v));
+
+const PeerSchema = z.object({
+  ID: safeLabel,
+  HostName: safeLabel,
+  DNSName: z.string().regex(/^[a-zA-Z0-9][a-zA-Z0-9.-]{0,252}\.?$/),
+  OS: safeLabel,
+  TailscaleIPs: z
+    .array(z.string().refine((ip) => isIP(ip) !== 0))
+    .min(1)
+    .max(16),
+  Online: z.boolean(),
+  KeyExpiry: z.unknown().optional(),
+});
+
+const TailscaleStatusSchema = z.object({
+  BackendState: z.literal('Running'),
+  Self: PeerSchema,
+  Peer: z.record(z.string(), PeerSchema).nullish(),
+  Health: z.array(z.unknown()).nullish(),
+});
+
 export function parseTailnet(data: unknown): Tailnet {
   if (!record(data) || data['BackendState'] !== 'Running')
     return unavailable(
       'Tailscale is not running and signed in. Review tailscale status locally.'
     );
-  validateStatusFields(data);
-  const peers = Object.values(
-    (data['Peer'] as Record<string, unknown> | null) ?? {}
-  );
+  const parsed = TailscaleStatusSchema.safeParse(data);
+  if (!parsed.success) throw new Error('Unsupported Tailscale status');
+  const peers = Object.values(parsed.data.Peer ?? {});
   if (peers.length > 1024) throw new Error('Too many peers');
+  const toComputer = (
+    peer: z.infer<typeof PeerSchema>,
+    self: boolean
+  ): TailnetComputer => ({
+    id: peer.ID,
+    name: peer.HostName,
+    dns: peer.DNSName.replace(/\.$/, '').toLowerCase(),
+    os: peer.OS,
+    ips: peer.TailscaleIPs,
+    online: peer.Online,
+    self,
+    ...expiry(peer.KeyExpiry),
+  });
   const all = [
-    parseComputer(data['Self'], true),
-    ...peers.map((peer) => parseComputer(peer, false)),
+    toComputer(parsed.data.Self, true),
+    ...peers.map((peer) => toComputer(peer, false)),
   ];
   if (new Set(all.map((peer) => peer.id)).size !== all.length)
     throw new Error('Duplicate peer');
@@ -58,7 +97,8 @@ export function parseTailnet(data: unknown): Tailnet {
   const computers = all
     .filter((peer) => !mobile(peer))
     .sort((a, b) => a.name.localeCompare(b.name, 'en'));
-  const healthy = healthyDiscovery(data, computers.length);
+  const healthy =
+    (parsed.data.Health ?? []).length === 0 && computers.length > 0;
   return {
     computers,
     excludedMobile: all.filter(mobile).length,
@@ -79,61 +119,6 @@ export function parseTailnet(data: unknown): Tailnet {
           : {}),
       },
     ],
-  };
-}
-
-function healthyDiscovery(
-  data: Record<string, unknown>,
-  count: number
-): boolean {
-  const health = (data['Health'] as unknown[] | null | undefined) ?? [];
-  return health.length === 0 && count > 0;
-}
-
-function validateStatusFields(data: Record<string, unknown>): void {
-  const health = data['Health'] ?? [];
-  const peers = data['Peer'] ?? {};
-  if (!record(data['Self']) || !record(peers) || !Array.isArray(health))
-    throw new Error('Unsupported Tailscale status');
-}
-
-function parseComputer(value: unknown, self: boolean): TailnetComputer {
-  if (!record(value)) throw new Error('Invalid peer');
-  const {
-    ID: id,
-    HostName: name,
-    DNSName: dns,
-    OS: os,
-    TailscaleIPs: ips,
-    Online: online,
-    KeyExpiry: keyExpiry,
-  } = value;
-  if (
-    ![id, name, os].every(
-      (field) =>
-        typeof field === 'string' &&
-        field.length > 0 &&
-        field.length <= 256 &&
-        !/[\x00-\x1f\x7f]/.test(field)
-    ) ||
-    typeof dns !== 'string' ||
-    !/^[a-zA-Z0-9][a-zA-Z0-9.-]{0,252}\.?$/.test(dns) ||
-    !Array.isArray(ips) ||
-    ips.length < 1 ||
-    ips.length > 16 ||
-    !ips.every((ip) => typeof ip === 'string' && isIP(ip) !== 0) ||
-    typeof online !== 'boolean'
-  )
-    throw new Error('Invalid peer fields');
-  return {
-    id: id as string,
-    name: name as string,
-    dns: dns.replace(/\.$/, '').toLowerCase(),
-    os: os as string,
-    ips: ips as string[],
-    online,
-    self,
-    ...expiry(keyExpiry),
   };
 }
 

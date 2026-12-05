@@ -34,7 +34,7 @@
         Environment=HOMELAB_NODE={{ worker_node_id | default('') }}
         Environment=HOMELAB_PULL_DRIFT_MINUTES={{ pullAgent.driftCheckMinutes }}
         ExecStart={{ pullAgent.script }}
-        TimeoutStartSec=1800s
+        TimeoutStartSec=3900s
     - dest: /etc/systemd/system/homelab-worker-pull.timer
       content: |
         # Managed by personal converge: ansible/ubuntu/worker-pull.sh

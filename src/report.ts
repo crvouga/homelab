@@ -1,3 +1,4 @@
+import pLimit from 'p-limit';
 import type { NodeReport, Report, Status } from './types';
 
 export function makeReport(command: string, nodes: NodeReport[]): Report {
@@ -57,16 +58,6 @@ export async function mapBounded<Input, Output>(
   worker: (input: Input) => Promise<Output>,
   concurrency = 4
 ): Promise<Output[]> {
-  const results = new Array<Output>(items.length);
-  let cursor = 0;
-  const consume = async (): Promise<void> => {
-    while (cursor < items.length) {
-      const index = cursor++;
-      results[index] = await worker(items[index]!);
-    }
-  };
-  await Promise.all(
-    Array.from({ length: Math.min(concurrency, items.length) }, consume)
-  );
-  return results;
+  const limit = pLimit(concurrency);
+  return Promise.all(items.map((item) => limit(() => worker(item))));
 }

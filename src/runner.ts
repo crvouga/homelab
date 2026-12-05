@@ -1,4 +1,5 @@
 import { spawn } from 'node:child_process';
+import { fstatSync } from 'node:fs';
 import type { CommandOptions, CommandResult, Runner } from './types';
 import type {
   ChildProcess,
@@ -144,8 +145,17 @@ export function runCommand(
 export const runLockedCommand: Runner = (command, options = {}) =>
   runCommand(command, { ...options, preserveOperationLock: true });
 
+function fdOpen(fd: number): boolean {
+  try {
+    fstatSync(fd);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 function childStdio(preserveLock: boolean | undefined): StdioOptions {
-  return preserveLock
+  return preserveLock && fdOpen(9)
     ? [
         'pipe',
         'pipe',

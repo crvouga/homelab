@@ -12,12 +12,12 @@ exec 9>"$root/remote-operation.lock"
 flock -n 9 || exit 0
 
 checkout=''
-if [ -d "$root/current" ] && [ -f "$root/current/src/worker-pull.ts" ]; then
+if [ -d "$root/current" ] && [ -f "$root/current/src/worker-pull.ts" ] && [ -d "$root/current/node_modules" ]; then
   checkout="$root/current"
 elif [ -d "$root/revisions" ]; then
   # shellcheck disable=SC2012
   for candidate in $(ls -1t "$root/revisions"); do
-    if [ -f "$root/revisions/$candidate/src/worker-pull.ts" ]; then
+    if [ -f "$root/revisions/$candidate/src/worker-pull.ts" ] && [ -d "$root/revisions/$candidate/node_modules" ]; then
       checkout="$root/revisions/$candidate"
       break
     fi
@@ -29,4 +29,4 @@ fi
 
 export PATH="$HOME/.local/bin:$HOME/.local/share/mise/shims:/usr/local/bin:/usr/bin:/bin"
 cd "$checkout"
-exec mise exec --locked bun -- bun src/worker-pull.ts
+exec mise exec --locked bun -- bun src/worker-pull.ts "$@"
