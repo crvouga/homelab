@@ -8,15 +8,15 @@ import {
   bundleObjectKey,
   CURRENT_DEPLOYMENT_OBJECT,
   manifestObjectKey,
+  nodeStatusObjectKey,
   parseCurrentPointer,
   parseDeploymentManifest,
-  parseWorkerStatus,
+  parseNodeStatus,
   sha256Hex,
-  workerStatusObjectKey,
   type CurrentDeploymentPointer,
   type DeploymentSpec,
-  type WorkerDeploymentManifest,
-  type WorkerPullStatus,
+  type FleetDeploymentManifest,
+  type NodePullStatus,
 } from './types';
 
 /** Object store abstraction backed by an S3-compatible bucket or a directory. */
@@ -103,7 +103,7 @@ function s3PullStore(bucket: Extract<Bucket, { kind: 's3' }>): PullStore {
 }
 
 export interface PublishResult {
-  manifest: WorkerDeploymentManifest;
+  manifest: FleetDeploymentManifest;
   pointer: CurrentDeploymentPointer;
   bundleUploaded: boolean;
 }
@@ -111,7 +111,7 @@ export interface PublishResult {
 /** Publishes a complete deployment to the bucket in safe order:
  * 1. Content-addressed Git snapshot bundle (skipped when already uploaded).
  * 2. Immutable deployment manifest.
- * 3. Atomic current pointer (updated last so workers never see partial state).
+ * 3. Atomic current pointer (updated last so nodes never see partial state).
  */
 export async function publishDeployment(
   store: PullStore,
@@ -163,23 +163,23 @@ export const readCurrentPointer = async (
 export const readDeploymentManifest = async (
   store: PullStore,
   deploymentId: string
-): Promise<WorkerDeploymentManifest | null> =>
+): Promise<FleetDeploymentManifest | null> =>
   parseDeploymentManifest(
     await store.readText(manifestObjectKey(deploymentId))
   );
 
-export const readWorkerStatus = async (
+export const readNodeStatus = async (
   store: PullStore,
   node: string
-): Promise<WorkerPullStatus | null> =>
-  parseWorkerStatus(await store.readText(workerStatusObjectKey(node)));
+): Promise<NodePullStatus | null> =>
+  parseNodeStatus(await store.readText(nodeStatusObjectKey(node)));
 
-export async function writeWorkerStatus(
+export async function writeNodeStatus(
   store: PullStore,
-  status: WorkerPullStatus
+  status: NodePullStatus
 ): Promise<void> {
   await store.writeText(
-    workerStatusObjectKey(status.node),
+    nodeStatusObjectKey(status.node),
     JSON.stringify(status, null, 2) + '\n',
     'application/json'
   );
@@ -188,21 +188,25 @@ export async function writeWorkerStatus(
 export interface WaitOptions {
   timeoutMs?: number;
   pollIntervalMs?: number;
-  canary?: string;
-  onStatus?: (node: string, status: WorkerPullStatus) => void;
+  gateNodes?: string[];
+  onStatus?: (node: string, status: NodePullStatus) => void;
 }
 
-/** Waits for enrolled workers to pull and report convergence for deploymentId. */
-export async function waitForWorkers(
+/** Waits for enrolled nodes (manager and/or workers) to pull and report
+ * convergence for deploymentId. Stops early if a gate node (manager or canary)
+ * reports failure.
+ */
+export async function waitForNodes(
   store: PullStore,
   deploymentId: string,
   nodes: string[],
   options: WaitOptions = {}
-): Promise<Map<string, WorkerPullStatus | null>> {
-  const results = new Map<string, WorkerPullStatus | null>(
+): Promise<Map<string, NodePullStatus | null>> {
+  const results = new Map<string, NodePullStatus | null>(
     nodes.map((node) => [node, null])
   );
   const settled = new Set<string>();
+  const gates = new Set(options.gateNodes ?? []);
 
   await pWaitFor(
     async () => {
@@ -211,19 +215,19 @@ export async function waitForWorkers(
       const fetched = await Promise.all(
         pendingNodes.map(async (node) => ({
           node,
-          status: await readWorkerStatus(store, node).catch(() => null),
+          status: await readNodeStatus(store, node).catch(() => null),
         }))
       );
-      let canaryFailed = false;
+      let gateFailed = false;
       for (const { node, status } of fetched) {
         if (status?.deploymentId === deploymentId) {
           results.set(node, status);
           settled.add(node);
           options.onStatus?.(node, status);
-          if (options.canary === node && !status.ok) canaryFailed = true;
+          if (gates.has(node) && !status.ok) gateFailed = true;
         }
       }
-      return canaryFailed || settled.size === nodes.length;
+      return gateFailed || settled.size === nodes.length;
     },
     {
       interval: options.pollIntervalMs ?? 3_000,

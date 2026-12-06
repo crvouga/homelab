@@ -19,15 +19,16 @@ import { blocking, type Check, type Runner } from '../types';
 import {
   parseLocalPullState,
   sha256Hex,
+  type FleetDeploymentManifest,
   type LocalPullState,
-  type WorkerDeploymentManifest,
-  type WorkerPullStatus,
+  type NodePullRole,
+  type NodePullStatus,
 } from './types';
 import {
   readCurrentPointer,
   readDeploymentManifest,
-  readWorkerStatus,
-  writeWorkerStatus,
+  readNodeStatus,
+  writeNodeStatus,
   type PullStore,
 } from './store';
 
@@ -35,6 +36,7 @@ export const DEFAULT_DRIFT_CHECK_MS = 60 * 60 * 1000;
 
 export interface ReconcileOptions {
   node: string;
+  role?: NodePullRole;
   home: string;
   store: PullStore;
   run: Runner;
@@ -46,10 +48,11 @@ export interface ReconcileOptions {
 export type ReconcileOutcome =
   | { action: 'no-deployment' }
   | { action: 'up-to-date'; deploymentId: string; revision: string }
+  | { action: 'deferred-manager'; deploymentId: string; manager: string }
   | { action: 'deferred-canary'; deploymentId: string; canary: string }
   | { action: 'skipped-scope'; deploymentId: string }
-  | { action: 'parked'; status: WorkerPullStatus }
-  | { action: 'applied'; status: WorkerPullStatus };
+  | { action: 'parked'; status: NodePullStatus }
+  | { action: 'applied'; status: NodePullStatus };
 
 interface RunTiming {
   startedMs: number;
@@ -112,7 +115,7 @@ async function isFastPathUpToDate(
   );
 }
 
-async function installWorkerConfig(
+async function installNodeConfig(
   home: string,
   config: string,
   expectedSha256: string
@@ -128,7 +131,7 @@ async function installWorkerConfig(
       summary: 'PULL_CONFIG_DIGEST_MISMATCH',
       remedy: {
         action:
-          'The published fleet configuration digest did not match its content. Re-publish with converge on the manager.',
+          'The published fleet configuration digest did not match its content. Republish with converge --publish-only.',
       },
     };
   if (existsSync(target) && existsSync(recordPath)) {
@@ -145,7 +148,7 @@ async function installWorkerConfig(
           summary: 'FLEET_CONFIGURATION_COPY_CHANGED',
           remedy: {
             action:
-              'The copy of the fleet configuration on this worker (~/.config/homelab/fleet.json) was edited locally. Move the change to fleet.json on the manager, delete ~/.config/homelab/fleet.json on this worker, and let the pull agent converge.',
+              'The copy of the fleet configuration on this machine (~/.config/homelab/fleet.json) was edited locally. Move the change to fleet.json in your fleet repository, delete ~/.config/homelab/fleet.json here, and let the pull agent converge.',
           },
         };
       }
@@ -217,7 +220,7 @@ async function unpackBundle(
 
 async function ensureRevisionCheckout(
   options: ReconcileOptions,
-  manifest: WorkerDeploymentManifest
+  manifest: FleetDeploymentManifest
 ): Promise<{ checkout: string } | { failure: Check }> {
   const root = fleetRoot(options.home);
   const revisionsDir = join(root, 'revisions');
@@ -236,7 +239,7 @@ async function ensureRevisionCheckout(
         summary: 'PULL_BUNDLE_MISSING',
         remedy: {
           action:
-            'The approved revision bundle is missing from the bucket. Run converge on the manager to republish it.',
+            'The approved revision bundle is missing from the bucket. Republish with converge --publish-only.',
         },
       },
     };
@@ -249,7 +252,7 @@ async function ensureRevisionCheckout(
         summary: 'PULL_BUNDLE_DIGEST_MISMATCH',
         remedy: {
           action:
-            'The downloaded revision bundle failed SHA-256 verification. Run converge on the manager to republish it.',
+            'The downloaded revision bundle failed SHA-256 verification. Republish with converge --publish-only.',
         },
       },
     };
@@ -304,9 +307,9 @@ async function switchCurrentAndPrune(
 async function ensureToolchain(
   options: ReconcileOptions,
   checkout: string,
-  manifest: WorkerDeploymentManifest
+  manifest: FleetDeploymentManifest
 ): Promise<Check | null> {
-  const { home, node, run } = options;
+  const { home, node, run, role = 'worker' } = options;
   const root = fleetRoot(home);
   const readyFile = join(root, 'toolchain-ready');
   const statusFile = join(root, 'toolchain-status.json');
@@ -336,9 +339,7 @@ async function ensureToolchain(
     const args = [
       'bash',
       'bootstrap/bootstrap.sh',
-      '--worker',
-      '--node',
-      node,
+      ...(role === 'worker' ? ['--worker', '--node', node] : []),
       '--non-interactive',
       '--status-file',
       statusFile,
@@ -352,7 +353,7 @@ async function ensureToolchain(
         summary: 'TOOLCHAIN_CONVERGENCE_FAILED',
         remedy: {
           action:
-            'The pinned toolchain did not converge during pull. Inspect the worker pull journal (journalctl -u homelab-worker-pull) and let the next run retry.',
+            'The pinned toolchain did not converge during pull. Inspect the pull agent log and let the next run retry.',
         },
       };
     }
@@ -380,7 +381,7 @@ async function ensureToolchain(
         summary: 'TOOLCHAIN_FROZEN_DEPENDENCIES_FAILED',
         remedy: {
           action:
-            'Frozen dependencies could not be installed for the pulled revision. Check network and disk space on the worker.',
+            'Frozen dependencies could not be installed for the pulled revision. Check network and disk space.',
         },
       };
     }
@@ -405,14 +406,24 @@ function parseConvergeOutput(stdout: string): Check[] | null {
   }
 }
 
-async function checkGates(
+async function isGateReady(
+  store: PullStore,
+  gateNode: string,
+  deploymentId: string
+): Promise<boolean> {
+  const status = await readNodeStatus(store, gateNode);
+  return status?.deploymentId === deploymentId && status.ok;
+}
+
+async function checkWorkerGates(
   options: ReconcileOptions,
-  manifest: WorkerDeploymentManifest,
+  manifest: FleetDeploymentManifest,
   timing: RunTiming
 ): Promise<ReconcileOutcome | null> {
   if (manifest.parkedWorkers.includes(options.node)) {
     const status = buildStatus({
       node: options.node,
+      role: 'worker',
       deploymentId: manifest.id,
       revision: manifest.revision,
       configSha256: manifest.configSha256,
@@ -430,34 +441,57 @@ async function checkGates(
         },
       ],
     });
-    await writeWorkerStatus(options.store, status);
+    await writeNodeStatus(options.store, status);
     return { action: 'parked', status };
   }
   if (manifest.targetWorkers && !manifest.targetWorkers.includes(options.node))
     return { action: 'skipped-scope', deploymentId: manifest.id };
-  if (manifest.canary && manifest.canary !== options.node) {
-    const canaryStatus = await readWorkerStatus(options.store, manifest.canary);
-    const canaryReady =
-      canaryStatus?.deploymentId === manifest.id && canaryStatus.ok;
-    if (!canaryReady) {
-      return {
-        action: 'deferred-canary',
-        deploymentId: manifest.id,
-        canary: manifest.canary,
-      };
-    }
+  if (
+    manifest.managerId &&
+    !(await isGateReady(options.store, manifest.managerId, manifest.id))
+  ) {
+    return {
+      action: 'deferred-manager',
+      deploymentId: manifest.id,
+      manager: manifest.managerId,
+    };
+  }
+  if (
+    manifest.canary &&
+    manifest.canary !== options.node &&
+    !(await isGateReady(options.store, manifest.canary, manifest.id))
+  ) {
+    return {
+      action: 'deferred-canary',
+      deploymentId: manifest.id,
+      canary: manifest.canary,
+    };
   }
   return null;
 }
 
-async function runLocalConverge(
-  options: ReconcileOptions,
-  checkout: string,
-  manifest: WorkerDeploymentManifest,
-  timing: RunTiming
-): Promise<ReconcileOutcome> {
-  const converge = await options.run(
-    [
+function convergeCommand(
+  role: NodePullRole,
+  node: string,
+  manifest: FleetDeploymentManifest
+): { argv: string[]; input: string } {
+  if (role === 'manager') {
+    return {
+      argv: [
+        'mise',
+        'exec',
+        '--locked',
+        'bun',
+        '--',
+        'bun',
+        'src/manager-pull-apply.ts',
+        manifest.revision,
+      ],
+      input: '',
+    };
+  }
+  return {
+    argv: [
       'mise',
       'exec',
       '--locked',
@@ -465,18 +499,29 @@ async function runLocalConverge(
       '--',
       'bun',
       'src/node-converge.ts',
-      options.node,
+      node,
       manifest.revision,
       manifest.restartBusy ? 'restart-busy' : 'keep-turns',
     ],
-    {
-      cwd: checkout,
-      input: manifest.clientSettings
-        ? Buffer.from(manifest.clientSettings, 'utf8').toString('base64')
-        : '',
-      timeoutMs: 1_800_000,
-    }
-  );
+    input: manifest.clientSettings
+      ? Buffer.from(manifest.clientSettings, 'utf8').toString('base64')
+      : '',
+  };
+}
+
+async function runLocalConverge(
+  options: ReconcileOptions,
+  checkout: string,
+  manifest: FleetDeploymentManifest,
+  timing: RunTiming
+): Promise<ReconcileOutcome> {
+  const role: NodePullRole = options.role ?? 'worker';
+  const { argv, input } = convergeCommand(role, options.node, manifest);
+  const converge = await options.run(argv, {
+    cwd: checkout,
+    input,
+    timeoutMs: 1_800_000,
+  });
   const checks = parseConvergeOutput(converge.stdout) ?? [
     {
       id: 'worker:pull-sync',
@@ -484,7 +529,7 @@ async function runLocalConverge(
       summary: 'PULL_CONVERGE_FAILED',
       remedy: {
         action:
-          'Local node convergence did not produce valid evidence. Inspect journalctl -u homelab-worker-pull on the worker.',
+          'Local node convergence did not produce valid evidence. Inspect the pull agent log.',
       },
     },
   ];
@@ -506,6 +551,7 @@ async function runLocalConverge(
   const firstFail = checks.find(blocking);
   const status = buildStatus({
     node: options.node,
+    role,
     deploymentId: manifest.id,
     revision: manifest.revision,
     configSha256: manifest.configSha256,
@@ -517,16 +563,16 @@ async function runLocalConverge(
     checks,
     ...(firstFail ? { failureCode: firstFail.summary } : {}),
   });
-  await writeWorkerStatus(options.store, status);
+  await writeNodeStatus(options.store, status);
   return { action: 'applied', status };
 }
 
 async function applyManifest(
   options: ReconcileOptions,
-  manifest: WorkerDeploymentManifest,
+  manifest: FleetDeploymentManifest,
   timing: RunTiming
 ): Promise<ReconcileOutcome> {
-  const configError = await installWorkerConfig(
+  const configError = await installNodeConfig(
     options.home,
     manifest.config,
     manifest.configSha256
@@ -549,8 +595,8 @@ async function applyManifest(
   return runLocalConverge(options, fetched.checkout, manifest, timing);
 }
 
-/** Runs one pull reconciliation cycle on a worker. */
-export async function reconcileWorker(
+/** Runs one pull reconciliation cycle on a manager or worker node. */
+export async function reconcileNode(
   options: ReconcileOptions
 ): Promise<ReconcileOutcome> {
   const now = options.now ?? (() => new Date());
@@ -584,8 +630,12 @@ export async function reconcileWorker(
   if (!manifest || manifest.revision !== pointer.revision) {
     return reportInvalidManifest(options, pointer, timing);
   }
-  const gated = await checkGates(options, manifest, timing);
-  return gated ?? applyManifest(options, manifest, timing);
+  const role: NodePullRole = options.role ?? 'worker';
+  if (role === 'worker') {
+    const gated = await checkWorkerGates(options, manifest, timing);
+    if (gated) return gated;
+  }
+  return applyManifest(options, manifest, timing);
 }
 
 async function reportInvalidManifest(
@@ -596,6 +646,7 @@ async function reportInvalidManifest(
   const finishedAt = timing.now();
   const status = buildStatus({
     node: options.node,
+    role: options.role ?? 'worker',
     deploymentId: pointer.deploymentId,
     revision: pointer.revision,
     configSha256: timing.previous?.configSha256 ?? sha256Hex(''),
@@ -611,19 +662,19 @@ async function reportInvalidManifest(
         summary: 'PULL_MANIFEST_INVALID',
         remedy: {
           action:
-            'The published deployment manifest is missing or corrupt in the bucket. Republish with converge on the manager.',
+            'The published deployment manifest is missing or corrupt in the bucket. Republish with converge --publish-only.',
         },
       },
     ],
     failureCode: 'PULL_MANIFEST_INVALID',
   });
-  await writeWorkerStatus(options.store, status);
+  await writeNodeStatus(options.store, status);
   return { action: 'applied', status };
 }
 
 async function finishFailure(
   options: ReconcileOptions,
-  manifest: WorkerDeploymentManifest,
+  manifest: FleetDeploymentManifest,
   timing: RunTiming,
   checks: Check[]
 ): Promise<ReconcileOutcome> {
@@ -631,6 +682,7 @@ async function finishFailure(
   const firstFail = checks.find(blocking);
   const status = buildStatus({
     node: options.node,
+    role: options.role ?? 'worker',
     deploymentId: manifest.id,
     revision: manifest.revision,
     configSha256: manifest.configSha256,
@@ -642,26 +694,28 @@ async function finishFailure(
     checks,
     ...(firstFail ? { failureCode: firstFail.summary } : {}),
   });
-  await writeWorkerStatus(options.store, status);
+  await writeNodeStatus(options.store, status);
   return { action: 'applied', status };
 }
 
 function buildStatus(input: {
   node: string;
+  role: NodePullRole;
   deploymentId: string;
   revision: string;
   configSha256: string;
-  status: WorkerPullStatus['status'];
+  status: NodePullStatus['status'];
   ok: boolean;
   now: Date;
   durationMs: number;
   previous: LocalPullState | null;
   checks: Check[];
   failureCode?: string;
-}): WorkerPullStatus {
+}): NodePullStatus {
   return {
     version: 1,
     node: input.node,
+    role: input.role,
     deploymentId: input.deploymentId,
     revision: input.revision,
     configSha256: input.configSha256,

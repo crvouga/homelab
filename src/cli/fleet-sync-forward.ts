@@ -323,6 +323,9 @@ export const HAND_OFF: {
   takeOver: '--take-over',
   wait: '--wait',
   waitTimeout: '--wait-timeout',
+  publishOnly: elsewhere(
+    'Runs on any machine directly (e.g. CI) without forwarding to the manager.'
+  ),
   rollback: elsewhere(
     'Refused on a worker: only the fleet state on the manager knows the revision applied before.'
   ),

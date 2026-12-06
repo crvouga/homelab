@@ -222,6 +222,96 @@
       when: watch_agent.changed or watch_loaded.rc != 0
       changed_when: true
 
+# Pull-based manager reconciliation: polls the fleet bucket on a schedule,
+# converges this manager locally to the approved deployment, and reports
+# status so workers (which gate on the manager) can roll forward.
+- name: Pull and reconcile the approved deployment on the manager
+  hosts: localhost
+  connection: local
+  become: false
+  gather_facts: false
+  vars_files:
+    - policy.json
+  vars:
+    pull_home: "{{ lookup('ansible.builtin.env', 'HOME') }}"
+    pull_label: '{{ managerPull.label }}'
+    pull_logs: '{{ pull_home }}/{{ jobLogs.directory }}'
+    pull_plist: '{{ pull_home }}/Library/LaunchAgents/{{ pull_label }}.plist'
+  tasks:
+    - name: Read the user id for the manager pull launchd domain
+      ansible.builtin.command:
+        argv: [/usr/bin/id, -u]
+      check_mode: false
+      changed_when: false
+      register: pull_uid
+    - name: Name the manager pull launchd domain
+      ansible.builtin.set_fact:
+        pull_domain: 'gui/{{ pull_uid.stdout }}'
+      changed_when: false
+    - name: Create the directories of the manager pull job
+      ansible.builtin.file:
+        path: '{{ item }}'
+        state: directory
+        mode: '0700'
+      loop:
+        - '{{ pull_logs }}'
+        - '{{ pull_home }}/Library/LaunchAgents'
+    - name: Install the manager pull launch agent
+      ansible.builtin.copy:
+        dest: '{{ pull_plist }}'
+        mode: '0644'
+        content: |
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <!-- Managed by homelab: manager-pull -->
+          <plist version="1.0"><dict>
+            <key>Label</key><string>{{ pull_label }}</string>
+            <key>ProgramArguments</key><array>
+              <string>{{ pull_home }}/.local/bin/mise</string>
+              <string>exec</string>
+              <string>--locked</string>
+              <string>bun</string>
+              <string>--</string>
+              <string>bun</string>
+              <string>src/worker-pull.ts</string>
+              <string>--manager</string>
+            </array>
+            <key>WorkingDirectory</key><string>{{ pull_home }}/.local/share/personal/fleet/current</string>
+            <key>EnvironmentVariables</key><dict>
+              <key>PATH</key><string>{{ pull_home }}/.local/share/mise/shims:{{ pull_home }}/.local/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin</string>
+              <key>HOMELAB_TRIGGER</key><string>pull</string>
+              <key>HOMELAB_PULL_DRIFT_MINUTES</key><string>{{ managerPull.driftCheckMinutes }}</string>
+            </dict>
+            <key>RunAtLoad</key><true/>
+            <key>StartInterval</key><integer>{{ managerPull.intervalSeconds }}</integer>
+            <key>ProcessType</key><string>Background</string>
+            <key>LowPriorityIO</key><true/>
+            <key>Nice</key><integer>10</integer>
+            <key>Umask</key><integer>63</integer>
+            <key>StandardOutPath</key><string>{{ pull_logs }}/{{ pull_label }}.out.log</string>
+            <key>StandardErrorPath</key><string>{{ pull_logs }}/{{ pull_label }}.err.log</string>
+          </dict></plist>
+      register: pull_agent
+    - name: Inspect whether the manager pull job is loaded
+      ansible.builtin.command:
+        argv: [/bin/launchctl, print, '{{ pull_domain }}/{{ pull_label }}']
+      changed_when: false
+      check_mode: false
+      failed_when: false
+      register: pull_loaded
+    - name: Unload a stale manager pull job definition
+      ansible.builtin.command:
+        argv: [/bin/launchctl, bootout, '{{ pull_domain }}/{{ pull_label }}']
+      when: pull_agent.changed and pull_loaded.rc == 0
+      failed_when: false
+      changed_when: true
+    - name: Load the manager pull job
+      ansible.builtin.command:
+        argv:
+          [/bin/launchctl, bootstrap, '{{ pull_domain }}', '{{ pull_plist }}']
+      when: pull_agent.changed or pull_loaded.rc != 0
+      changed_when: true
+
 # The manager's disk GC: the collector every worker runs
 # (ansible/ubuntu/disk-gc.py) with the workers' policy (resourceSafety in
 # ansible/ubuntu/policy.json), as the launchd job diskGc.label, hourly, or
