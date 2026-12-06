@@ -58,7 +58,7 @@ vault = "2.2.2"
 "sops" = "3.13.3"
 "age" = "1.4.0"
 "kubectl" = "1.37.3"
-"helm" = "4.3.2"
+"helm" = "4.3.3"
 "xh" = "0.26.3"
 "usql" = "0.21.6"
 "java" = { version = "temurin-25.0.5+8.0.LTS", lazy = true }
