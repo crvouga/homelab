@@ -854,7 +854,7 @@ def measure(home, worktree_roots, check):
     and whether every store is on the filesystem of every worktree root:
     hardlinks cannot cross filesystems."""
     worktrees = [os.path.join(home, root) for root in worktree_roots]
-    stores = [os.path.join(home, STORES[name][0]) for name in LINKED_STORES]
+    stores = [path for name in LINKED_STORES for path in store_paths(home, name)]
     tools = [os.path.join(home, '.local', 'share', 'mise', 'installs')]
     worktree_total, worktree_linked, worktree_bytes = footprint(worktrees, check)
     store_total, store_linked, store_bytes = footprint(stores, check)
@@ -960,6 +960,14 @@ STORES = {
     'bun': ('.bun/install/cache', ['bun', 'pm', 'cache', 'rm']),
     'uv': ('.cache/uv', ['uv', 'cache', 'prune']),
 }
+
+
+def store_paths(home, name):
+    yield os.path.join(home, STORES[name][0])
+    if name == 'pnpm' and sys.platform == 'darwin':
+        legacy = os.path.join(home, 'Library', 'pnpm', 'store')
+        if os.path.realpath(legacy) == os.path.join(os.path.realpath(home), 'Library', 'pnpm', 'store'):
+            yield legacy
 
 
 def package_operation_active():
@@ -1108,16 +1116,19 @@ def prune_stores(args, home, pressure):
     generations = {}
     freed = 0
     for name, cap in args.store_cap:
-        relative, argv = STORES[name]
-        path = os.path.join(home, relative)
-        if not is_real_dir(path):
-            continue
-        before = size_of(path)
-        if name == 'pnpm':
-            generations = pnpm_stores(args, home, path, pressure or before > cap * MIB)
-            freed += max(0, before - size_of(path))
-        elif pressure or before > cap * MIB:
-            command([args.mise, 'exec', '--'] + argv, args.dry_run, name + '_store')
+        for path in store_paths(home, name):
+            if not is_real_dir(path):
+                continue
+            before = size_of(path)
+            if name == 'pnpm':
+                states = pnpm_stores(args, home, path, pressure or before > cap * MIB)
+                # Keep existing keys for the default store when generations overlap.
+                prefix = 'Library/pnpm/store/' if path.endswith('/Library/pnpm/store') else ''
+                generations.update({prefix + version: state for version, state in states.items()})
+            elif pressure or before > cap * MIB:
+                command([args.mise, 'exec', '--'] + STORES[name][1], args.dry_run, name + '_store')
+            else:
+                continue
             freed += max(0, before - size_of(path))
     return freed, generations
 
