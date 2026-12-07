@@ -14,7 +14,7 @@ It reads a code by where it stands, never by the word it ends with. The CLI
 proxy documents the codes of its own commands in
 [its README](../cliproxy/README.md); the ones converge reports are here.
 
-There are 494 codes; 113 need a person.
+There are 495 codes; 113 need a person.
 
 ## Bootstrap of a new or returning worker
 
@@ -463,6 +463,7 @@ runaway, write `1` to that agent scope’s `cgroup.kill`.
 - `BESZEL_BACKUP_STALE`: beszel backup stale.
 - `BESZEL_BACKUP_UNSCHEDULED`: beszel backup unscheduled.
 - `BESZEL_BACKUP_UNVERIFIED`: beszel backup unverified.
+- `BESZEL_CONNECTOR_NOT_RUNNING`: the Cloudflare connector container of the public dashboard is not running. Inspect the `cloudflared` service of the `personal-beszel` Compose project on the manager, then run converge.
 - `BESZEL_CREDENTIALS_REQUIRED`: beszel credentials required. **Needs a person.**
 - `BESZEL_DISK_FULL`: beszel disk full.
 - `BESZEL_DISK_UNVERIFIED`: beszel disk unverified.

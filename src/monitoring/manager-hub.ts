@@ -63,6 +63,11 @@ export interface ManagerHubOptions {
   backupStorage?: () => Promise<Record<string, string | number | boolean>>;
   /** Reads the hub's backup settings; defaults to the loopback hub API. */
   backups?: (login: HubLogin | null) => Promise<Check>;
+  /** A run nobody watches (the manager's schedule); defaults to its
+   * environment. */
+  scheduled?: boolean;
+  /** Waits between two looks at the public endpoint. */
+  pause?: () => Promise<void>;
 }
 
 /** Converges the singleton Beszel hub locally on the manager: pinned Compose
@@ -144,7 +149,11 @@ export async function convergeManagerHub(
       status: 'pass',
       summary: `Pinned hub on the manager is healthy locally and at ${hub}; authentication and agent metrics are separate checks.`,
     },
-    ...(await credentialChecks(definition, run, options, { tunnel, account })),
+    ...(await credentialChecks(definition, run, options, {
+      tunnel,
+      account,
+      connector: await connectorDeclared(run, paths, tunnel),
+    })),
   ];
 }
 
@@ -157,7 +166,11 @@ async function credentialChecks(
   definition: FleetDefinition,
   run: Runner,
   options: ManagerHubOptions,
-  { tunnel, account }: { tunnel: string | null; account: HubLogin | null }
+  {
+    tunnel,
+    account,
+    connector,
+  }: { tunnel: string | null; account: HubLogin | null; connector: boolean }
 ): Promise<Check[]> {
   const fault =
     tunnel === null || account === null
@@ -170,9 +183,16 @@ async function credentialChecks(
         declared: definition.services.monitoring.backups,
       }));
   return [
-    fault && tunnel === null
-      ? blockedBySecretsLogin('beszel:public-endpoint', 'warn', fault)
-      : publicEndpointCheck(tunnel !== null),
+    await publicEndpointCheck(
+      run,
+      {
+        connectorDeclared: connector,
+        scheduled:
+          options.scheduled ?? process.env['HOMELAB_TRIGGER'] === 'schedule',
+        fault: tunnel === null ? fault : null,
+      },
+      options.pause
+    ),
     ...(fault && account === null
       ? [
           blockedBySecretsLogin('beszel:public-viewer', 'warn', fault),
@@ -180,6 +200,19 @@ async function credentialChecks(
         ]
       : [await ensureViewer(options, account), await backups(account)]),
   ];
+}
+
+/** Whether an earlier run left the connector's token beside the hub: the
+ * playbook then starts and keeps the connector without reading Vault, which
+ * is needed only to write or rotate the token.
+ */
+async function connectorDeclared(
+  run: Runner,
+  paths: { tunnel: string },
+  tunnel: string | null
+): Promise<boolean> {
+  if (tunnel !== null) return true;
+  return (await run(['/bin/test', '-s', join(paths.tunnel, 'token')])).ok;
 }
 
 function hubVariables(
