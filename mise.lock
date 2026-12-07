@@ -440,10 +440,9 @@ url = "https://github.com/aws/aws-sam-cli/releases/download/v1.174.1/aws-sam-cli
 url_api = "https://api.github.com/repos/aws/aws-sam-cli/releases/assets/789793590"
 
 [[tools.azure-cli]]
-version = "2.94.0"
+version = "2.94.1"
 backend = "pypi:azure-cli"
-specifiers = ["2.94.0"]
-uv = { path = ".mise/locks/azure-cli/2.94.0~a837e014", digest = "sha256:970a968adf82c90b86e173a437d728c36baeb1ae277ae121442ebacbd970de9a" }
+specifiers = ["2.94.1"]
 
 [tools.azure-cli.options]
 dependency_prereleases = "allow"
