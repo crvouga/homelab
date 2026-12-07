@@ -61,12 +61,21 @@ outbound-only Cloudflare Tunnel: the inventory's
 proxied DNS record and the isolated `secret/beszel/tunnel` Vault document. The
 hub converge reads that document with the manager's own Vault session (the
 human's session; never printed or placed in argv), writes it to the per-user
-token file and starts the pinned `cloudflared` Compose profile. Until the
-credential is readable the step warns (`BESZEL_TUNNEL_CREDENTIAL_UNAVAILABLE`,
-or `SECRET_READ_BLOCKED` while the manager is logged out of Vault or cannot
-reach it, which `manager:vault-renewal` owns) and the private dashboard is unaffected. Agents
-and the manager keep using the private URL; `check --workers` reports
-the public hostname as a warning-level `beszel:public-endpoint` check.
+token file and starts the pinned `cloudflared` Compose profile. Vault is
+needed only to write or rotate the token: a token an earlier run left in that
+file starts and keeps the connector without a Vault read. Every run then
+measures the result, read-only: the connector container is running and the
+public URL does not answer with a Cloudflare tunnel error (HTTP 530 with error
+1033, or any other 5xx or no answer). A connector that is not running fails
+`beszel:public-endpoint` (`BESZEL_CONNECTOR_NOT_RUNNING`), as does a public
+URL that answers a tunnel error (`BESZEL_PUBLIC_ENDPOINT_OFFLINE`); the remedy
+names the `cloudflared` service of the `personal-beszel` Compose project. With
+no credential to read and no token kept, an operator's run warns
+(`BESZEL_TUNNEL_CREDENTIAL_UNAVAILABLE`, or `SECRET_READ_BLOCKED` while the
+manager is logged out of Vault or cannot reach it, which `manager:vault-renewal`
+owns) and a scheduled run fails, so the schedule's report and notification say
+the public URL is offline. The private dashboard is unaffected. Agents
+and the manager keep using the private URL.
 
 The dashboard needs no login: the hub runs with `AUTO_LOGIN` set to the
 read-only user `public-viewer@example.com`, so every visitor (public or

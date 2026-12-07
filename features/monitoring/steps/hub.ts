@@ -410,8 +410,13 @@ Then('there is no tunnel credential', (world) => {
 
 When(
   'the public endpoint is reported without its tunnel credential',
-  (world) => {
-    world.checks = [publicEndpointCheck(false)];
+  async (world) => {
+    world.checks = [
+      await publicEndpointCheck(world.run, {
+        connectorDeclared: false,
+        scheduled: world.scheduled,
+      }),
+    ];
   }
 );
 

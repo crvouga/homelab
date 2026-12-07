@@ -18,6 +18,9 @@ Feature: The hub runs on the manager, and only there
         | vault kv get -address=https://vault.example.com -mount=secret -field=TUNNEL_TOKEN beszel/tunnel | prints never-output-tunnel-token |
         | curl … http://127.0.0.1:8090/api/health                                                         | succeeds                         |
         | curl … https://manager-mac-1.tail0a1b2c.ts.net:8443/api/health                                  | succeeds                         |
+        | /bin/test -s /Users/dev/Library/Application Support/personal-beszel-tunnel/token                 | fails                            |
+        | docker ps … --format {{.Names}}                                                                  | prints personal-beszel-cloudflared-1\n |
+        | curl … https://beszel.example.com/api/health                                                     | prints 200                       |
       And the playbook "hub-darwin.yml" succeeds
       And the playbook "hub-route-darwin.yml" succeeds
       And until the playbook "hub-route-darwin.yml" has run the command "/opt/homebrew/bin/tailscale serve status --json" prints "{}", and afterwards:
@@ -86,6 +89,63 @@ Feature: The hub runs on the manager, and only there
       Then the check passes
       And the summary of the second check is "BESZEL_TUNNEL_CREDENTIAL_UNAVAILABLE"
       And the first playbook run, "hub-darwin.yml", was not given the variable "beszel_tunnel_token"
+
+    Scenario: A token kept beside the hub keeps the connector without a Vault read
+      Vault is needed only to write or rotate the token. The playbook starts
+      the connector from the file an earlier run wrote, and the run measures
+      the result.
+      Given the command "vault kv get …" fails
+      And the command "vault token lookup …" fails
+      And the command "vault status -address=https://vault.example.com -format=json" succeeds
+      And the command "/bin/test -s /Users/dev/Library/Application Support/personal-beszel-tunnel/token" succeeds
+      When the hub is converged on the manager
+      Then the first check passes
+      And the second check passes
+      And the summary of the second check contains "connector runs"
+      And the first playbook run, "hub-darwin.yml", was not given the variable "beszel_tunnel_token"
+
+    Scenario: A scheduled run fails when no token can be read and none is kept
+      Nobody is there to read a warning: the manager's schedule reports the
+      public URL as down, and names the one login that is the cause.
+      Given a run of the manager's schedule
+      And the command "vault kv get …" fails
+      And the command "vault token lookup …" fails
+      And the command "vault status -address=https://vault.example.com -format=json" succeeds
+      When the hub is converged on the manager
+      Then these checks are reported:
+        | check                  | status |
+        | beszel:hub             | pass   |
+        | beszel:public-endpoint | fail   |
+        | beszel:public-viewer   | warn   |
+        | beszel:backup          | skip   |
+      And the summary of the second check is "SECRET_READ_BLOCKED by manager:vault-renewal"
+
+    Scenario: A scheduled run fails when the credential is absent from the secrets
+      Given a run of the manager's schedule
+      And the command "vault kv get …" fails
+      When the hub is converged on the manager
+      Then the summary of the second check is "BESZEL_TUNNEL_CREDENTIAL_UNAVAILABLE"
+      And the status of the second check is "fail"
+
+    Scenario: A connector that is not running fails, and the remedy names its service
+      The playbook succeeded and the token was read; the result is measured.
+      Given the command "docker ps … --format {{.Names}}" prints \n
+      When the hub is converged on the manager
+      Then the summary of the second check is "BESZEL_CONNECTOR_NOT_RUNNING"
+      And the status of the second check is "fail"
+      And the remedy of the second check contains "cloudflared service of the personal-beszel Compose project"
+
+    Scenario Outline: A public URL that answers <what> fails although the connector runs
+      Given the command "curl … https://beszel.example.com/api/health" <answer>
+      When the hub is converged on the manager
+      Then the summary of the second check is "BESZEL_PUBLIC_ENDPOINT_OFFLINE"
+      And the status of the second check is "fail"
+      And the remedy of the second check contains "<remedy>"
+
+      Examples:
+        | what                              | answer     | remedy                       |
+        | a Cloudflare tunnel error, 530    | prints 530 | error 1033 means the tunnel  |
+        | nothing from the edge             | fails      | answered nothing             |
 
     Scenario Outline: A manager <state> has one fault, and the checks that needed a secret are blocked by it
       No tunnel, hub account or viewer is missing: the manager could read

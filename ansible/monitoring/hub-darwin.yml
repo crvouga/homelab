@@ -73,6 +73,12 @@
         mode: '0600'
       when: beszel_tunnel_token | default('') | length > 0
       no_log: true
+    # Vault is needed only to write or rotate the token: a token an earlier
+    # run left in place starts and keeps the connector without it.
+    - name: Detect a connector token that is already in place
+      ansible.builtin.stat:
+        path: '{{ beszel_tunnel_dir }}/token'
+      register: tunnel_token_file
     - name: Detect a hub that has never started (no database yet)
       ansible.builtin.stat:
         path: '{{ beszel_data_dir }}/data.db'
@@ -92,11 +98,13 @@
       no_log: true
       register: hub_apply
       changed_when: "'Started' in hub_apply.stderr or 'Created' in hub_apply.stderr or 'Recreated' in hub_apply.stderr"
-    - name: Start the public connector when its credential is present
+    - name: Start the public connector when its credential is present or already kept
       ansible.builtin.command:
         argv: "{{ beszel_compose + ['--profile', 'public-endpoint', 'up', '-d', '--pull', 'missing'] }}"
       environment: '{{ beszel_environment }}'
-      when: beszel_tunnel_token | default('') | length > 0
+      when: >-
+        beszel_tunnel_token | default('') | length > 0
+        or (tunnel_token_file.stat.exists and tunnel_token_file.stat.size > 0)
       register: tunnel_apply
       changed_when: "'Started' in tunnel_apply.stderr or 'Created' in tunnel_apply.stderr or 'Recreated' in tunnel_apply.stderr"
     - name: Independently verify the local hub health endpoint
