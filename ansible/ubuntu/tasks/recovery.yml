@@ -42,6 +42,7 @@
       RestartSec={{ t3Service.bootProbeIntervalSeconds }}
       [Install]
       WantedBy=default.target
+  register: recovery_readiness
 - name: Enable T3 readiness measurement for the next boot
   become: true
   become_user: '{{ development_user }}'
@@ -50,7 +51,7 @@
   ansible.builtin.systemd_service:
     scope: user
     name: personal-t3-boot-readiness.service
-    daemon_reload: true
+    daemon_reload: '{{ recovery_readiness is changed }}'
     enabled: true
 - name: Declare bounded recovery of the managed worker T3 service
   ansible.builtin.copy:
@@ -70,6 +71,7 @@
       ExecStart=/bin/sh /usr/local/lib/personal-fleet/t3-health.sh
       # Longer than a restart: the stop timeout of the T3 unit plus its start.
       TimeoutStartSec={{ t3Service.watchdogTimeoutSeconds }}
+  register: recovery_service
 - name: Declare persistent service recovery checks
   ansible.builtin.copy:
     dest: '{{ development_home }}/.config/systemd/user/personal-worker-recovery.timer'
@@ -84,6 +86,7 @@
       Persistent=true
       [Install]
       WantedBy=timers.target
+  register: recovery_timer
 - name: Enable bounded T3 recovery without restarting active sessions
   become: true
   become_user: '{{ development_user }}'
@@ -92,7 +95,7 @@
   ansible.builtin.systemd_service:
     scope: user
     name: personal-worker-recovery.timer
-    daemon_reload: true
+    daemon_reload: '{{ recovery_service is changed or recovery_timer is changed }}'
     enabled: true
     state: started
 # Beszel reads the system manager. Run the verdict as the worker account so
@@ -117,6 +120,7 @@
       ProtectSystem=strict
       ProtectHome=read-only
       PrivateTmp=true
+  register: stability_service
 - name: Declare periodic T3 stability measurement
   ansible.builtin.copy:
     dest: /etc/systemd/system/personal-t3-stability.timer
@@ -131,10 +135,11 @@
       OnCalendar=minutely
       [Install]
       WantedBy=timers.target
+  register: stability_timer
 - name: Enable the T3 stability verdict timer
   ansible.builtin.systemd_service:
     name: personal-t3-stability.timer
-    daemon_reload: true
+    daemon_reload: '{{ stability_service is changed or stability_timer is changed }}'
     enabled: true
     state: started
 - name: Declare the work-in-progress guard of agent worktrees
@@ -162,6 +167,7 @@
       StateDirectory=personal/wip-guard
       ExecStart=/usr/bin/python3 {{ development_source }}/ansible/ubuntu/wip-guard.py --root {{ development_home }}/.t3/worktrees --node %l --budget {{ resourceSafety.wipGuard.budgetSeconds }} --state %S/personal/wip-guard
       TimeoutStartSec=600
+  register: wip_guard_service
 - name: Declare how often work in progress is saved
   ansible.builtin.copy:
     dest: '{{ development_home }}/.config/systemd/user/personal-worker-wip-guard.timer'
@@ -178,6 +184,7 @@
       Persistent=true
       [Install]
       WantedBy=timers.target
+  register: wip_guard_timer
 - name: Enable the work-in-progress guard
   become: true
   become_user: '{{ development_user }}'
@@ -186,6 +193,6 @@
   ansible.builtin.systemd_service:
     scope: user
     name: personal-worker-wip-guard.timer
-    daemon_reload: true
+    daemon_reload: '{{ wip_guard_service is changed or wip_guard_timer is changed }}'
     enabled: true
     state: started

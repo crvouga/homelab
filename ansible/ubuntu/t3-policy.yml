@@ -74,6 +74,28 @@
       check_mode: false
       failed_when: false
       when: t3_active.rc == 0
+    # One restart per deploy. A headless worker whose unit still names another
+    # release is restarted by the play that declares the unit
+    # (t3-headless.yml), which loads the staged policy too. Restarting here
+    # would start the old release first and the new one right after it.
+    - name: Read the server the T3 unit runs
+      become: true
+      become_user: '{{ development_user }}'
+      environment:
+        XDG_RUNTIME_DIR: '/run/user/{{ development_uid }}'
+      ansible.builtin.command:
+        argv:
+          - systemctl
+          - --user
+          - show
+          - --property=ExecStart
+          - --value
+          - '{{ t3_unit }}'
+      register: t3_unit_server
+      changed_when: false
+      check_mode: false
+      failed_when: false
+      when: t3_unit | default('') == 't3code-headless.service'
     - name: Restart T3 when it is idle
       become: true
       become_user: '{{ development_user }}'
@@ -90,3 +112,4 @@
       when:
         - t3_active.rc == 0
         - t3_policy_loaded.stdout is not search('loaded this policy\.\s*$')
+        - t3_unit_server is skipped or t3_executable in t3_unit_server.stdout

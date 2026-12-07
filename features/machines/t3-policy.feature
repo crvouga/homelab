@@ -88,6 +88,16 @@ Feature: The policy a worker's T3 has loaded is measured, never assumed
     Scenario: The play asks about the unit it is given
       Then "ansible/ubuntu/t3-policy.yml" asks the unit named by "t3_unit", and the desktop app's unless it is named
 
+  Rule: A deploy restarts T3 once, into the release it declares
+    On a headless worker the play that declares the unit restarts it into the
+    new release and loads the staged policy with it. A policy restart made
+    first would start the old release, and the new one right after it: T3 and
+    its relay tunnel would go away twice in one deploy.
+
+    Scenario: The policy play leaves the restart to the play that declares a unit of another release
+      Then "ansible/ubuntu/t3-policy.yml" restarts a headless worker's T3 only when its unit already runs the executable
+      And "ansible/ubuntu/tasks/t3-restart.yml" logs why T3 restarts
+
   Rule: A restart deferred while agent turns run is pending, and says how long it has waited
     The recovery watchdog applies it at the first idle check, and 24 hours
     after it was first deferred at the latest (t3RestartMaxDeferralHours in

@@ -24,6 +24,17 @@
 - name: Restart T3 while it runs no agent turn
   when: t3_idle is not skipped and (t3_idle.rc == 0 or t3_restart_busy | default(false) | bool)
   block:
+    # A restart is traceable to the deploy that asked for it in the journal
+    # of the worker (journalctl -t homelab-t3).
+    - name: Log why T3 restarts
+      ansible.builtin.command:
+        argv:
+          - logger
+          - -t
+          - homelab-t3
+          - 'restarting {{ t3_unit | default("t3code-desktop.service") }} (reason: {{ t3_restart_reason | default("the declared unit or release changed") }})'
+      changed_when: false
+      check_mode: false
     - name: Restart T3
       become: true
       become_user: '{{ development_user }}'

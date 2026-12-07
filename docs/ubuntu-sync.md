@@ -413,6 +413,12 @@ the existing LaunchAgent and requires a user session. Unattended manager boot
 acceptance and log-retention configuration remain gates. No node pull scheduler
 is installed or necessary.
 
+A deploy restarts T3 once. On a headless worker `t3-policy.yml` leaves the
+restart to `t3-headless.yml` while the unit still names another release, so
+the old release is not started before the new one; every restart that a play
+makes is logged to the worker's journal (`journalctl -t homelab-t3`)
+with its reason. Timer units are reloaded only when their unit files changed.
+
 Sync never reboots a box and never ends a running agent turn. A worker's T3
 that must restart for a new provider policy or release is restarted only while
 it runs no agent turn; otherwise the restart is pending
