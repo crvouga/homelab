@@ -227,7 +227,10 @@ Converge migrates the existing slice drop-ins and removes persistent and
 runtime `systemctl set-property` overrides for the declared agent slice
 properties, including pressure mode and its old threshold, on both aggregate
 and existing thread slices. It clears swap-cap overrides on `app.slice`
-and removes a task cap on `app-t3code.slice`
+and watches for the aggregate memory and parent task overrides that T3 writes
+when its server starts or its memory budget changes. The watcher removes
+those runtime overrides as the worker user and reloads the user manager.
+Converge also removes a task cap on `app-t3code.slice`
 and on the designated user's `user-<uid>.slice` (a stale `TasksMax` there
 rejects forks for the whole login). It writes the declared per-user task cap
 in `user-.slice.d` and removes the `system.control` task cap, which would
@@ -409,6 +412,12 @@ Linux user scheduling requires lingering; macOS uses
 the existing LaunchAgent and requires a user session. Unattended manager boot
 acceptance and log-retention configuration remain gates. No node pull scheduler
 is installed or necessary.
+
+A deploy restarts T3 once. On a headless worker `t3-policy.yml` leaves the
+restart to `t3-headless.yml` while the unit still names another release, so
+the old release is not started before the new one; every restart that a play
+makes is logged to the worker's journal (`journalctl -t homelab-t3`)
+with its reason. Timer units are reloaded only when their unit files changed.
 
 Sync never reboots a box and never ends a running agent turn. A worker's T3
 that must restart for a new provider policy or release is restarted only while

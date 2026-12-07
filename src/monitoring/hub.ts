@@ -2,25 +2,134 @@ import { record } from '../config';
 import type { Check, Runner } from '../types';
 import { publicHubUrl } from './beszel';
 import { secretVia } from '../fleet-config';
+import { blockedBySecretsLogin, type SecretsFault } from '../secrets-blocked';
 
 /** Shared Beszel hub helpers. The hub runs only on the manager; see
  * manager-hub.ts. Workers never host it.
  */
-export function publicEndpointCheck(connected: boolean): Check {
-  return connected
-    ? {
-        id: 'beszel:public-endpoint',
-        status: 'pass',
-        summary: `Cloudflare connector for ${publicHubUrl()} was started from the Vault credential.`,
-      }
-    : {
-        id: 'beszel:public-endpoint',
-        status: 'warn',
-        summary: 'BESZEL_TUNNEL_CREDENTIAL_UNAVAILABLE',
-        remedy: {
-          action: `Create the Cloudflare tunnel and store its token in the fleet's secrets, then log the manager's Vault session in with read access to secret/beszel/tunnel and rerun converge. The private dashboard is unaffected; ${publicHubUrl()} stays offline until then.`,
-        },
-      };
+/** The Compose container of the dashboard's Cloudflare connector. */
+export const CONNECTOR_CONTAINER = 'personal-beszel-cloudflared-1';
+
+/** What the manager knows when it judges the public dashboard. */
+export interface PublicEndpointSituation {
+  /** A token was read, or one an earlier run wrote is in its file: the
+   * playbook starts the connector. */
+  connectorDeclared: boolean;
+  /** A run nobody watches: an endpoint that is down fails it. */
+  scheduled: boolean;
+  /** Why no token could be read, when the secrets provider is the cause. */
+  fault?: SecretsFault | null;
+}
+
+const CONNECTOR_REMEDY = `Inspect the cloudflared service of the personal-beszel Compose project on the manager (docker compose -p personal-beszel --profile public-endpoint ps and logs cloudflared) and the tunnel's connector in Cloudflare, then run converge. The private dashboard is unaffected.`;
+
+/** beszel:public-endpoint, from the manager. It measures the result and
+ * never the credential: the connector container runs, and the public URL
+ * does not answer with a Cloudflare tunnel error (HTTP 530 with error 1033,
+ * or any other 5xx or no answer from the edge). Read-only. The route can
+ * take a few seconds to register after a start, so an answer is tried a
+ * bounded number of times.
+ */
+export async function publicEndpointCheck(
+  run: Runner,
+  situation: PublicEndpointSituation,
+  pause: () => Promise<void> = () =>
+    new Promise((done) => setTimeout(done, 5_000))
+): Promise<Check> {
+  if (!situation.connectorDeclared) return noConnector(situation);
+  let seen = { running: false, code: 0 };
+  for (let attempt = 0; attempt < 4; attempt++) {
+    if (attempt > 0) await pause();
+    seen = await lookAtConnector(run);
+    if (seen.running && seen.code > 0 && seen.code < 500) break;
+  }
+  return judgeConnector(seen);
+}
+
+/** Nothing to start the connector from. An unattended run fails, so the
+ * schedule's own report says the public URL is offline. */
+function noConnector(situation: PublicEndpointSituation): Check {
+  const status = situation.scheduled ? 'fail' : 'warn';
+  if (situation.fault)
+    return blockedBySecretsLogin(ENDPOINT, status, situation.fault);
+  return {
+    id: ENDPOINT,
+    status,
+    summary: 'BESZEL_TUNNEL_CREDENTIAL_UNAVAILABLE',
+    remedy: {
+      action: `Create the Cloudflare tunnel and store its token in the fleet's secrets, then log the manager's Vault session in with read access to secret/beszel/tunnel and rerun converge. The private dashboard is unaffected; ${publicHubUrl()} stays offline until then.`,
+    },
+  };
+}
+
+const ENDPOINT = 'beszel:public-endpoint';
+
+async function lookAtConnector(
+  run: Runner
+): Promise<{ running: boolean; code: number }> {
+  const container = await run(
+    [
+      'docker',
+      'ps',
+      '--filter',
+      `name=${CONNECTOR_CONTAINER}`,
+      '--filter',
+      'status=running',
+      '--format',
+      '{{.Names}}',
+    ],
+    { timeoutMs: 20_000 }
+  );
+  const answer = await run(
+    [
+      'curl',
+      '-sS',
+      '-o',
+      '/dev/null',
+      '-w',
+      '%{http_code}',
+      '--max-time',
+      '10',
+      `${publicHubUrl()}/api/health`,
+    ],
+    { timeoutMs: 15_000 }
+  );
+  return {
+    running: container.ok && container.stdout.trim() === CONNECTOR_CONTAINER,
+    code: answer.ok ? Number(answer.stdout.trim()) || 0 : 0,
+  };
+}
+
+function judgeConnector({
+  running,
+  code,
+}: {
+  running: boolean;
+  code: number;
+}): Check {
+  if (!running)
+    return {
+      id: ENDPOINT,
+      status: 'fail',
+      summary: 'BESZEL_CONNECTOR_NOT_RUNNING',
+      remedy: {
+        action: `The Cloudflare connector container is not running, so ${publicHubUrl()} is offline. ${CONNECTOR_REMEDY}`,
+      },
+    };
+  if (code === 0 || code >= 500)
+    return {
+      id: ENDPOINT,
+      status: 'fail',
+      summary: 'BESZEL_PUBLIC_ENDPOINT_OFFLINE',
+      remedy: {
+        action: `${publicHubUrl()} answered ${code === 0 ? 'nothing' : `HTTP ${code}`} although the connector runs (a Cloudflare 530 with error 1033 means the tunnel has no connector attached). ${CONNECTOR_REMEDY}`,
+      },
+    };
+  return {
+    id: ENDPOINT,
+    status: 'pass',
+    summary: `The Cloudflare connector runs and ${publicHubUrl()} answers (HTTP ${code}).`,
+  };
 }
 
 /** The dashboard connector token from this fleet's secrets provider. Null

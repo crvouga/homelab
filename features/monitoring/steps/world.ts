@@ -44,6 +44,8 @@ export class MonitoringWorld extends CommandWorld {
   account: HubLogin | null = null;
   viewer: Check | undefined;
   backups: Check | undefined;
+  /** The manager's own schedule runs it, with nobody watching. */
+  scheduled = false;
   workerHome = '';
 
   // A disposable machine the agent's playbook runs on.

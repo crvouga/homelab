@@ -160,6 +160,10 @@ Given(
   }
 );
 
+Given("a run of the manager's schedule", (world) => {
+  world.scheduled = true;
+});
+
 Given('the viewer of the dashboard is in place', (world) => {
   world.viewer = {
     id: 'beszel:public-viewer',
@@ -184,6 +188,8 @@ When('the hub is converged on the manager', async (world) => {
     viewer: async () => world.viewer!,
     backups: async () => world.backups!,
     backupStorage: async () => ({}),
+    scheduled: world.scheduled,
+    pause: async () => {},
     ...(world.receipts ? { receipts: world.receipts } : {}),
   });
 });
@@ -207,6 +213,26 @@ Then(
 
 Then('the summary of the second check is {string}', (world, summary) => {
   expect(world.checks[1]?.summary).toBe(String(summary));
+});
+
+Then('the summary of the second check contains {string}', (world, text) => {
+  expect(world.checks[1]?.summary).toContain(String(text));
+});
+
+Then('the status of the second check is {string}', (world, status) => {
+  expect(String(world.checks[1]?.status)).toBe(String(status));
+});
+
+Then('the remedy of the second check contains {string}', (world, text) => {
+  expect(world.checks[1]?.remedy?.action).toContain(String(text));
+});
+
+Then('the first check passes', (world) => {
+  expect(world.checks[0]?.status).toBe('pass');
+});
+
+Then('the second check passes', (world) => {
+  expect(world.checks[1]?.status).toBe('pass');
 });
 
 Then(

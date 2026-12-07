@@ -14,6 +14,7 @@ Feature: A worker's memory and disk guards are measured where they run
       | systemctl is-active systemd-oomd.service                         | prints active\n                                                        |
       | systemctl is-active personal-fleet-disk-guard.service            | prints active\n                                                        |
       | systemctl is-active personal-fleet-disk-gc.timer                 | prints active\n                                                        |
+      | systemctl is-active personal-fleet-agent-limits.path | prints active |
       | systemctl is-active personal-fleet-worktree-reaper.timer | prints active |
       | systemctl show personal-fleet-worktree-reaper.service --property=Result --value | prints success |
       | systemctl is-enabled personal-fleet-disk-gc.timer | prints enabled |
@@ -132,6 +133,7 @@ Feature: A worker's memory and disk guards are measured where they run
       | A stale collector budget | systemctl show --property=MemoryMax -- personal-fleet-disk-gc.service | prints MemoryMax=536870912 | DISK_GC_MEMORY_POLICY_STALE |
       | A disk GC that stopped running | date +%s | prints 200000 | DISK_GC_RUN_STALE |
       | A disabled disk GC timer | systemctl is-enabled personal-fleet-disk-gc.timer | prints disabled | DISK_GC_TIMER_MISSING |
+      | A stopped runtime limit watcher | systemctl is-active personal-fleet-agent-limits.path | prints inactive | AGENT_LIMIT_OVERRIDDEN |
       | A stopped worktree reaper timer | systemctl is-active personal-fleet-worktree-reaper.timer | prints inactive | WORKTREE_REAPER_INACTIVE |
       | Worktree cleanup failed | systemctl show personal-fleet-worktree-reaper.service --property=Result --value | prints exit-code | WORKTREE_REAPER_FAILED |
       | A stopped disk guard       | systemctl is-active personal-fleet-disk-guard.service | fails printing failed\n                   | DISK_GUARD_INACTIVE |

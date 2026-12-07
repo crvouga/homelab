@@ -89,6 +89,28 @@ Then(
   }
 );
 
+Then(
+  "{string} restarts a headless worker's T3 only when its unit already runs the executable",
+  (_world, playbook: string) => {
+    const text = readFileSync(
+      resolve(import.meta.dir, '../../..', playbook),
+      'utf8'
+    );
+    expect(text).toContain('--property=ExecStart');
+    expect(text).toContain(
+      't3_unit_server is skipped or t3_executable in t3_unit_server.stdout'
+    );
+  }
+);
+
+Then('{string} logs why T3 restarts', (_world, playbook: string) => {
+  const text = readFileSync(
+    resolve(import.meta.dir, '../../..', playbook),
+    'utf8'
+  );
+  expect(text).toMatch(/logger[\s\S]*homelab-t3[\s\S]*reason:/);
+});
+
 Given(
   'a restart of T3 has been deferred for {int} hours',
   (world, hours: number) => {

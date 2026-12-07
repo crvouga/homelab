@@ -10,6 +10,7 @@ const GUARDS = {
   'systemd-oomd.service': 'OOMD_INACTIVE',
   'personal-fleet-pressure-guard.service': 'PRESSURE_GUARD_INACTIVE',
   'personal-fleet-disk-guard.service': 'DISK_GUARD_INACTIVE',
+  'personal-fleet-agent-limits.path': 'AGENT_LIMIT_OVERRIDDEN',
   'personal-fleet-worktree-reaper.timer': 'WORKTREE_REAPER_INACTIVE',
   'personal-fleet-disk-gc.timer': 'DISK_GC_TIMER_MISSING',
 };
