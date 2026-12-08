@@ -26,7 +26,7 @@ azure-cli = { version = "2.94.1", lazy = true }
 restic = { version = "0.20.0", os = ["linux", "macos"], lazy = true }
 # Replicates the fleet state database to the storage bucket (src/state).
 litestream = { version = "0.5.20", os = ["linux", "macos"], lazy = true }
-pnpm = "12.26.0"
+pnpm = "12.28.0"
 "npm:@yarnpkg/cli-dist" = "4.19.0"
 deno = "2.9.8"
 python = "3.15.2"
