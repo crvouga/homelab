@@ -105,6 +105,15 @@ Given('this converge is running outside the desktop', (world) => {
   );
 });
 
+Given('this converge was started by the schedule', (world) => {
+  const before = process.env['HOMELAB_TRIGGER'];
+  process.env['HOMELAB_TRIGGER'] = 'schedule';
+  world.defer(() => {
+    if (before === undefined) delete process.env['HOMELAB_TRIGGER'];
+    else process.env['HOMELAB_TRIGGER'] = before;
+  });
+});
+
 Given('the managed desktop is absent until its play succeeds', (world) => {
   let staged = false;
   world.commands.answer(

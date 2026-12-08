@@ -98,7 +98,13 @@ async function runningDesktop(
   // (Dock copy, a previous digest directory) without there being an update.
   // Quitting that process kills a converge started in its terminal.
   const update = observed !== null && observed[2] !== version;
-  if (context.apply && installed && update) return switchDesktop(context, pin);
+  // A scheduled sync runs unattended every half hour. Quitting the desktop
+  // forcibly would end whatever session is open in it, and a pin that moves
+  // often would close T3 again and again. Only an operator's converge, run
+  // when the sessions have finished, switches the desktop.
+  const unattended = process.env['HOMELAB_TRIGGER'] === 'schedule';
+  if (context.apply && installed && update && !unattended)
+    return switchDesktop(context, pin);
   const action = installed
     ? `When manager sessions have finished, quit T3 Code, then run open ${shellQuote(app)}. Pin that copy in the Dock.`
     : 'Stage the verified desktop with converge before opening it.';
