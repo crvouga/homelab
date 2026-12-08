@@ -1590,63 +1590,63 @@ checksum = "sha256:98ee2ce86421b2e2ff24b4d3c081883487694371b8ca2e40e125f413677a5
 url = "https://dl.k8s.io/v1.37.3/bin/windows/amd64/kubectl.exe"
 
 [[tools.litestream]]
-version = "0.5.19"
+version = "0.5.20"
 backend = "aqua:benbjohnson/litestream"
-specifiers = ["0.5.19"]
+specifiers = ["0.5.20"]
 
 [tools.litestream."platforms.linux-arm64"]
-checksum = "sha256:031b0929c903a52b3a90177f16c168b837bd01978027237806fdca88bbd970f9"
+checksum = "sha256:3d6161620c67fbaa040e17a3cc829216199ecb6b0e0773d77ea93b0c75230328"
 checksum_source = "mise-versions"
-url = "https://github.com/benbjohnson/litestream/releases/download/v0.5.19/litestream-0.5.19-linux-arm64.tar.gz"
-url_api = "https://api.github.com/repos/benbjohnson/litestream/releases/assets/823447946"
+url = "https://github.com/benbjohnson/litestream/releases/download/v0.5.20/litestream-0.5.20-linux-arm64.tar.gz"
+url_api = "https://api.github.com/repos/benbjohnson/litestream/releases/assets/852119669"
 
 [tools.litestream."platforms.linux-arm64-musl"]
-checksum = "sha256:031b0929c903a52b3a90177f16c168b837bd01978027237806fdca88bbd970f9"
+checksum = "sha256:3d6161620c67fbaa040e17a3cc829216199ecb6b0e0773d77ea93b0c75230328"
 checksum_source = "mise-versions"
-url = "https://github.com/benbjohnson/litestream/releases/download/v0.5.19/litestream-0.5.19-linux-arm64.tar.gz"
-url_api = "https://api.github.com/repos/benbjohnson/litestream/releases/assets/823447946"
+url = "https://github.com/benbjohnson/litestream/releases/download/v0.5.20/litestream-0.5.20-linux-arm64.tar.gz"
+url_api = "https://api.github.com/repos/benbjohnson/litestream/releases/assets/852119669"
 
 [tools.litestream."platforms.linux-x64"]
-checksum = "sha256:35d6df14ea5462e442a56f819318a6fd305ae7d9f8a5d9b71b27662124c2ec87"
+checksum = "sha256:4e1688865b0b3e064de9ca3c6b4145389c4835b05c416e584f034b9c3bf424f6"
 checksum_source = "mise-versions"
-url = "https://github.com/benbjohnson/litestream/releases/download/v0.5.19/litestream-0.5.19-linux-x86_64.tar.gz"
-url_api = "https://api.github.com/repos/benbjohnson/litestream/releases/assets/823447949"
+url = "https://github.com/benbjohnson/litestream/releases/download/v0.5.20/litestream-0.5.20-linux-x86_64.tar.gz"
+url_api = "https://api.github.com/repos/benbjohnson/litestream/releases/assets/852119668"
 
 [tools.litestream."platforms.linux-x64-baseline"]
-checksum = "sha256:35d6df14ea5462e442a56f819318a6fd305ae7d9f8a5d9b71b27662124c2ec87"
+checksum = "sha256:4e1688865b0b3e064de9ca3c6b4145389c4835b05c416e584f034b9c3bf424f6"
 checksum_source = "mise-versions"
-url = "https://github.com/benbjohnson/litestream/releases/download/v0.5.19/litestream-0.5.19-linux-x86_64.tar.gz"
-url_api = "https://api.github.com/repos/benbjohnson/litestream/releases/assets/823447949"
+url = "https://github.com/benbjohnson/litestream/releases/download/v0.5.20/litestream-0.5.20-linux-x86_64.tar.gz"
+url_api = "https://api.github.com/repos/benbjohnson/litestream/releases/assets/852119668"
 
 [tools.litestream."platforms.linux-x64-musl"]
-checksum = "sha256:35d6df14ea5462e442a56f819318a6fd305ae7d9f8a5d9b71b27662124c2ec87"
+checksum = "sha256:4e1688865b0b3e064de9ca3c6b4145389c4835b05c416e584f034b9c3bf424f6"
 checksum_source = "mise-versions"
-url = "https://github.com/benbjohnson/litestream/releases/download/v0.5.19/litestream-0.5.19-linux-x86_64.tar.gz"
-url_api = "https://api.github.com/repos/benbjohnson/litestream/releases/assets/823447949"
+url = "https://github.com/benbjohnson/litestream/releases/download/v0.5.20/litestream-0.5.20-linux-x86_64.tar.gz"
+url_api = "https://api.github.com/repos/benbjohnson/litestream/releases/assets/852119668"
 
 [tools.litestream."platforms.linux-x64-musl-baseline"]
-checksum = "sha256:35d6df14ea5462e442a56f819318a6fd305ae7d9f8a5d9b71b27662124c2ec87"
+checksum = "sha256:4e1688865b0b3e064de9ca3c6b4145389c4835b05c416e584f034b9c3bf424f6"
 checksum_source = "mise-versions"
-url = "https://github.com/benbjohnson/litestream/releases/download/v0.5.19/litestream-0.5.19-linux-x86_64.tar.gz"
-url_api = "https://api.github.com/repos/benbjohnson/litestream/releases/assets/823447949"
+url = "https://github.com/benbjohnson/litestream/releases/download/v0.5.20/litestream-0.5.20-linux-x86_64.tar.gz"
+url_api = "https://api.github.com/repos/benbjohnson/litestream/releases/assets/852119668"
 
 [tools.litestream."platforms.macos-arm64"]
-checksum = "sha256:83c521ee9d024e3edce9c96c53ec2c9bbda252e935638b1b61dfdd861635c227"
+checksum = "sha256:9427b9027d4e6bd144685d94e739445f5899000e333dc3c894c9f30edf0d16ce"
 checksum_source = "mise-versions"
-url = "https://github.com/benbjohnson/litestream/releases/download/v0.5.19/litestream-0.5.19-darwin-arm64.tar.gz"
-url_api = "https://api.github.com/repos/benbjohnson/litestream/releases/assets/823448063"
+url = "https://github.com/benbjohnson/litestream/releases/download/v0.5.20/litestream-0.5.20-darwin-arm64.tar.gz"
+url_api = "https://api.github.com/repos/benbjohnson/litestream/releases/assets/852119562"
 
 [tools.litestream."platforms.macos-x64"]
-checksum = "sha256:7e5f1d1d98645d6d7c60570a99f9dd720e92f9818478d20e1954b2ba67190b66"
+checksum = "sha256:6c52979a1eed0c3273f6ebecb1a61a69c4d5d334b2ad17f750e5b00d1f927b9c"
 checksum_source = "mise-versions"
-url = "https://github.com/benbjohnson/litestream/releases/download/v0.5.19/litestream-0.5.19-darwin-x86_64.tar.gz"
-url_api = "https://api.github.com/repos/benbjohnson/litestream/releases/assets/823447945"
+url = "https://github.com/benbjohnson/litestream/releases/download/v0.5.20/litestream-0.5.20-darwin-x86_64.tar.gz"
+url_api = "https://api.github.com/repos/benbjohnson/litestream/releases/assets/852119560"
 
 [tools.litestream."platforms.macos-x64-baseline"]
-checksum = "sha256:7e5f1d1d98645d6d7c60570a99f9dd720e92f9818478d20e1954b2ba67190b66"
+checksum = "sha256:6c52979a1eed0c3273f6ebecb1a61a69c4d5d334b2ad17f750e5b00d1f927b9c"
 checksum_source = "mise-versions"
-url = "https://github.com/benbjohnson/litestream/releases/download/v0.5.19/litestream-0.5.19-darwin-x86_64.tar.gz"
-url_api = "https://api.github.com/repos/benbjohnson/litestream/releases/assets/823447945"
+url = "https://github.com/benbjohnson/litestream/releases/download/v0.5.20/litestream-0.5.20-darwin-x86_64.tar.gz"
+url_api = "https://api.github.com/repos/benbjohnson/litestream/releases/assets/852119560"
 
 [[tools.ninja]]
 version = "1.13.2"
