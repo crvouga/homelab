@@ -25,7 +25,7 @@ azure-cli = { version = "2.94.1", lazy = true }
 # CLI proxy backups on the manager (cliproxy/scripts/install-dependencies).
 restic = { version = "0.20.0", os = ["linux", "macos"], lazy = true }
 # Replicates the fleet state database to the storage bucket (src/state).
-litestream = { version = "0.5.19", os = ["linux", "macos"], lazy = true }
+litestream = { version = "0.5.20", os = ["linux", "macos"], lazy = true }
 pnpm = "12.26.0"
 "npm:@yarnpkg/cli-dist" = "4.19.0"
 deno = "2.9.8"
