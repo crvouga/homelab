@@ -56,13 +56,13 @@
     {
       "description": "Railway tags its releases v5.80.0; mise.toml and mise.lock name the bare version, and a v-prefixed pin leaves the lock behind.",
       "matchManagers": ["mise"],
-      "matchPackageNames": ["railway"],
+      "matchDepNames": ["railway"],
       "extractVersion": "^v?(?<version>.+)$"
     },
     {
       "description": "Deno 2.9.9 on dl.deno.land, where mise downloads it, is a different archive from the release asset whose digest mise locks, so every install fails its checksum. Skip that release only.",
       "matchManagers": ["mise"],
-      "matchPackageNames": ["deno"],
+      "matchDepNames": ["deno"],
       "allowedVersions": "!/^2\\.9\\.9$/"
     },
     {
