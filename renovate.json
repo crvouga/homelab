@@ -60,6 +60,12 @@
       "extractVersion": "^v?(?<version>.+)$"
     },
     {
+      "description": "Deno 2.9.9 on dl.deno.land, where mise downloads it, is a different archive from the release asset whose digest mise locks, so every install fails its checksum. Skip that release only.",
+      "matchManagers": ["mise"],
+      "matchPackageNames": ["deno"],
+      "allowedVersions": "!/^2\\.9\\.9$/"
+    },
+    {
       "matchManagers": ["github-actions"],
       "groupName": "actions"
     },
