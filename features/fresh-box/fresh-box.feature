@@ -57,9 +57,13 @@ Feature: A fresh Ubuntu machine becomes a worker over SSH
       | python3         |
       | ansible-core    |
     And the machine reports these checks as passed:
-      | workstation:configuration   |
-      | worker:ubuntu               |
-      | worker:sudo                 |
+      | workstation:configuration |
+      | worker:ubuntu             |
+      | worker:sudo               |
+    # The bootstrap installs its prerequisites from the live archive, so an
+    # Ubuntu update published since the weekly snapshot advance leaves the
+    # package newer than its pin, which is a warning, not a failure.
+    And the machine reports these packages at their pin, or newer than it:
       | worker:package:ansible-core |
 
   Scenario: An agent's new worktree needs no trust
