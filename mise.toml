@@ -48,7 +48,7 @@ docker-cli = "29.10.1"
 railway = "5.77.2"
 vault = "2.2.2"
 
-"aws" = { version = "2.43.5", os = ["linux", "macos"] }
+"aws" = { version = "2.43.6", os = ["linux", "macos"] }
 "rust" = "1.100.1"
 "cmake" = "4.5.1"
 "ninja" = "1.13.2"
