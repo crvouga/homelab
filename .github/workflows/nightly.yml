@@ -116,7 +116,9 @@ jobs:
             tools-${{ runner.os }}-${{ runner.arch }}-
       - uses: ./.github/actions/mise
         with:
-          install_args: uv
+          # uv runs Ansible on the Python mise pins: the pinned uv cannot
+          # download a Python released after it.
+          install_args: python uv
       - run: bun install --frozen-lockfile
       - name: Run the macOS features
         if: needs.affected.outputs.manager_tests == 'true'
@@ -129,7 +131,7 @@ jobs:
         if: needs.affected.outputs.manager_playbook == 'true'
         run: |
           converge() {
-            mise exec uv -- uv run --project ansible --locked --isolated \
+            mise exec python uv -- uv run --project ansible --locked --isolated \
               ansible-playbook --inventory localhost, ansible/macos/manager.yml "$@" | tee "$RUNNER_TEMP/run.log"
           }
           changed() { grep -Eo 'changed=[0-9]+' "$RUNNER_TEMP/run.log" | tail -n 1; }
@@ -152,7 +154,7 @@ jobs:
         if: needs.affected.outputs.manager_playbook == 'true'
         run: |
           grant() {
-            mise exec uv -- uv run --project ansible --locked --isolated \
+            mise exec python uv -- uv run --project ansible --locked --isolated \
               ansible-playbook --inventory localhost, ansible/macos/manager-privilege.yml \
               -e "user=$(id -un)" | tee "$RUNNER_TEMP/grant.log"
           }

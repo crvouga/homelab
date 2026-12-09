@@ -244,7 +244,9 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: ./.github/actions/mise
         with:
-          install_args: uv
+          # uv runs Ansible on the Python mise pins: the pinned uv cannot
+          # download a Python released after it.
+          install_args: python uv
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
@@ -254,7 +256,7 @@ jobs:
           restore-keys: |
             ansible-${{ runner.os }}-${{ runner.arch }}-
       - name: Lint every playbook
-        run: mise exec uv -- uv run --project ansible --locked --isolated --group lint ansible-lint
+        run: mise exec python uv -- uv run --project ansible --locked --isolated --group lint ansible-lint
       # A pin moved without its snapshot has no installation candidate on a
       # machine: read the snapshot's own indexes for every pinned package.
       # The indexes are named by the pinned snapshot date, so a cached copy
