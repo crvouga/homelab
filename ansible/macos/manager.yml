@@ -115,6 +115,76 @@
       when:
         - docker_settings_text.content is defined
         - not (current[dockerDesktop.key] | default(false) | bool)
+    # Docker Desktop's own setting lives in a group container macOS may keep
+    # from a scheduled job, so homelab also opens Docker Desktop at login
+    # with its own LaunchAgent. manager:boot-recovery measures that agent
+    # with launchctl, which needs no privacy grant.
+    - name: Read the user id for the launchd domain
+      ansible.builtin.command:
+        argv: [/usr/bin/id, -u]
+      check_mode: false
+      changed_when: false
+      register: docker_uid
+    - name: Create the LaunchAgents directory
+      ansible.builtin.file:
+        path: "{{ lookup('ansible.builtin.env', 'HOME') }}/Library/LaunchAgents"
+        state: directory
+        mode: '0700'
+    - name: Install the agent that opens Docker Desktop at login
+      ansible.builtin.copy:
+        dest: "{{ lookup('ansible.builtin.env', 'HOME') }}/Library/LaunchAgents/{{ dockerDesktop.loginAgent }}.plist"
+        mode: '0644'
+        content: |
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <!-- Managed by homelab: Docker Desktop at login -->
+          <plist version="1.0"><dict>
+            <key>Label</key><string>{{ dockerDesktop.loginAgent }}</string>
+            <key>ProgramArguments</key><array>
+              <string>/usr/bin/open</string>
+              <string>-g</string>
+              <string>-b</string>
+              <string>{{ dockerDesktop.bundleId }}</string>
+            </array>
+            <key>RunAtLoad</key><true/>
+            <key>ProcessType</key><string>Interactive</string>
+          </dict></plist>
+      register: docker_agent
+    - name: Inspect whether the Docker Desktop agent is loaded
+      ansible.builtin.command:
+        argv:
+          [
+            /bin/launchctl,
+            print,
+            'gui/{{ docker_uid.stdout }}/{{ dockerDesktop.loginAgent }}',
+          ]
+      changed_when: false
+      check_mode: false
+      failed_when: false
+      register: docker_agent_loaded
+    # launchd caches a loaded definition: a changed plist needs a reload.
+    - name: Unload a stale Docker Desktop agent definition
+      ansible.builtin.command:
+        argv:
+          [
+            /bin/launchctl,
+            bootout,
+            'gui/{{ docker_uid.stdout }}/{{ dockerDesktop.loginAgent }}',
+          ]
+      when: docker_agent.changed and docker_agent_loaded.rc == 0
+      failed_when: false
+      changed_when: true
+    - name: Load the Docker Desktop agent
+      ansible.builtin.command:
+        argv:
+          [
+            /bin/launchctl,
+            bootstrap,
+            'gui/{{ docker_uid.stdout }}',
+            "{{ lookup('ansible.builtin.env', 'HOME') }}/Library/LaunchAgents/{{ dockerDesktop.loginAgent }}.plist",
+          ]
+      when: docker_agent.changed or docker_agent_loaded.rc != 0
+      changed_when: true
 
 # notify compares the fleet's health with its last run, notifies on a
 # change and stores the heartbeat the off-machine workflow
