@@ -52,7 +52,7 @@ jobs:
         with:
           path: |
             ~/.bun/install/cache
-            ~/.cache/devfleet-fresh
+            ~/.cache/homelab-fresh
           key: fresh-${{ runner.arch }}-${{ matrix.release }}-${{ hashFiles('mise.lock', 'mise.toml', 'ansible/ubuntu/policy.json', 'features/fresh-box/Dockerfile', 'bun.lock') }}
           restore-keys: |
             fresh-${{ runner.arch }}-${{ matrix.release }}-
@@ -79,7 +79,7 @@ jobs:
         with:
           path: |
             ~/.bun/install/cache
-            ~/.cache/devfleet-downloads
+            ~/.cache/homelab-downloads
           key: downloads-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('bun.lock', 'features/monitoring/support/agent-box.Dockerfile', 'mise.toml', 'ansible/monitoring/lock.json') }}
           restore-keys: |
             downloads-${{ runner.os }}-${{ runner.arch }}-

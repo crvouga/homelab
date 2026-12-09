@@ -228,6 +228,21 @@ Then(
   }
 );
 
+Then(
+  'the machine reports these packages at their pin, or newer than it:',
+  (world, table: DataTable) => {
+    const accepted = world.bootstrap.checks
+      .filter(
+        (check) =>
+          check.status === 'pass' ||
+          (check.status === 'warn' &&
+            check.summary.startsWith('PACKAGE_NEWER_THAN_PIN '))
+      )
+      .map((check) => check.id);
+    for (const id of table.list()) expect(accepted).toContain(id);
+  }
+);
+
 When(
   'an agent creates a worktree with its own mise.toml on the machine',
   async (world) => {
