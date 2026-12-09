@@ -67,7 +67,8 @@ was only on the old manager.
 
 A manager restarts after a power cut only when it is set up to
 (`manager:boot-recovery` in `status`): `autorestart` and Docker Desktop
-at login are applied by `ansible/macos/manager.yml`. The per-user services
+at login (Docker’s own setting and homelab’s LaunchAgent
+`dev.homelab.docker-desktop`) are applied by `ansible/macos/manager.yml`. The per-user services
 need a user session. **With FileVault on, a Mac waits at the login window
 after every restart until a person signs in**, so nothing comes back
 unattended. That is the trade-off: FileVault protects the proxy's logins and
@@ -84,12 +85,24 @@ it preserves monitoring identity, configuration and history.
 
 ## Docker Desktop settings from a scheduled run
 
-The installed LaunchAgent checks the boolean `AutoStart` in Docker Desktop’s
-current settings before publishing. A visible **Data shared by Docker and
-affiliated apps** grant for mise can coexist with a denied scheduled read.
-If the scheduled report says `docker-autostart-unverified` even with that
-switch on, a release containing the shortcut reader can use a separate grant through Apple
-Shortcuts. This procedure requires no Full Disk Access.
+Converge installs and loads the LaunchAgent `dev.homelab.docker-desktop`,
+which opens Docker Desktop (`com.docker.docker`) at every login. Before
+publishing, the installed release follower reads that agent with
+`launchctl print`. That needs no privacy grant, so a scheduled run passes
+`docker-autostart` with no setup on the Mac, and none of the steps below
+are needed. Check it from any session:
+
+```sh
+launchctl print "gui/$(id -u)/dev.homelab.docker-desktop" | grep com.docker.docker
+```
+
+The gate still fails closed. When that agent is not loaded, the job falls
+back to the boolean `AutoStart` in Docker Desktop’s current settings. A
+visible **Data shared by Docker and affiliated apps** grant for mise can
+coexist with a denied scheduled read. Run converge from a signed-in session
+to load the agent. Only if the agent cannot be loaded, the shortcut below
+gives the fallback read a separate grant through Apple Shortcuts. This
+procedure requires no Full Disk Access.
 
 1. In Docker Desktop Settings → General, enable **Start Docker Desktop when
    you sign in to your computer**. Docker documents the manager user's

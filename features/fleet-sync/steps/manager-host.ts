@@ -233,6 +233,26 @@ Given(
     );
   }
 );
+function dockerLoginAgent(world: FleetSyncWorld, bundle: string) {
+  world.commands.answer(
+    (command) =>
+      command.includes('print') &&
+      command.some((part) =>
+        part.endsWith(`/${policy.dockerDesktop.loginAgent}`)
+      ),
+    succeeded(
+      `${policy.dockerDesktop.loginAgent} = {\n\tstate = not running\n\targuments = {\n\t\t/usr/bin/open\n\t\t-g\n\t\t-b\n\t\t${bundle}\n\t}\n}\n`
+    )
+  );
+}
+Given(
+  "homelab's LaunchAgent that opens Docker Desktop at login is loaded",
+  (world) => dockerLoginAgent(world, policy.dockerDesktop.bundleId)
+);
+Given(
+  "homelab's Docker Desktop LaunchAgent is loaded but opens {string}",
+  (world, bundle: string) => dockerLoginAgent(world, bundle)
+);
 Then('the Docker settings shortcut was not run', (world) => {
   expect(world.commands.ran('/usr/bin/shortcuts')).toHaveLength(0);
 });
@@ -273,5 +293,18 @@ Then(
     );
     expect(playbook).toContain('dockerDesktop.settings');
     expect(playbook).toContain('combine({dockerDesktop.key: true})');
+  }
+);
+Then(
+  "the manager's playbook loads the LaunchAgent the policy names, which opens Docker Desktop at login",
+  () => {
+    const playbook = readFileSync(
+      join(ROOT, 'ansible/macos/manager.yml'),
+      'utf8'
+    );
+    expect(playbook).toContain('{{ dockerDesktop.loginAgent }}.plist');
+    expect(playbook).toContain('<string>{{ dockerDesktop.bundleId }}</string>');
+    expect(playbook).toContain('<key>RunAtLoad</key><true/>');
+    expect(playbook).toContain("'gui/{{ docker_uid.stdout }}',");
   }
 );

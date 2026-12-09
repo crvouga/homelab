@@ -21,7 +21,9 @@
   "dockerDesktop": {
     "settings": "Library/Group Containers/group.com.docker/settings-store.json",
     "key": "AutoStart",
-    "settingsShortcut": "Read Docker Desktop Settings for homelab"
+    "settingsShortcut": "Read Docker Desktop Settings for homelab",
+    "loginAgent": "dev.homelab.docker-desktop",
+    "bundleId": "com.docker.docker"
   },
   "fleetSync": {
     "label": "personal-fleet-sync",

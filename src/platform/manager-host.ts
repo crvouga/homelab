@@ -74,10 +74,27 @@ async function acPower(run: Runner): Promise<{
   });
 }
 
+/** Whether homelab's own LaunchAgent opens Docker Desktop at login. It is
+ * read with launchctl, which needs no access to Docker's group container, so
+ * a scheduled job measures it like a signed-in session. Only the agent that
+ * opens the policy's bundle counts. */
+async function dockerLoginAgent(run: Runner): Promise<boolean> {
+  const result = await run(
+    [
+      '/bin/launchctl',
+      'print',
+      `gui/${userInfo().uid}/${macos.dockerDesktop.loginAgent}`,
+    ],
+    { timeoutMs: 10_000 }
+  );
+  return result.ok && result.stdout.includes(macos.dockerDesktop.bundleId);
+}
+
 async function dockerAutostart(
   run: Runner,
   home: string
 ): Promise<boolean | undefined> {
+  if (await dockerLoginAgent(run)) return true;
   let settings: string;
   try {
     settings = readFileSync(join(home, macos.dockerDesktop.settings), 'utf8');
@@ -165,12 +182,12 @@ export const MACOS_MANAGER: ManagerHost = {
         ? item('docker-autostart-unverified', false, [
             '',
             process.env['HOMELAB_TRIGGER'] === 'schedule'
-              ? 'The scheduled manager could not verify Start at Login. Configure the read-only Docker settings shortcut in docs/manager-recovery.md, “Docker Desktop settings from a scheduled run”. Run the installed LaunchAgent again to verify.'
-              : 'Could not verify Docker Desktop autostart from its settings. Open Docker Desktop as the manager’s user and confirm Start at Login in Settings. If macOS denies access to the settings file, rerun converge from a signed-in session for that user with access to both Docker Desktop’s settings and GitHub authentication.',
+              ? `The scheduled manager could not verify Start at Login: the LaunchAgent ${macos.dockerDesktop.loginAgent} that opens Docker Desktop at login is not loaded, and Docker Desktop’s settings could not be read. Converge loads that agent; otherwise Configure the read-only Docker settings shortcut in docs/manager-recovery.md, “Docker Desktop settings from a scheduled run”. Run the installed LaunchAgent again to verify.`
+              : `Could not verify Docker Desktop autostart: the LaunchAgent ${macos.dockerDesktop.loginAgent} is not loaded and Docker Desktop’s settings could not be read. Converge loads that agent. Otherwise open Docker Desktop as the manager’s user and confirm Start at Login in Settings. If macOS denies access to the settings file, rerun converge from a signed-in session for that user with access to both Docker Desktop’s settings and GitHub authentication.`,
           ])
         : item('docker-autostart', docker, [
             'Docker Desktop starts at login, and with it the proxy and the hub.',
-            'Docker Desktop does not start at login: the CLI proxy and the monitoring hub stay down after a restart. Enable Start at Login in Docker Desktop Settings.',
+            `Docker Desktop does not start at login: the CLI proxy and the monitoring hub stay down after a restart. Run converge to load the LaunchAgent ${macos.dockerDesktop.loginAgent}, or Enable Start at Login in Docker Desktop Settings.`,
           ]),
       filevault
         ? item('login', false, [

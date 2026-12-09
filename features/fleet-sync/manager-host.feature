@@ -125,6 +125,24 @@ Feature: The manager runs on a host behind one interface, and comes back by itse
         | malformed       | succeeds | private-settings-value                                   | fail   | MANAGER_BOOT_RECOVERY_INCOMPLETE docker-autostart-unverified |
         | failed read     | fails    | {"AutoStart":true}                                       | fail   | MANAGER_BOOT_RECOVERY_INCOMPLETE docker-autostart-unverified |
 
+    Scenario: homelab's own agent that opens Docker Desktop at login passes a scheduled run that cannot read Docker's settings
+      Given the macOS manager has everything that brings it back after a power cut
+      And the Docker Desktop settings file is unreadable
+      And the environment sets "HOMELAB_TRIGGER" to "schedule"
+      And homelab's LaunchAgent that opens Docker Desktop at login is loaded
+      When the boot recovery of the macOS manager is measured
+      Then the check's status is "pass"
+      And the Docker settings shortcut was not run
+
+    Scenario: A loaded agent under that label that opens something else does not count
+      Given the macOS manager has everything that brings it back after a power cut
+      And the Docker Desktop settings file is unreadable
+      And the environment sets "HOMELAB_TRIGGER" to "schedule"
+      And homelab's Docker Desktop LaunchAgent is loaded but opens "com.example.other"
+      When the boot recovery of the macOS manager is measured
+      Then the check's summary is "MANAGER_BOOT_RECOVERY_INCOMPLETE docker-autostart-unverified"
+      And the check's remedy contains "Converge loads that agent"
+
     Scenario: A readable disabled setting takes precedence over the shortcut
       Given the macOS manager has everything that brings it back after a power cut, except "docker-autostart"
       And the environment sets "HOMELAB_TRIGGER" to "schedule"
@@ -174,3 +192,4 @@ Feature: The manager runs on a host behind one interface, and comes back by itse
     Scenario: The manager policy declares autorestart and Docker Desktop at login, and the playbook applies both
       Then the manager's policy declares "autorestart" as "1"
       And the manager's playbook turns on the Docker Desktop setting the policy names
+      And the manager's playbook loads the LaunchAgent the policy names, which opens Docker Desktop at login
