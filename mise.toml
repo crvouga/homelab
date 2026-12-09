@@ -28,7 +28,7 @@ restic = { version = "0.20.0", os = ["linux", "macos"], lazy = true }
 litestream = { version = "0.5.20", os = ["linux", "macos"], lazy = true }
 pnpm = "12.28.0"
 "npm:@yarnpkg/cli-dist" = "4.19.0"
-deno = "2.9.8"
+deno = "2.9.9"
 python = "3.15.3"
 uv = "0.13.13"
 go = "1.27.5"
