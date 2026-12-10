@@ -44,7 +44,7 @@ delta = "0.23.0"
 git-lfs = "3.8.1"
 docker-cli = "29.10.1"
 "npm:vercel" = "68.9.0"
-"npm:wrangler" = "4.173.0"
+"npm:wrangler" = "4.173.1"
 railway = "5.80.2"
 vault = "2.2.2"
 
