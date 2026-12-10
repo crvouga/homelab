@@ -45,7 +45,7 @@ git-lfs = "3.8.1"
 docker-cli = "29.10.1"
 "npm:vercel" = "68.9.0"
 "npm:wrangler" = "4.173.1"
-railway = "5.80.2"
+railway = "5.80.3"
 vault = "2.2.2"
 
 "aws" = { version = "2.43.7", os = ["linux", "macos"] }
