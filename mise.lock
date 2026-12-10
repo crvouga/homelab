@@ -375,10 +375,10 @@ checksum = "sha256:c26b8c6e26e2cf1347fb7d57c1c696a3d72e1b1224af99f939d69149c55f6
 url = "https://awscli.amazonaws.com/AWSCLIV2-2.43.6.pkg"
 
 [[tools.aws-cdk]]
-version = "2.1149.0"
-aube = { path = ".mise/locks/aws-cdk/2.1149.0", digest = "sha256:d835fd92c00f201a3e4c8b2dc41fd31e52e53a4b62b3fb3d148891ba2ad0c02c" }
+version = "2.1150.0"
+aube = { path = ".mise/locks/aws-cdk/2.1150.0", digest = "sha256:d2afc725b251b735013999dab24b78d958a0f78f574e3af824a0fb69dfe4fbb7" }
 backend = "npm:aws-cdk"
-specifiers = ["2.1149.0"]
+specifiers = ["2.1150.0"]
 
 [[tools.aws-sam]]
 version = "1.175.0"
