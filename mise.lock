@@ -2006,74 +2006,74 @@ url = "https://github.com/astral-sh/python-build-standalone/releases/download/20
 provenance = "github-attestations"
 
 [[tools.railway]]
-version = "5.80.0"
+version = "5.80.1"
 backend = "github:railwayapp/cli"
-specifiers = ["5.80.0"]
+specifiers = ["5.80.1"]
 
 [tools.railway."platforms.linux-arm64"]
-checksum = "sha256:da0eac9caaa0faff47838cae3ec3e88b706f4d739e7f13ffcd4c7f13d1026313"
-url = "https://github.com/railwayapp/cli/releases/download/v5.80.0/railway-v5.80.0-aarch64-unknown-linux-musl.tar.gz"
-url_api = "https://api.github.com/repos/railwayapp/cli/releases/assets/856362202"
+checksum = "sha256:8428795a529e342fc21e1c05b4700f574b5273a2b5921e241d84afbd88af389e"
+url = "https://github.com/railwayapp/cli/releases/download/v5.80.1/railway-v5.80.1-aarch64-unknown-linux-musl.tar.gz"
+url_api = "https://api.github.com/repos/railwayapp/cli/releases/assets/860018512"
 provenance = "github-attestations"
 
 [tools.railway."platforms.linux-arm64-musl"]
-checksum = "sha256:da0eac9caaa0faff47838cae3ec3e88b706f4d739e7f13ffcd4c7f13d1026313"
-url = "https://github.com/railwayapp/cli/releases/download/v5.80.0/railway-v5.80.0-aarch64-unknown-linux-musl.tar.gz"
-url_api = "https://api.github.com/repos/railwayapp/cli/releases/assets/856362202"
+checksum = "sha256:8428795a529e342fc21e1c05b4700f574b5273a2b5921e241d84afbd88af389e"
+url = "https://github.com/railwayapp/cli/releases/download/v5.80.1/railway-v5.80.1-aarch64-unknown-linux-musl.tar.gz"
+url_api = "https://api.github.com/repos/railwayapp/cli/releases/assets/860018512"
 provenance = "github-attestations"
 
 [tools.railway."platforms.linux-x64"]
-checksum = "sha256:66d9278d5e8f644d1f1836f3a80115c31baf57f4df784472f40eb97bfdd45e56"
-url = "https://github.com/railwayapp/cli/releases/download/v5.80.0/railway-v5.80.0-x86_64-unknown-linux-gnu.tar.gz"
-url_api = "https://api.github.com/repos/railwayapp/cli/releases/assets/856361784"
+checksum = "sha256:a5ffaf0cb7eeba585b15cc03134ee5bfcf8ab3acadf857deee38a7fa54f95ac0"
+url = "https://github.com/railwayapp/cli/releases/download/v5.80.1/railway-v5.80.1-x86_64-unknown-linux-gnu.tar.gz"
+url_api = "https://api.github.com/repos/railwayapp/cli/releases/assets/860015801"
 provenance = "github-attestations"
 
 [tools.railway."platforms.linux-x64-baseline"]
-checksum = "sha256:66d9278d5e8f644d1f1836f3a80115c31baf57f4df784472f40eb97bfdd45e56"
-url = "https://github.com/railwayapp/cli/releases/download/v5.80.0/railway-v5.80.0-x86_64-unknown-linux-gnu.tar.gz"
-url_api = "https://api.github.com/repos/railwayapp/cli/releases/assets/856361784"
+checksum = "sha256:a5ffaf0cb7eeba585b15cc03134ee5bfcf8ab3acadf857deee38a7fa54f95ac0"
+url = "https://github.com/railwayapp/cli/releases/download/v5.80.1/railway-v5.80.1-x86_64-unknown-linux-gnu.tar.gz"
+url_api = "https://api.github.com/repos/railwayapp/cli/releases/assets/860015801"
 provenance = "github-attestations"
 
 [tools.railway."platforms.linux-x64-musl"]
-checksum = "sha256:2c1f770389c764209b1706e93cd84e4155653f44396ccf578c00da268cfa73ed"
-url = "https://github.com/railwayapp/cli/releases/download/v5.80.0/railway-v5.80.0-x86_64-unknown-linux-musl.tar.gz"
-url_api = "https://api.github.com/repos/railwayapp/cli/releases/assets/856358796"
+checksum = "sha256:da7e20abcafa05a9df5968f20ff651ee0083d9c8e8c6f74940a3f04e3ce67067"
+url = "https://github.com/railwayapp/cli/releases/download/v5.80.1/railway-v5.80.1-x86_64-unknown-linux-musl.tar.gz"
+url_api = "https://api.github.com/repos/railwayapp/cli/releases/assets/860024015"
 provenance = "github-attestations"
 
 [tools.railway."platforms.linux-x64-musl-baseline"]
-checksum = "sha256:2c1f770389c764209b1706e93cd84e4155653f44396ccf578c00da268cfa73ed"
-url = "https://github.com/railwayapp/cli/releases/download/v5.80.0/railway-v5.80.0-x86_64-unknown-linux-musl.tar.gz"
-url_api = "https://api.github.com/repos/railwayapp/cli/releases/assets/856358796"
+checksum = "sha256:da7e20abcafa05a9df5968f20ff651ee0083d9c8e8c6f74940a3f04e3ce67067"
+url = "https://github.com/railwayapp/cli/releases/download/v5.80.1/railway-v5.80.1-x86_64-unknown-linux-musl.tar.gz"
+url_api = "https://api.github.com/repos/railwayapp/cli/releases/assets/860024015"
 provenance = "github-attestations"
 
 [tools.railway."platforms.macos-arm64"]
-checksum = "sha256:eedab764a54a8c7ef3c57c24fd18d6f6c67390edb6108328765bd54f3dc2036b"
-url = "https://github.com/railwayapp/cli/releases/download/v5.80.0/railway-v5.80.0-aarch64-apple-darwin.tar.gz"
-url_api = "https://api.github.com/repos/railwayapp/cli/releases/assets/856385068"
+checksum = "sha256:8a76fb696e7b23bdbcfdd0c60025a614a8648e8ddbe124b13b1e77b88eff768d"
+url = "https://github.com/railwayapp/cli/releases/download/v5.80.1/railway-v5.80.1-aarch64-apple-darwin.tar.gz"
+url_api = "https://api.github.com/repos/railwayapp/cli/releases/assets/860019869"
 provenance = "github-attestations"
 
 [tools.railway."platforms.macos-x64"]
-checksum = "sha256:3c34ef6396481447e46baaef52d4372041a2cf7638480a64062e374aa1f5dc98"
-url = "https://github.com/railwayapp/cli/releases/download/v5.80.0/railway-v5.80.0-x86_64-apple-darwin.tar.gz"
-url_api = "https://api.github.com/repos/railwayapp/cli/releases/assets/856352786"
+checksum = "sha256:4585e0b79aeea290a76f7e0fb533f95efcbe6051f95d9bea07ee62b30036a3ea"
+url = "https://github.com/railwayapp/cli/releases/download/v5.80.1/railway-v5.80.1-x86_64-apple-darwin.tar.gz"
+url_api = "https://api.github.com/repos/railwayapp/cli/releases/assets/860039285"
 provenance = "github-attestations"
 
 [tools.railway."platforms.macos-x64-baseline"]
-checksum = "sha256:3c34ef6396481447e46baaef52d4372041a2cf7638480a64062e374aa1f5dc98"
-url = "https://github.com/railwayapp/cli/releases/download/v5.80.0/railway-v5.80.0-x86_64-apple-darwin.tar.gz"
-url_api = "https://api.github.com/repos/railwayapp/cli/releases/assets/856352786"
+checksum = "sha256:4585e0b79aeea290a76f7e0fb533f95efcbe6051f95d9bea07ee62b30036a3ea"
+url = "https://github.com/railwayapp/cli/releases/download/v5.80.1/railway-v5.80.1-x86_64-apple-darwin.tar.gz"
+url_api = "https://api.github.com/repos/railwayapp/cli/releases/assets/860039285"
 provenance = "github-attestations"
 
 [tools.railway."platforms.windows-x64"]
-checksum = "sha256:d03b6602223a48a982b286fdd4751f301bc71baf06c9b50506710fce659cb5e6"
-url = "https://github.com/railwayapp/cli/releases/download/v5.80.0/railway-v5.80.0-x86_64-pc-windows-msvc.zip"
-url_api = "https://api.github.com/repos/railwayapp/cli/releases/assets/856376962"
+checksum = "sha256:8def56d0ef3f97f1271a6620c5ba3edeb7c09c4401a8b45320e57e91880bed06"
+url = "https://github.com/railwayapp/cli/releases/download/v5.80.1/railway-v5.80.1-x86_64-pc-windows-msvc.zip"
+url_api = "https://api.github.com/repos/railwayapp/cli/releases/assets/860022076"
 provenance = "github-attestations"
 
 [tools.railway."platforms.windows-x64-baseline"]
-checksum = "sha256:66538d9e48d64bc52faef7040440fad1e4880b121ba6fae04e1d5fdaa4f500c8"
-url = "https://github.com/railwayapp/cli/releases/download/v5.80.0/railway-v5.80.0-x86_64-pc-windows-gnu.zip"
-url_api = "https://api.github.com/repos/railwayapp/cli/releases/assets/856375795"
+checksum = "sha256:989b2ba226e089f79081217ff17a8f1214f90f24fb9ab8bee66c786ad7a709e4"
+url = "https://github.com/railwayapp/cli/releases/download/v5.80.1/railway-v5.80.1-x86_64-pc-windows-gnu.zip"
+url_api = "https://api.github.com/repos/railwayapp/cli/releases/assets/860031602"
 provenance = "github-attestations"
 
 [[tools.restic]]
