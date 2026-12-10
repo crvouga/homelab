@@ -1798,10 +1798,10 @@ backend = "npm:vercel"
 specifiers = ["68.9.0"]
 
 [[tools."npm:wrangler"]]
-version = "4.172.1"
-aube = { path = ".mise/locks/npm-wrangler/4.172.1", digest = "sha256:93688f0dd9f6097967e80379ffa7ce6b22cb1324827da02f36f2ff9d9308a68c" }
+version = "4.173.0"
+aube = { path = ".mise/locks/npm-wrangler/4.173.0", digest = "sha256:74acc8219835f01085a19ff3bab2c70702dd4702ffeb6040f673dbb6bc8df75e" }
 backend = "npm:wrangler"
-specifiers = ["4.172.1"]
+specifiers = ["4.173.0"]
 
 [[tools.opentofu]]
 version = "1.13.11"
