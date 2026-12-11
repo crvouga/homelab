@@ -66,6 +66,23 @@ QUIET = 'homelab-quiet.service'
 BUSY = 'homelab-pressure-fixture.service'
 
 
+def settled_slice_policy(ssh, *, seconds=120):
+    """check_slice_policy once T3 and the limit watcher have settled after a boot.
+
+    SSH answers before T3 writes its runtime slice override and before
+    personal-fleet-agent-limits restores the declared one, so a check at that
+    instant sees T3's value. The declared limit must hold within the deadline.
+    """
+    deadline = time.monotonic() + seconds
+    while True:
+        try:
+            return check_slice_policy(ssh)
+        except AssertionError:
+            if time.monotonic() > deadline:
+                raise
+            time.sleep(3)
+
+
 def check_slice_policy(ssh, *, check_io=True):
     assert run(ssh + ['systemctl show user@$(id -u).service -p ManagedOOMMemoryPressure --value']).stdout.strip() == 'auto'
     policy = json.loads(Path('/workspace/ansible/ubuntu/policy.json').read_text())['resourceSafety']
@@ -148,7 +165,7 @@ with tempfile.TemporaryFile() as f:
 """
     subprocess.run(ssh + ['cat > pressure-fixture.py'], input=script.encode(),
                    capture_output=True, check=True)
-    check_slice_policy(ssh)
+    settled_slice_policy(ssh)
     archive = subprocess.run(['tar', '-C', '/workspace', '-cf', '-', 'cliproxy/tests', 'cliproxy/scripts', 'cliproxy/models.json'],
                              capture_output=True, check=True)
     subprocess.run(ssh + ['tar -xf -'], input=archive.stdout, check=True)
@@ -464,7 +481,7 @@ done
         test_agent_pressure(ssh)
         test_agent(ssh)
         reboot(ssh)
-        check_slice_policy(ssh)
+        settled_slice_policy(ssh)
         test_io_guard(ssh)
         run(ssh + ['test "$(systemctl is-enabled sleep.target)" = masked && test "$(cat work/uncommitted)" = preserved && sudo nft list table inet personal_fleet | grep -q "policy drop"'])
         # No play ran since the reboot: personal-fleet-firewall.service loaded it.
