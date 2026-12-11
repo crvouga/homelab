@@ -10,6 +10,7 @@ name: Pins
 # any other does.
 on:
   schedule:
+    - cron: '23 * * * *'
     - cron: '23 5 * * 1'
   workflow_dispatch: {}
 permissions:
@@ -25,7 +26,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        pin: [mise, t3, beszel, ubuntu]
+        pin: ${{ fromJSON(github.event.schedule == '23 * * * *' && '["t3"]' || '["mise","t3","beszel","ubuntu"]') }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     env:

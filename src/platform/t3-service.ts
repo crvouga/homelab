@@ -40,7 +40,11 @@ export async function convergeT3Service(
   const existing = await run(['t3', '--version']);
   if (
     conflictingVersion(existing, artifact.version) &&
-    conflictingVersion(existing, await installedRelease(run, session))
+    conflictingVersion(existing, await installedRelease(run, session)) &&
+    !(
+      session === 'headless' &&
+      !conflictingVersion(existing, await installedRelease(run, 'desktop'))
+    )
   )
     return pending(
       'T3_EXECUTABLE_OWNER_CONFLICT',

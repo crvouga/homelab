@@ -42,17 +42,17 @@ Feature: The manager runs the T3 release the workers run
       Then the check "t3:desktop-installed" passes
       And the check "t3:version" passes
 
-    Scenario: A scheduled sync never quits the running desktop
-      A scheduled sync is unattended, so a session may be open in the desktop.
-      Only an operator's sync switches it, once the sessions have finished.
+    Scenario: A scheduled sync queues activation after active turns finish
+      The durable activation job waits for converge and active turns, then
+      opens the verified desktop and verifies the running server.
       Given the running desktop on the manager reports "0.1.9-nightly.20261111.4501"
       And the managed desktop is absent until its play succeeds
       And this converge is running outside the desktop
       And this converge was started by the schedule
+      And the activation play hands the restart off
       When the T3 desktop of the manager is applied
       Then the check "t3:desktop-installed" passes
-      And the check "t3:version" warns with "T3_VERSION_SKEW"
-      And the playbook "ansible/macos/t3-activate.yml" was not run
+      And the check "t3:version" warns with "T3_DESKTOP_ACTIVATION_SCHEDULED"
 
     Scenario: A sync of the pinned release leaves the running desktop alone
       Given the running desktop on the manager reports "<pinned>" from another installation

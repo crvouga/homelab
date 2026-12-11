@@ -181,6 +181,7 @@ Feature: What a machine becomes is declared, once
         | t3   |
         | beszel |
         | ubuntu |
+      And its "pin" job selects only "t3" on the hourly schedule "23 * * * *"
 
     Scenario: Renovate moves the tunnel image of the monitoring hub by tag and digest
       Then a custom manager of Renovate reads the tag and digest of "tunnelImage" in "ansible/monitoring/lock.json"

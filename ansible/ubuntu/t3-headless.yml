@@ -30,6 +30,34 @@
           - t3_server_binary.stat.exists
           - t3_server_binary.stat.executable
         fail_msg: T3_SERVER_INSTALL_FAILED; the pinned T3 server is not installed. Run converge, which installs the toolchain first.
+    # convergeT3Service verifies the launcher against the desired release or
+    # either fleet-owned installation before this play may replace it.
+    - name: Create the native CLI launcher directories
+      ansible.builtin.file:
+        path: '{{ development_home }}/{{ item }}'
+        state: directory
+        owner: '{{ development_user }}'
+        mode: '0700'
+      loop: [.t3/bin, .local/bin]
+    - name: Point the T3 CLI at the same native release as the service
+      ansible.builtin.copy:
+        dest: '{{ development_home }}/.t3/bin/t3'
+        owner: '{{ development_user }}'
+        mode: '0700'
+        backup: true
+        follow: false
+        content: |
+          #!/bin/sh
+          # Managed by personal converge: ansible/ubuntu/t3-headless.yml
+          export T3CODE_HOME="${T3CODE_HOME:-$HOME/.t3}"
+          exec {{ t3_server_path | quote }} "$@"
+    - name: Expose the managed T3 CLI
+      ansible.builtin.file:
+        src: '{{ development_home }}/.t3/bin/t3'
+        dest: '{{ development_home }}/.local/bin/t3'
+        state: link
+        owner: '{{ development_user }}'
+        force: true
     - name: Check whether the server is running before an update
       become: true
       become_user: '{{ development_user }}'

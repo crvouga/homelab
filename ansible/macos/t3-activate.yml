@@ -6,14 +6,8 @@
   vars:
     t3_activation_script: |
       ObjC.import('AppKit');
-      ObjC.bindFunction('kill', ['int', ['int', 'int']]);
       function run(argv) {
-        const [bundleId, path, version, convergePid] = argv;
-        // Ansible runs this task under a detached async supervisor when
-        // converge itself is running inside the desktop being replaced.
-        const pid = Number(convergePid);
-        while (pid && $.kill(pid, 0) === 0) delay(1);
-
+        const [bundleId, path, version] = argv;
         const running = () => $.NSRunningApplication.runningApplicationsWithBundleIdentifier(bundleId);
         const matches = (app) => ObjC.unwrap(app.bundleURL.path) === path &&
           ObjC.unwrap($.NSBundle.bundleWithURL(app.bundleURL).objectForInfoDictionaryKey('CFBundleShortVersionString')) === version;
@@ -39,26 +33,92 @@
         }
         throw Error('The verified T3 desktop did not start');
       }
+    t3_activation_directory: "{{ lookup('env', 'HOME') }}/.local/share/personal/fleet/manager/t3-activation"
+    t3_activation_plist: "{{ lookup('env', 'HOME') }}/Library/LaunchAgents/dev.homelab.t3-activation.plist"
   tasks:
-    - name: Activate and verify the pinned manager desktop
+    - name: Create the activation directory
+      ansible.builtin.file:
+        path: '{{ t3_activation_directory }}'
+        state: directory
+        mode: '0700'
+    - name: Install the idle-aware activation supervisor
+      ansible.builtin.copy:
+        src: t3-activate.py
+        dest: '{{ t3_activation_directory }}/activate.py'
+        mode: '0700'
+    - name: Install the shared read-only turn check
+      ansible.builtin.copy:
+        src: ../ubuntu/t3-idle.py
+        dest: '{{ t3_activation_directory }}/t3-idle.py'
+        mode: '0600'
+    - name: Install the desktop activation operation
+      ansible.builtin.copy:
+        content: '{{ t3_activation_script }}'
+        dest: '{{ t3_activation_directory }}/activate.js'
+        mode: '0600'
+    - name: Declare the desired desktop
+      ansible.builtin.copy:
+        content: "{{ {'bundleId': bundle_id, 'path': desktop_path, 'version': desktop_version, 'convergePid': converge_pid | int} | to_nice_json }}"
+        dest: '{{ t3_activation_directory }}/desired.json'
+        mode: '0600'
+    - name: Create the LaunchAgents directory
+      ansible.builtin.file:
+        path: "{{ lookup('env', 'HOME') }}/Library/LaunchAgents"
+        state: directory
+        mode: '0700'
+    - name: Declare durable desktop activation after idle and login
+      ansible.builtin.copy:
+        dest: '{{ t3_activation_plist }}'
+        mode: '0600'
+        content: |
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0"><dict>
+            <key>Label</key><string>dev.homelab.t3-activation</string>
+            <key>ProgramArguments</key><array>
+              <string>/usr/bin/python3</string><string>-I</string><string>-B</string>
+              <string>{{ t3_activation_directory | e }}/activate.py</string>
+            </array>
+            <key>RunAtLoad</key><true/>
+            <key>StartInterval</key><integer>60</integer>
+            <key>ProcessType</key><string>Background</string>
+            <key>StandardOutPath</key><string>{{ t3_activation_directory | e }}/activation.log</string>
+            <key>StandardErrorPath</key><string>{{ t3_activation_directory | e }}/activation-error.log</string>
+          </dict></plist>
+    - name: Read the manager's user ID
+      ansible.builtin.command: /usr/bin/id -u
+      register: t3_activation_uid
+      changed_when: false
+      check_mode: false
+    - name: Inspect the activation service
       ansible.builtin.command:
         argv:
-          - /usr/bin/osascript
-          - -l
-          - JavaScript
-          - -e
-          - '{{ t3_activation_script }}'
-          - '{{ bundle_id }}'
-          - '{{ desktop_path }}'
-          - '{{ desktop_version }}'
-          - '{{ converge_pid }}'
-      async: '{{ 7200 if converge_pid | int else 0 }}'
-      poll: 0
-      register: t3_activation
-      when: not ansible_check_mode
+          [
+            /bin/launchctl,
+            print,
+            'gui/{{ t3_activation_uid.stdout }}/dev.homelab.t3-activation',
+          ]
+      register: t3_activation_loaded
+      changed_when: false
+      failed_when: false
+      check_mode: false
+    - name: Load the activation service
+      ansible.builtin.command:
+        argv:
+          [
+            /bin/launchctl,
+            bootstrap,
+            'gui/{{ t3_activation_uid.stdout }}',
+            '{{ t3_activation_plist }}',
+          ]
+      when: t3_activation_loaded.rc != 0
       changed_when: true
-
-    - name: Report the detached activation job
-      ansible.builtin.debug:
-        msg: 'T3 activation job {{ t3_activation.ansible_job_id }}'
-      when: not ansible_check_mode and converge_pid | int != 0
+    - name: Check the desired release now without ending active turns
+      ansible.builtin.command:
+        argv:
+          [
+            /bin/launchctl,
+            kickstart,
+            'gui/{{ t3_activation_uid.stdout }}/dev.homelab.t3-activation',
+          ]
+      changed_when: true

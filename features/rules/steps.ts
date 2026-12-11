@@ -1,4 +1,5 @@
 import { expect } from 'bun:test';
+import { runInNewContext } from 'node:vm';
 import {
   chmodSync,
   copyFileSync,
@@ -1154,10 +1155,18 @@ Then(
   (world, name: string, table: DataTable) => {
     const matrix = job(world, name).strategy?.matrix;
     const [key] = table.raw()[0] ?? [];
+    const raw = matrix?.[key!];
+    const values =
+      typeof raw === 'string'
+        ? (runInNewContext(raw.slice(3, -2), {
+            fromJSON: JSON.parse,
+            github: { event: {} },
+          }) as unknown[])
+        : (raw as unknown[] | undefined);
     // A matrix of one list says the same as an include of one key.
     const rows =
       matrix?.include ??
-      (matrix?.[key!] as unknown[] | undefined)?.map((value) => ({
+      values?.map((value) => ({
         [key!]: String(value),
       }));
     expect(rows).toEqual(table.hashes());
@@ -2119,5 +2128,18 @@ Then(
   'the {string} workflow has no {string} job',
   async (_world, name: string, jobName: string) => {
     expect(Object.keys((await workflow(name)).jobs)).not.toContain(jobName);
+  }
+);
+
+Then(
+  'its {string} job selects only {string} on the hourly schedule {string}',
+  (world, name: string, pin: string, cron: string) => {
+    const expression = job(world, name).strategy?.matrix?.['pin'];
+    expect(typeof expression).toBe('string');
+    const pins = runInNewContext(String(expression).slice(3, -2), {
+      fromJSON: JSON.parse,
+      github: { event: { schedule: cron } },
+    });
+    expect(pins).toEqual([pin]);
   }
 );
