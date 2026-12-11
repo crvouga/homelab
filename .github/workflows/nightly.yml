@@ -127,6 +127,9 @@ jobs:
           HOMELAB_TEST_MANAGER_DESKTOP: required
           # The runner's PowerShell runs the Windows bootstrap here too.
           HOMELAB_TEST_PWSH: required
+      - name: Verify native macOS worktree process inspection
+        if: needs.affected.outputs.manager_playbook == 'true'
+        run: python3 -B -m unittest discover -s ansible/ubuntu/tests -p 'test*worktree_reaper.py'
       - name: Converge the manager playbook, then prove a second run and a dry run change nothing
         if: needs.affected.outputs.manager_playbook == 'true'
         run: |

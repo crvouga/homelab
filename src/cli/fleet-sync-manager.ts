@@ -375,6 +375,7 @@ export async function convergeManagerPolicy(
       sources: [
         join(root, 'ansible/macos'),
         join(root, 'ansible/ubuntu/disk-gc.py'),
+        join(root, 'ansible/ubuntu/worktree-reaper.py'),
         join(root, 'ansible/ubuntu/policy.json'),
       ],
       checkFirst: true,
@@ -382,7 +383,8 @@ export async function convergeManagerPolicy(
         (await host.powerDrift(run)).drifted.length === 0 &&
         (await launcherCheck(run)).status === 'pass' &&
         (await watchLoaded(run, uid)) &&
-        (await jobLoaded(run, uid, macos.diskGc.label)),
+        (await jobLoaded(run, uid, macos.diskGc.label)) &&
+        (await jobLoaded(run, uid, macos.worktreeReaper.label)),
       ...(receipts ? { directory: receipts } : {}),
       ...(scratch ? { scratch } : {}),
       ...(now === undefined ? {} : { now }),

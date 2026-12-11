@@ -453,6 +453,112 @@
       when: gc_agent.changed or gc_loaded.rc != 0
       changed_when: true
 
+# Use the workers' evidence and grace policy for orphan processes on macOS.
+- name: Reap the manager's settled worktree orphans on a schedule
+  tags: [worktree-reaper]
+  hosts: localhost
+  connection: local
+  become: false
+  gather_facts: false
+  vars_files:
+    - policy.json
+  vars:
+    reaper_home: "{{ lookup('ansible.builtin.env', 'HOME') }}"
+    reaper_label: '{{ worktreeReaper.label }}'
+    reaper_script: '{{ reaper_home }}/{{ worktreeReaper.script }}'
+    reaper_plist: '{{ reaper_home }}/Library/LaunchAgents/{{ reaper_label }}.plist'
+    reaper_logs: '{{ reaper_home }}/{{ jobLogs.directory }}'
+  tasks:
+    - name: Read the user id for the worktree reaper launchd domain
+      ansible.builtin.command:
+        argv: [/usr/bin/id, -u]
+      check_mode: false
+      changed_when: false
+      register: reaper_uid
+    - name: Read the workers' worktree reaper policy
+      ansible.builtin.include_vars:
+        file: '{{ playbook_dir }}/../ubuntu/policy.json'
+        name: reaper_ubuntu_policy
+    - name: Create the directories of the worktree reaper job
+      ansible.builtin.file:
+        path: '{{ item }}'
+        state: directory
+        mode: '0700'
+      loop:
+        - '{{ reaper_script | dirname }}'
+        - '{{ reaper_logs }}'
+        - '{{ reaper_home }}/Library/LaunchAgents'
+    - name: Install the worktree reaper outside every revision
+      ansible.builtin.copy:
+        src: '{{ playbook_dir }}/../ubuntu/worktree-reaper.py'
+        dest: '{{ reaper_script }}'
+        mode: '0644'
+    - name: Install the worktree reaper launch agent
+      ansible.builtin.copy:
+        dest: '{{ reaper_plist }}'
+        mode: '0644'
+        content: |
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <!-- Managed by homelab: worktree reaper -->
+          <plist version="1.0"><dict>
+            <key>Label</key><string>{{ reaper_label | e }}</string>
+            <key>ProgramArguments</key><array>
+              <string>/usr/bin/python3</string>
+              <string>-I</string>
+              <string>-B</string>
+              <string>{{ reaper_script | e }}</string>
+              <string>--home</string><string>{{ reaper_home | e }}</string>
+              <string>--macos</string>
+              <string>--grace-minutes</string><string>{{ reaper_policy.graceMinutes }}</string>
+              <string>--term-seconds</string><string>{{ reaper_policy.termSeconds }}</string>
+            </array>
+            <key>WorkingDirectory</key><string>{{ reaper_home | e }}</string>
+            <key>StartInterval</key><integer>{{ reaper_policy.intervalMinutes | int * 60 }}</integer>
+            <key>ProcessType</key><string>Background</string>
+            <key>Nice</key><integer>10</integer>
+            <key>Umask</key><integer>63</integer>
+            <key>StandardOutPath</key><string>{{ reaper_logs | e }}/{{ reaper_label | e }}.out.log</string>
+            <key>StandardErrorPath</key><string>{{ reaper_logs | e }}/{{ reaper_label | e }}.err.log</string>
+          </dict></plist>
+      vars:
+        reaper_policy: '{{ reaper_ubuntu_policy.resourceSafety.worktreeReaper }}'
+      register: reaper_agent
+    - name: Inspect whether the worktree reaper job is loaded
+      ansible.builtin.command:
+        argv:
+          [
+            /bin/launchctl,
+            print,
+            'gui/{{ reaper_uid.stdout }}/{{ reaper_label }}',
+          ]
+      changed_when: false
+      check_mode: false
+      failed_when: false
+      register: reaper_loaded
+    - name: Unload a stale worktree reaper job definition
+      ansible.builtin.command:
+        argv:
+          [
+            /bin/launchctl,
+            bootout,
+            'gui/{{ reaper_uid.stdout }}/{{ reaper_label }}',
+          ]
+      when: reaper_agent.changed and reaper_loaded.rc == 0
+      failed_when: false
+      changed_when: true
+    - name: Load the worktree reaper job
+      ansible.builtin.command:
+        argv:
+          [
+            /bin/launchctl,
+            bootstrap,
+            'gui/{{ reaper_uid.stdout }}',
+            '{{ reaper_plist }}',
+          ]
+      when: reaper_agent.changed or reaper_loaded.rc != 0
+      changed_when: true
+
 # A skewed clock breaks TLS, token validation and Vault logins with errors
 # that never mention time, and every worker's offset is measured against the
 # manager's. macOS keeps its own time service; this asserts it is on.
@@ -513,7 +619,7 @@
         mode: '0600'
         content: |
           # Managed by homelab: manager job logs
-          {% for label in [fleetSync.label, fleetWatch.label, diskGc.label] %}
+          {% for label in [fleetSync.label, fleetWatch.label, diskGc.label, worktreeReaper.label] %}
           {% for stream in ['out', 'err'] %}
           {{ logs_directory }}/{{ label }}.{{ stream }}.log 600 {{ jobLogs.keep }} {{ jobLogs.maxKiB }} * NZ
           {% endfor %}

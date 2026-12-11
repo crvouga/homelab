@@ -101,6 +101,7 @@ interface Playbook {
   apply: 'passes' | 'fails';
   /** Whether launchd holds the notify job. */
   watching: boolean;
+  reaping?: boolean;
   /** Whether fleet.json says storage is disposable. */
   disposable?: boolean;
   /** Where the receipts and variables of the scenario are kept. */
@@ -137,6 +138,10 @@ Given("launchd does not hold the manager's watch job", (world) => {
   playbook(world).watching = false;
 });
 
+Given("launchd does not hold the manager's worktree reaper job", (world) => {
+  playbook(world).reaping = false;
+});
+
 Given('fleet.json says storage is disposable', (world) => {
   playbook(world).disposable = true;
 });
@@ -150,7 +155,14 @@ async function convergePolicy(world: FleetSyncWorld, hours: number) {
   world.commands.answer('test -x', succeeded());
   world.commands.answer(
     (command) => command[0] === '/bin/launchctl' && command[1] === 'print',
-    () => (kept.watching ? succeeded('state = waiting') : failed())
+    (command) =>
+      (
+        command.at(-1)?.endsWith('/dev.homelab.worktree-reaper')
+          ? kept.reaping !== false
+          : kept.watching
+      )
+        ? succeeded('state = waiting')
+        : failed()
   );
   world.commands.answer(
     (command) =>

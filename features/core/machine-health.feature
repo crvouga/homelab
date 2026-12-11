@@ -249,6 +249,7 @@ Feature: The health of a machine itself
         | sudo -n /usr/sbin/systemsetup | Network Time: On |
         | /bin/launchctl print gui/501/dev.homelab.notify | state = not running |
         | /bin/launchctl print gui/501/dev.homelab.disk-gc | state = not running |
+        | /bin/launchctl print gui/501/dev.homelab.worktree-reaper | state = not running |
         | cat /etc/newsyslog.d/homelab-dev.conf | # Managed by homelab: manager job logs␊/Users/dev/.local/share/personal/fleet/manager/logs/personal-fleet-sync.out.log dev:staff 600 3 1024 * NZ␊/Users/dev/.local/share/personal/fleet/manager/logs/personal-fleet-sync.err.log dev:staff 600 3 1024 * NZ␊/Users/dev/.local/share/personal/fleet/manager/logs/dev.homelab.notify.out.log dev:staff 600 3 1024 * NZ␊/Users/dev/.local/share/personal/fleet/manager/logs/dev.homelab.notify.err.log dev:staff 600 3 1024 * NZ |
 
     Scenario: A healthy manager still reports unsupported resource guards
@@ -308,6 +309,25 @@ Feature: The health of a machine itself
       Then the check "manager:watch" warns
       And the summary of the check "manager:watch" mentions "MANAGER_WATCH_FAILING exit 1"
       And the remedy of the check "manager:watch" mentions "dev.homelab.notify.err.log"
+
+    Scenario: A manager with no worktree orphan cleanup fails with a convergence remedy
+      Given the command "/bin/launchctl print gui/501/dev.homelab.worktree-reaper" fails
+      When the health of the manager is checked
+      Then the check "manager:worktree-reaper" fails
+      And the summary of the check "manager:worktree-reaper" mentions "MANAGER_WORKTREE_REAPER_NOT_LOADED"
+      And the remedy of the check "manager:worktree-reaper" mentions "homelab converge"
+
+    Scenario Outline: A failed worktree cleanup run warns and names its logs
+      Given the command "/bin/launchctl print gui/501/dev.homelab.worktree-reaper" prints "state = not running␊last exit code = <exit>"
+      When the health of the manager is checked
+      Then the check "manager:worktree-reaper" warns
+      And the summary of the check "manager:worktree-reaper" mentions "MANAGER_WORKTREE_REAPER_FAILING exit <exit>"
+      And the remedy of the check "manager:worktree-reaper" mentions "dev.homelab.worktree-reaper.out.log"
+
+      Examples:
+        | exit |
+        | 2 |
+        | -9 |
 
     Scenario: A manager whose disk GC job is not loaded fails: nothing reclaims its disk
       Given the command "/bin/launchctl print gui/501/dev.homelab.disk-gc" fails

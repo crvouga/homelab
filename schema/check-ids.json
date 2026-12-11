@@ -748,6 +748,14 @@
       }
     },
     {
+      "id": "manager:worktree-reaper",
+      "meaning": "The manager schedules settled worktree orphan cleanup and its last run did not fail.",
+      "severity": "required",
+      "repair": {
+        "manual": "The manager converges itself in converge; what needs an administrator is granted once with ansible-playbook -e user=$(id -un) -K ansible/macos/manager-privilege.yml."
+      }
+    },
+    {
       "id": "notify:configured",
       "meaning": "Every notification target fleet.json names has its address available as a secret.",
       "severity": "required",

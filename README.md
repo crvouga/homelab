@@ -265,6 +265,27 @@ enrolled identity for Connect, or an HTTP authorization refusal is reported
 as unavailable. Keep credentials out of the origin. The check requires a
 direct TLS response from the identity endpoint and follows no redirects.
 
+## Settled worktree process cleanup
+
+Workers and the manager periodically stop leftover processes in T3 worktrees
+whose threads have settled or been deleted. Every thread sharing a worktree
+must have old terminal evidence, with no pending or unknown runs. The shared
+`resourceSafety.worktreeReaper` policy in `ansible/ubuntu/policy.json` sets the
+schedule, settlement grace and delay between SIGTERM and SIGKILL.
+
+Workers restrict cleanup to agent cgroups and use PID handles. On the macOS
+manager, cleanup only considers the user's orphan processes (parent PID 1)
+without a controlling terminal. Provider processes are excluded. The process
+must predate settlement; identity, attribution and thread evidence are checked
+again before each signal. A live shell's children are spared, but a deliberately
+detached process in a settled worktree can qualify. macOS has no PID handles:
+rechecking start time reduces PID-reuse risk but cannot make checking and
+signalling atomic.
+
+`converge` installs the manager's `dev.homelab.worktree-reaper` launchd job.
+`manager:worktree-reaper` reports a missing job or a failed run. Unreadable
+thread evidence prevents cleanup; the job's bounded logs record the result.
+
 ## Your project's own tools
 
 On a fleet machine the global mise configuration (`~/.config/mise/config.toml`

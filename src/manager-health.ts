@@ -27,6 +27,7 @@ export async function managerHealth(
     await managerClock(run),
     await managerWatch(run, uid),
     await managerDiskGc(run, uid, home),
+    await managerWorktreeReaper(run, uid),
     await managerJobLogs(run, home, user, uid),
     managerResourceCoverage(),
     await managerLegacyAgents(run, home, uid),
@@ -106,6 +107,42 @@ export async function managerWatch(run: Runner, uid: number): Promise<Check> {
     id: 'manager:watch',
     status: 'pass',
     summary: `notify runs on a schedule (${label}).`,
+  };
+}
+
+/** Cleanup is declared in Ansible; this only measures its launchd job. */
+export async function managerWorktreeReaper(
+  run: Runner,
+  uid: number
+): Promise<Check> {
+  const id = 'manager:worktree-reaper';
+  const label = macos.worktreeReaper.label;
+  const result = await run(['/bin/launchctl', 'print', `gui/${uid}/${label}`], {
+    timeoutMs: 10_000,
+  });
+  if (!result.ok)
+    return {
+      id,
+      status: 'fail',
+      summary: 'MANAGER_WORKTREE_REAPER_NOT_LOADED',
+      remedy: {
+        action: `Run homelab converge on the manager to install and load ${label}.`,
+      },
+    };
+  const exit = /last exit code = (-?\d+)/.exec(result.stdout)?.[1];
+  if (exit !== undefined && exit !== '0')
+    return {
+      id,
+      status: 'warn',
+      summary: `MANAGER_WORKTREE_REAPER_FAILING exit ${exit}`,
+      remedy: {
+        action: `Read ~/${macos.jobLogs.directory}/${label}.err.log and ${label}.out.log, then run homelab converge on the manager. Unreadable thread evidence prevents cleanup.`,
+      },
+    };
+  return {
+    id,
+    status: 'pass',
+    summary: `Settled worktree orphan cleanup runs on a schedule (${label}).`,
   };
 }
 
