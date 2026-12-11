@@ -147,8 +147,8 @@ Given('the activation play hands the restart off', (world) => {
     const play = parse(
       readFileSync(join(ROOT, 'ansible/macos/t3-activate.yml'), 'utf8')
     )[0];
-    expect(play.tasks[0].poll).toBe(0);
-    expect(play.tasks[0].async).toContain('converge_pid');
+    expect(JSON.stringify(play.tasks)).toContain('dev.homelab.t3-activation');
+    expect(JSON.stringify(play.tasks)).toContain('<integer>60</integer>');
     const sequence: string[] = [];
     const oldApp = {
       bundleURL: { path: '/old', version: '0.1.9' },
@@ -203,7 +203,7 @@ Given('the activation play hands the restart off', (world) => {
       }),
       delay: () => sequence.push('converge exited'),
     });
-    expect(sequence).toEqual(['converge exited', 'terminate', 'open']);
+    expect(sequence).toEqual(['terminate', 'open']);
     return succeeded('T3 activation job j123.456');
   });
 });

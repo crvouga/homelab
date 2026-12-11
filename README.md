@@ -163,6 +163,12 @@ the first reachable worker, or the one `canary` in `fleet.json` (or
 `--canary`) names when it is reachable. An offline worker never holds the
 others back.
 
+T3 nightly releases are checked hourly. Each update still passes the pin
+pull request, CI, published release, and canary before reaching the fleet.
+On the manager, converge stages a verified desktop and launchd activates it
+after converge and active T3 turns finish. Activation is retried every minute
+and after login; unknown activity leaves the running desktop untouched.
+
 During a full sync, a worker's T3 restarts immediately when a new release,
 policy or desktop preference requires it. A restart ends running agent turns.
 Existing commands that pass `--restart-busy` continue to work.

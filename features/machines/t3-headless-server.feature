@@ -55,6 +55,7 @@ Feature: A headless worker runs the pinned T3 server, with no display
       | command                                                                    | answer           |
       | t3 --version                                                               | prints t3 v0.1.9 |
       | systemctl --user show --property=ExecStart --value t3code-headless.service | fails            |
+      | cat /opt/T3 Code (Nightly)/.personal-fleet-version | fails |
     When the headless worker's T3 server is converged
     Then the summary of the check is "T3_EXECUTABLE_OWNER_CONFLICT"
     And the policy was not staged
@@ -66,6 +67,18 @@ Feature: A headless worker runs the pinned T3 server, with no display
       | systemctl --user show --property=ExecStart --value t3code-headless.service | prints { path=/home/dev/.local/share/personal/tools/t3-0.1.6-linux-x64/t3 ; argv[]=/home/dev/.local/share/personal/tools/t3-0.1.6-linux-x64/t3 serve ; } |
       | systemctl --user is-active t3code-headless.service                         | succeeds                                                                                   |
       | systemctl --user is-enabled t3code-headless.service                        | succeeds                                                                                   |
+    When the headless worker's T3 server is converged
+    Then the check passes
+    And the policy was staged
+
+  Scenario: A former fleet desktop launcher migrates to the managed native server
+    Given these commands answer:
+      | command | answer |
+      | t3 --version | prints t3 v0.1.6 |
+      | systemctl --user show --property=ExecStart --value t3code-headless.service | prints { path=/home/dev/.local/share/personal/tools/t3-0.1.8-linux-x64/t3 ; } |
+      | cat /opt/T3 Code (Nightly)/.personal-fleet-version | prints T3-Code-0.1.6-amd64.deb |
+      | systemctl --user is-active t3code-headless.service | succeeds |
+      | systemctl --user is-enabled t3code-headless.service | succeeds |
     When the headless worker's T3 server is converged
     Then the check passes
     And the policy was staged
