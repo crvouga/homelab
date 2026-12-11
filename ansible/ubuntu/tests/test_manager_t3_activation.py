@@ -6,7 +6,10 @@ import plistlib
 from pathlib import Path
 import shutil
 import sqlite3
+import subprocess
+import sys
 import tempfile
+import textwrap
 import unittest
 from unittest.mock import patch
 
@@ -41,6 +44,7 @@ class ManagerActivation(unittest.TestCase):
 
     def execute(self, args, **_kwargs):
         self.calls.append(args)
+        return subprocess.CompletedProcess(args, 0)
 
     def test_converge_finishes_first(self):
         self.desired['convergePid'] = os.getpid()
@@ -92,7 +96,69 @@ class ManagerActivation(unittest.TestCase):
         self.assertEqual(plistlib.loads(launcher.read_bytes())['ProgramArguments'][-1], '/verified/T3.app')
         self.assertTrue(launcher.with_suffix('.plist.before-homelab').exists())
         self.assertEqual([args[0] for args in self.calls],
-                         ['/usr/bin/codesign', '/bin/launchctl', '/usr/bin/osascript', '/bin/launchctl'])
+                         ['/usr/bin/codesign', '/bin/launchctl', '/bin/launchctl', '/usr/bin/osascript', '/bin/launchctl'])
+
+    def test_disabled_login_launcher_is_updated_without_loading_it(self):
+        old = self.home / 'old.app/Contents'
+        old.mkdir(parents=True)
+        (old / 'Info.plist').write_bytes(plistlib.dumps({'CFBundleIdentifier': 'com.t3tools.t3code'}))
+        launcher = self.home / 'Library/LaunchAgents/local.autostart.t3code.plist'
+        launcher.parent.mkdir(parents=True)
+        launcher.write_bytes(plistlib.dumps({'Label': 'local.autostart.t3code', 'ProgramArguments':
+            ['/usr/bin/open', '-g', '-W', '-a', str(old.parent)]}))
+
+        def execute(args, **kwargs):
+            self.calls.append(args)
+            return subprocess.CompletedProcess(args, 113 if args[1] == 'print' else 0)
+
+        self.assertEqual(activation.activate(self.directory, self.home, execute), 'ready')
+        self.assertEqual(plistlib.loads(launcher.read_bytes())['ProgramArguments'][-1], '/verified/T3.app')
+        self.assertEqual([args[1] for args in self.calls], ['--verify', 'print', '-l'])
+
+    def test_failure_diagnostics_exclude_arguments_and_subprocess_output(self):
+        error = subprocess.CalledProcessError(1, ['/usr/bin/osascript', 'private-path'],
+                                            output='private-output', stderr='private-error')
+        self.assertEqual(activation.failure_details(error),
+                         {'status': 'failed', 'error': 'CalledProcessError', 'operation': 'osascript', 'exitCode': 1})
+
+    @unittest.skipUnless(sys.platform == 'darwin' and shutil.which('swiftc'), 'requires macOS AppKit and Swift')
+    def test_running_desktop_switches_to_another_bundle(self):
+        # A real AppKit process catches stale NSRunningApplication state that
+        # subprocess mocks cannot: JXA must service its main run loop.
+        source = self.home / 'fixture.swift'
+        source.write_text('import AppKit\nlet app = NSApplication.shared\n'
+                          'app.setActivationPolicy(.prohibited)\napp.run()\n')
+        binary = self.home / 'fixture'
+        subprocess.run(['swiftc', str(source), '-o', str(binary)], check=True, capture_output=True, timeout=60)
+        bundle_id = f'dev.homelab.activation-test-{os.getpid()}'
+        inspect = ("ObjC.import('AppKit'); const apps = "
+                   f"$.NSRunningApplication.runningApplicationsWithBundleIdentifier('{bundle_id}');")
+        self.addCleanup(subprocess.run, ['/usr/bin/osascript', '-l', 'JavaScript', '-e',
+            inspect + 'for(let i=0;i<Number(apps.count);i++) apps.objectAtIndex(i).forceTerminate;'],
+            capture_output=True, timeout=15)
+        apps = []
+        for version in ['1.0', '2.0']:
+            app = self.home / f'{version}.app'
+            executable = app / 'Contents/MacOS/fixture'
+            executable.parent.mkdir(parents=True)
+            shutil.copy2(binary, executable)
+            (app / 'Contents/Info.plist').write_bytes(plistlib.dumps({
+                'CFBundleIdentifier': bundle_id, 'CFBundleExecutable': 'fixture',
+                'CFBundlePackageType': 'APPL', 'CFBundleShortVersionString': version, 'LSUIElement': True}))
+            apps.append(app)
+        play = (ROOT / 'macos/t3-activate.yml').read_text()
+        script = self.home / 'activate.js'
+        script.write_text(textwrap.dedent(play.split('    t3_activation_script: |\n')[1]
+                                         .split('    t3_activation_directory:')[0]))
+        # First activation verifies that the old fixture has actually started.
+        for app, version in zip(apps, ['1.0', '2.0']):
+            subprocess.run(['/usr/bin/osascript', '-l', 'JavaScript', str(script), bundle_id, str(app), version],
+                           check=True, capture_output=True, timeout=30)
+        live = subprocess.run(['/usr/bin/osascript', '-l', 'JavaScript', '-e',
+            inspect + 'if(Number(apps.count)!==1) throw Error("expected one app"); '
+            'ObjC.unwrap(apps.objectAtIndex(0).bundleURL.path);'],
+            check=True, capture_output=True, text=True, timeout=15)
+        self.assertEqual(Path(live.stdout.strip()).resolve(), apps[1].resolve())
 
     def test_unrelated_login_launcher_is_preserved(self):
         launcher = self.home / 'Library/LaunchAgents/local.autostart.t3code.plist'

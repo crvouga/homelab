@@ -7,6 +7,7 @@ import plistlib
 import shutil
 from pathlib import Path
 import subprocess
+from datetime import datetime, timezone
 
 
 def alive(pid):
@@ -36,13 +37,18 @@ def migrate_startup(home, desired, run):
     backup = launcher.with_suffix('.plist.before-homelab')
     if not backup.exists():
         shutil.copy2(launcher, backup)
-    run(['/bin/launchctl', 'bootout', f'gui/{os.getuid()}/local.autostart.t3code'],
-        check=False, capture_output=True, timeout=15)
+    service = f'gui/{os.getuid()}/local.autostart.t3code'
+    loaded = run(['/bin/launchctl', 'print', service],
+                 check=False, capture_output=True, timeout=15).returncode == 0
+    if loaded:
+        run(['/bin/launchctl', 'bootout', service],
+            check=True, capture_output=True, timeout=15)
     args[-1] = desired['path']
     temporary = launcher.with_suffix('.tmp')
     temporary.write_bytes(plistlib.dumps(config))
     temporary.replace(launcher)
-    return launcher
+    # A disabled or unloaded login launcher stays that way.
+    return launcher if loaded else None
 
 
 def activate(directory, home, run=subprocess.run):
@@ -78,6 +84,15 @@ def activate(directory, home, run=subprocess.run):
     return 'ready'
 
 
+def failure_details(error):
+    details = {'status': 'failed', 'error': type(error).__name__}
+    if isinstance(error, (subprocess.CalledProcessError, subprocess.TimeoutExpired)):
+        details['operation'] = Path(error.cmd[0]).name
+        if isinstance(error, subprocess.CalledProcessError):
+            details['exitCode'] = error.returncode
+    return details
+
+
 def main():
     directory = Path(__file__).resolve().parent
     with (directory / 'activation.lock').open('a') as lock:
@@ -86,12 +101,14 @@ def main():
         except BlockingIOError:
             return
         try:
-            status = activate(directory, Path.home())
-        except Exception:
-            status = 'failed'
+            report = {'status': activate(directory, Path.home())}
+        except Exception as error:
+            report = failure_details(error)
+            failure = directory / 'last-failure.json'
+            failure.write_text(json.dumps({**report, 'at': datetime.now(timezone.utc).isoformat()}) + '\n')
         result = directory / 'result.json'
         temporary = result.with_suffix('.tmp')
-        temporary.write_text(json.dumps({'status': status}) + '\n')
+        temporary.write_text(json.dumps(report) + '\n')
         temporary.replace(result)
 
 

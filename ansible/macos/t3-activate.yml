@@ -8,6 +8,9 @@
       ObjC.import('AppKit');
       function run(argv) {
         const [bundleId, path, version] = argv;
+        // NSRunningApplication refreshes termination state on the main run loop.
+        const wait = (seconds) => $.NSRunLoop.currentRunLoop.runUntilDate(
+          $.NSDate.dateWithTimeIntervalSinceNow(seconds));
         const running = () => $.NSRunningApplication.runningApplicationsWithBundleIdentifier(bundleId);
         const matches = (app) => ObjC.unwrap(app.bundleURL.path) === path &&
           ObjC.unwrap($.NSBundle.bundleWithURL(app.bundleURL).objectForInfoDictionaryKey('CFBundleShortVersionString')) === version;
@@ -17,19 +20,20 @@
           const app = apps.objectAtIndex(0);
           if (matches(app)) return;
           if (!app.forceTerminate) throw Error('Could not terminate T3');
-          for (let n = 0; !app.isTerminated && n < 100; n++) delay(0.1);
+          for (let n = 0; !app.isTerminated && n < 100; n++) wait(0.1);
           if (!app.isTerminated) throw Error('T3 did not exit');
         }
         const open = $.NSTask.alloc.init;
         open.launchPath = '/usr/bin/open';
-        open.arguments = $([path]);
+        // LaunchServices can otherwise reuse the instance that is still exiting.
+        open.arguments = $(['-n', '-a', path]);
         open.launch;
         open.waitUntilExit;
         if (Number(open.terminationStatus) !== 0) throw Error('Could not open T3');
         for (let n = 0; n < 15; n++) {
           const live = running();
           if (Number(live.count) === 1 && matches(live.objectAtIndex(0))) return;
-          delay(1);
+          wait(1);
         }
         throw Error('The verified T3 desktop did not start');
       }
