@@ -14,7 +14,7 @@ It reads a code by where it stands, never by the word it ends with. The CLI
 proxy documents the codes of its own commands in
 [its README](../cliproxy/README.md); the ones converge reports are here.
 
-There are 495 codes; 113 need a person.
+There are 497 codes; 113 need a person.
 
 ## Bootstrap of a new or returning worker
 
@@ -649,6 +649,8 @@ runaway, write `1` to that agent scope’s `cgroup.kill`.
 - `MANAGER_WATCH_FAILING`: the last run of the notify job failed; the check names its exit code. Read the job's error log the remedy names and run `homelab notify` on the manager to see the same failure.
 - `MANAGER_CLOCK_NOT_SYNCHRONISED`: network time is off on the manager, and every worker's clock is measured against it. `manager:clock` fails and `ansible/macos/manager.yml` asserts the same. Turn on Set time and date automatically in System Settings > General > Date & Time. **Needs a person.**
 - `MANAGER_WATCH_NOT_LOADED`: the launchd job that runs notify on a schedule is not loaded, so no heartbeat reaches the bucket and no notification is sent. Run `homelab converge` on the manager, which installs and loads it.
+- `MANAGER_WORKTREE_REAPER_NOT_LOADED`: the manager's settled-worktree orphan cleanup job is not loaded. Run `homelab converge` on the manager to install and load `dev.homelab.worktree-reaper`.
+- `MANAGER_WORKTREE_REAPER_FAILING`: the last orphan cleanup run failed. Read `~/.local/share/personal/fleet/manager/logs/dev.homelab.worktree-reaper.out.log` and its `.err.log` companion. Unreadable or replaced T3 thread evidence prevents cleanup. Ensure T3's local state is readable by its user, then run `homelab converge`; never remove evidence to force cleanup.
 - `MANAGER_DISK_GC_NOT_LOADED`: the launchd job that runs the manager's disk GC (`dev.homelab.disk-gc`) is not loaded, so nothing removes idle worktrees, unused tool versions or old homelab checkouts on the manager. Run `homelab converge` on the manager, which installs and loads it with `ansible/macos/manager.yml`.
 - `MANAGER_DISK_GC_FAILING`: the last run of the manager's disk GC failed; the check names its exit code. Read `~/.local/share/personal/fleet/manager/logs/dev.homelab.disk-gc.err.log`, and start it by hand with `launchctl kickstart gui/$(id -u)/dev.homelab.disk-gc` to see the same failure.
 - `MANAGER_DISK_GC_STALE`: the manager's disk GC is loaded but its last report (`~/Library/Caches/homelab/disk-gc.json`) is more than three hours old: launchd does not start it while the manager sleeps, or a run hangs. Read its error log and `manager:power`.

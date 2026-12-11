@@ -6,6 +6,7 @@ from pathlib import Path
 import signal
 import sqlite3
 import subprocess
+import sys
 import tempfile
 import unittest
 from unittest.mock import patch
@@ -160,8 +161,13 @@ class Reaper(unittest.TestCase):
                          'requires Linux pidfds')
     def test_real_process_in_settled_worktree_exits_on_term(self):
         self.tree.mkdir(parents=True)
-        with subprocess.Popen(['/bin/sleep', '30'], cwd=self.tree) as child:
+        # Wait for exec and interpreter startup before inspecting /proc; a
+        # transiently empty cmdline during startup must remain fail-closed.
+        with subprocess.Popen([sys.executable, '-c',
+                               'import time; print("ready", flush=True); time.sleep(30)'],
+                              cwd=self.tree, stdout=subprocess.PIPE) as child:
             try:
+                self.assertEqual(child.stdout.readline(), b'ready\n')
                 process = Path('/proc') / str(child.pid)
                 group = (process / 'cgroup').read_text().strip()
                 if not group.startswith('0::') or '\n' in group:

@@ -316,7 +316,9 @@ function affectsFresh(path: string): boolean {
 
 function affectsManagerPlaybook(path: string): boolean {
   return (
-    path.startsWith('ansible/macos/') || path === 'ansible/ubuntu/disk-gc.py'
+    path.startsWith('ansible/macos/') ||
+    path === 'ansible/ubuntu/disk-gc.py' ||
+    path === 'ansible/ubuntu/worktree-reaper.py'
   );
 }
 

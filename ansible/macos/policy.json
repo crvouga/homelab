@@ -44,6 +44,10 @@
     "report": "Library/Caches/homelab/disk-gc.json",
     "cacheRoots": [".cache", "Library/Caches"]
   },
+  "worktreeReaper": {
+    "label": "dev.homelab.worktree-reaper",
+    "script": ".local/share/personal/fleet/manager/worktree-reaper.py"
+  },
   "jobLogs": {
     "directory": ".local/share/personal/fleet/manager/logs",
     "maxKiB": 1024,
