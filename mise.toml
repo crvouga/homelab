@@ -67,7 +67,7 @@ vault = "2.2.2"
 "npm:@devcontainers/cli" = "0.92.0"
 # pino's 9.x backport was manually published; integrity and all published JS
 # were checked against pinojs/pino v9.14.0. Keep the exception version-specific.
-"npm:@modelcontextprotocol/inspector" = { version = "2.18.0", lazy = true, lazy_bins = ["mcp-inspector", "inspector", "mcpdo"], trust_policy_excludes = ["pino@9.14.0"] }
+"npm:@modelcontextprotocol/inspector" = { version = "2.19.0", lazy = true, lazy_bins = ["mcp-inspector", "inspector", "mcpdo"], trust_policy_excludes = ["pino@9.14.0"] }
 "aws-cdk" = { version = "2.1150.0", lazy = true }
 "aws-sam" = { version = "1.175.0", lazy = true, os = ["linux", "macos"] }
 

@@ -1777,10 +1777,10 @@ backend = "npm:@devcontainers/cli"
 specifiers = ["0.92.0"]
 
 [[tools."npm:@modelcontextprotocol/inspector"]]
-version = "2.18.0"
-aube = { path = ".mise/locks/npm-modelcontextprotocol-inspector/2.18.0~4c109bea", digest = "sha256:ace98dd38a3cad53662ccf46566b50e951d35c28ff714616cea51f6dbb25826a" }
+version = "2.19.0"
+aube = { path = ".mise/locks/npm-modelcontextprotocol-inspector/2.19.0~4c109bea", digest = "sha256:c0b797a9cbcfd839e2663430834f62deb811c1be9a2ffb543b9a215e3dd37bc1" }
 backend = "npm:@modelcontextprotocol/inspector"
-specifiers = ["2.18.0"]
+specifiers = ["2.19.0"]
 
 [tools."npm:@modelcontextprotocol/inspector".options]
 trust_policy_excludes = '["pino@9.14.0"]'
