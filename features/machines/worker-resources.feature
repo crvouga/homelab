@@ -32,6 +32,7 @@ Feature: A worker's memory and disk guards are measured where they run
       | test -f /usr/local/lib/personal-fleet-agent-tool/agent-tool.py | succeeds |
       | test -f /usr/local/lib/personal-fleet-agent-tool/agent-tool-policy.json | succeeds |
       | systemctl --user show t3code-codex-*.scope … | prints MemoryMax=infinity\nMemoryMin=1073741824 |
+      | systemctl --user show t3code-*.scope … | prints Id=t3code-claude-fixture.scope\nMemoryHigh=1889785610\nMemoryMax=2576980377\nMemorySwapMax=2147483648\n\nId=t3code-codex-fixture.scope\nMemoryHigh=1889785610\nMemoryMax=infinity\nMemorySwapMax=infinity |
       | systemctl --user show app-t3code-agents.slice …                    | prints LoadState=loaded\nMemoryHigh=6184501248\nMemoryMax=6871318528\nMemorySwapMax=8589934592\nTasksMax=16384\nCPUWeight=50\nIOWeight=50\nManagedOOMMemoryPressure=auto |
       | systemctl --user show app.slice --property=MemorySwapMax --value | prints 8589934592 |
       | systemctl --user show --property=TasksMax app-t3code.slice | prints TasksMax=infinity |
@@ -97,6 +98,50 @@ Feature: A worker's memory and disk guards are measured where they run
     Then the check warns
     And the summary of the check is "In the last 24 hours the pressure guard stopped 0 workloads (CPU: 0, I/O: 0, memory: 0, unknown cause: 0). Dry runs: 0. Unclassified historical records: 0. The sustained-pressure marker is absent. systemd-oomd agent kills: 0. Kernel shared-provider OOM kills: 1."
 
+  Scenario: A 32 GB worker begins agent reclaim at 25% of memory
+    Claude scopes that run a full development stack reclaimed without end at
+    the line that suits a small worker, so the line follows the size of the
+    worker. The hard cap is 30% and the swap cap 2 GiB on every size, and the
+    shared provider keeps its own cap.
+    Given these commands answer:
+      | command | answer |
+      | cat /proc/meminfo | prints MemTotal: 33554432 kB |
+      | systemctl --user show app-t3code-agents.slice … | prints LoadState=loaded\nMemoryHigh=24738004992\nMemoryMax=27487371264\nMemorySwapMax=8589934592\nTasksMax=16384\nCPUWeight=50\nIOWeight=50\nManagedOOMMemoryPressure=auto |
+      | systemctl --user show --property=MemoryHigh,MemoryMax,MemorySwapMax,TasksMax app-t3code-agents-*.slice | prints MemoryHigh=24051187712\nMemoryMax=26800553984\nMemorySwapMax=8589934592\nTasksMax=16384 |
+      | systemctl --user show t3code-*.scope … | prints Id=t3code-claude-fixture.scope\nMemoryHigh=8589934592\nMemoryMax=10307921510\nMemorySwapMax=2147483648\n\nId=t3code-codex-fixture.scope\nMemoryHigh=8589934592\nMemoryMax=infinity\nMemorySwapMax=infinity |
+    When the resource safety of the worker whose home is "/home/fixture" is measured
+    Then the check passes
+
+  Scenario: A 64 GB worker begins agent reclaim at 28% of memory
+    Given these commands answer:
+      | command | answer |
+      | cat /proc/meminfo | prints MemTotal: 67108864 kB |
+      | systemctl --user show app-t3code-agents.slice … | prints LoadState=loaded\nMemoryHigh=49477058560\nMemoryMax=54974742528\nMemorySwapMax=8589934592\nTasksMax=16384\nCPUWeight=50\nIOWeight=50\nManagedOOMMemoryPressure=auto |
+      | systemctl --user show --property=MemoryHigh,MemoryMax,MemorySwapMax,TasksMax app-t3code-agents-*.slice | prints MemoryHigh=48103424000\nMemoryMax=53601107968\nMemorySwapMax=8589934592\nTasksMax=16384 |
+      | systemctl --user show t3code-*.scope … | prints Id=t3code-claude-fixture.scope\nMemoryHigh=19241453486\nMemoryMax=20615843020\nMemorySwapMax=2147483648 |
+    When the resource safety of the worker whose home is "/home/fixture" is measured
+    Then the check passes
+
+  Scenario: A scope still on the line of a smaller worker is found with its measured value
+    A scope created before the drop-in changed, or one a local drop-in or a
+    systemctl set-property still overrides, keeps the old line until the
+    override is removed and the user manager reloads.
+    Given these commands answer:
+      | command | answer |
+      | cat /proc/meminfo | prints MemTotal: 67108864 kB |
+      | systemctl --user show app-t3code-agents.slice … | prints LoadState=loaded\nMemoryHigh=49477058560\nMemoryMax=54974742528\nMemorySwapMax=8589934592\nTasksMax=16384\nCPUWeight=50\nIOWeight=50\nManagedOOMMemoryPressure=auto |
+      | systemctl --user show --property=MemoryHigh,MemoryMax,MemorySwapMax,TasksMax app-t3code-agents-*.slice | prints MemoryHigh=48103424000\nMemoryMax=53601107968\nMemorySwapMax=8589934592\nTasksMax=16384 |
+      | systemctl --user show t3code-*.scope … | prints Id=t3code-claude-fixture.scope\nMemoryHigh=15032385536\nMemoryMax=20615843020\nMemorySwapMax=2147483648 |
+    When the resource safety of the worker whose home is "/home/fixture" is measured
+    Then the summary of the check is "AGENT_LIMIT_OVERRIDDEN"
+    And the resource remedy includes "Agent scope t3code-claude-fixture.scope MemoryHigh expected 28% (19241453486), observed 15032385536"
+
+  Scenario: A raised hard cap on a scope is found
+    Given the command "systemctl --user show t3code-*.scope …" prints Id=t3code-claude-fixture.scope\nMemoryHigh=1889785610\nMemoryMax=infinity\nMemorySwapMax=2147483648
+    When the resource safety of the worker whose home is "/home/fixture" is measured
+    Then the summary of the check is "AGENT_LIMIT_OVERRIDDEN"
+    And the resource remedy includes "Agent scope t3code-claude-fixture.scope MemoryMax expected 30% (2576980377), observed infinity"
+
   Scenario: A stale provider limit identifies the property and its measured value
     Given the command "systemctl --user show t3code-codex-*.scope …" prints MemoryMax=9192091648
     When the resource safety of the worker whose home is "/home/fixture" is measured
@@ -123,6 +168,7 @@ Feature: A worker's memory and disk guards are measured where they run
       | Thread pressure killing | systemctl --user show app-t3code-agents-*.slice … | prints auto\nkill | AGENT_PRESSURE_KILL_ENABLED |
       | Aggregate pressure killing | systemctl --user show app-t3code-agents.slice … | prints LoadState=loaded\nManagedOOMMemoryPressure=kill | AGENT_PRESSURE_KILL_ENABLED |
       | A missing agent slice | systemctl --user show app-t3code-agents.slice … | prints LoadState=not-found | AGENT_SLICE_MISSING |
+      | Agent scope limits that cannot be read | systemctl --user show t3code-*.scope … | fails | AGENT_LIMIT_OVERRIDDEN |
       | A stale shared provider cap | systemctl --user show t3code-codex-*.scope … | prints MemoryMax=9192091648\nMemoryMin=0 | AGENT_LIMIT_OVERRIDDEN |
       | An overridden agent cap | systemctl --user show app-t3code-agents.slice … | prints LoadState=loaded\nMemoryMax=infinity\nManagedOOMMemoryPressure=auto | AGENT_LIMIT_OVERRIDDEN |
       | A T3 slice with too few tasks | systemctl --user show --property=TasksMax app-t3code.slice | prints TasksMax=4096 | AGENT_LIMIT_OVERRIDDEN |
