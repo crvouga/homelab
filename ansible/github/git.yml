@@ -32,6 +32,9 @@
     git_signs: "{{ git_signing | default('') == 'ssh' }}"
     git_signing_key: '{{ git_home }}/.ssh/homelab-git-signing'
   tasks:
+    - name: Install shared GitHub read policy
+      ansible.builtin.import_tasks: quota.yml
+      tags: [github_quota]
     - name: Require a declared identity
       ansible.builtin.assert:
         that:

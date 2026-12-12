@@ -1,0 +1,29 @@
+---
+- name: Create private GitHub helper directory
+  ansible.builtin.file:
+    path: '{{ git_home }}/.local/share/homelab/github'
+    state: directory
+    mode: '0700'
+- name: Install GitHub read and trace helpers
+  ansible.builtin.copy:
+    src: '{{ item }}'
+    dest: '{{ git_home }}/.local/share/homelab/github/{{ item }}'
+    mode: '0600'
+  loop: [read.py, quota.py]
+- name: Add shared quota instructions without replacing personal guidance
+  ansible.builtin.blockinfile:
+    path: '{{ git_home }}/{{ item }}'
+    create: true
+    mode: '0600'
+    marker: '<!-- {mark} homelab: GitHub quota -->'
+    block: |
+      GitHub quota is shared across machines. Use local git for history, diffs,
+      branches and SHAs. Prefer the existing PR event watch; one owner per PR,
+      no duplicate polling or watches. Stop on completion or inactivity. Never
+      poll archived, closed or merged work. For noncritical GitHub.com status
+      reads use `python3 ~/.local/share/homelab/github/read.py OWNER/REPO PR_NUMBER`
+      or replace PR_NUMBER with a full commit SHA and workflow filename for CI.
+      Results can be 30s old; confirm fresh state before a write. On rate limits
+      honor Retry-After or reset plus jitter; never loop, rotate tokens or retry
+      writes blindly. Inspect recent T3 usage with `python3 ~/.local/share/homelab/github/quota.py`.
+  loop: [.codex/AGENTS.md, .claude/CLAUDE.md]
