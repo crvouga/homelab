@@ -4,7 +4,8 @@ Feature: Agent worktrees link their packages from one store per machine
   mise.toml) gives pnpm one store and Bun one cache, so an install links
   files from the store instead of copying them, and a worktree whose
   node_modules the disk GC removed is installed again from the store without
-  a download.
+  a download. Turborepo keeps one cache too, so a task another worktree
+  already ran with the same inputs is replayed instead of run again.
 
   Scenario: The fleet's package-manager settings name one store per machine
     When the environment mise.toml declares for every fleet machine is read with the home "/home/dev"
@@ -13,6 +14,7 @@ Feature: Agent worktrees link their packages from one store per machine
       | pnpm_config_package_import_method | auto                              |
       | pnpm_config_prefer_offline        | true                              |
       | BUN_INSTALL_CACHE_DIR             | /home/dev/.bun/install/cache      |
+      | TURBO_CACHE_DIR                   | /home/dev/.cache/turbo            |
 
   @linux @pnpm
   Scenario: Two worktrees installed offline from the shared store share the files of an identical package

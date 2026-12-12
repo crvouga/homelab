@@ -561,6 +561,15 @@ cannot cross filesystems: `ubuntu:disk-gc` and `manager:disk-gc` warn
 `PACKAGE_STORE_OTHER_FILESYSTEM` when a store and the worktrees are on
 different ones.
 
+Turborepo keeps one cache per machine too: `TURBO_CACHE_DIR` is
+`~/.cache/turbo` instead of `.turbo/cache` in each checkout, so a build, test
+or type check that another worktree of the same repository already ran with
+the same inputs is replayed from it instead of run again. Entries are keyed by
+the hash of a task's inputs, so sharing never replays a different task. The
+variable outranks a project's own `cacheDir` in `turbo.json`; a project that
+needs its own cache sets `TURBO_CACHE_DIR` in its `mise.toml`. The disk GC removes the oldest entries above
+`diskGcCacheCapsMiB` (16 GiB).
+
 ### Manager keychain
 
 When a worker starts a sync and the macOS login keychain requires interaction,

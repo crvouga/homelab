@@ -81,6 +81,12 @@ pnpm_config_store_dir = "{{env.HOME}}/.local/share/pnpm/store"
 pnpm_config_package_import_method = "auto"
 pnpm_config_prefer_offline = "true"
 BUN_INSTALL_CACHE_DIR = "{{env.HOME}}/.bun/install/cache"
+# One Turborepo cache per machine instead of .turbo/cache in each checkout:
+# an agent worktree replays a task another worktree of the same repository
+# already ran with the same inputs. Entries are keyed by the hash of a task's
+# inputs, so sharing never replays a different task. The disk GC caps it
+# (diskGcCacheCapsMiB in ansible/ubuntu/policy.json).
+TURBO_CACHE_DIR = "{{env.HOME}}/.cache/turbo"
 
 [vars]
 # mise itself, installed by bootstrap/bootstrap.sh before mise can read this

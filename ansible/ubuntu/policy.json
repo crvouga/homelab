@@ -301,7 +301,8 @@
     "diskGcWorktreeRoots": [".t3/worktrees"],
     "diskGcWorktreeIdleDays": 30,
     "diskGcCacheCapsMiB": {
-      ".cache/pip": 1024
+      ".cache/pip": 1024,
+      ".cache/turbo": 16384
     },
     "diskGcPackagesKept": 2,
     "diskGcCheckoutsKept": 2,
