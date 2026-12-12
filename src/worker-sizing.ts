@@ -112,3 +112,17 @@ export function agentCpuLimits(cpus: number): {
     heavySlots: Math.max(1, Math.floor(cpus / heavyTools.coresPerSlot)),
   };
 }
+
+/** The share of memory at which an agent scope begins reclaim (`MemoryHigh`),
+ * for a worker with `memoryMiB`: the last tier of
+ * `resourceSafety.agentMemoryHighTiers` the worker reaches. A full development
+ * stack in one scope reclaims constantly under the share that suits a small
+ * worker, so larger workers get a higher line; the hard cap is one share on
+ * every worker. `tasks/sizing.yml` computes the same number for Ansible.
+ */
+export function agentMemoryHighPercent(memoryMiB: number): number {
+  const tiers = policy.resourceSafety.agentMemoryHighTiers;
+  return (
+    tiers.filter((tier) => tier.fromMemoryMiB <= memoryMiB).at(-1) ?? tiers[0]!
+  ).percent;
+}

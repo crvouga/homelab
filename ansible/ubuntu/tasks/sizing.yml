@@ -47,3 +47,10 @@
     worker_disk_guard_floor_mib: '{{ worker_thresholds.diskGuardFloor }}'
     worker_disk_gc_pressure_mib: '{{ worker_thresholds.diskGcPressure }}'
   tags: [always]
+# The reclaim line of an agent scope follows the size of the worker (policy.json
+# `resourceSafety.agentMemoryHighTiers`, the same numbers src/worker-sizing.ts
+# computes); the hard cap is one share on every worker.
+- name: Compute the memory.high of an agent scope for this machine
+  ansible.builtin.set_fact:
+    worker_agent_memory_high: "{{ (resourceSafety.agentMemoryHighTiers | selectattr('fromMemoryMiB', 'le', worker_size.memoryMiB | int) | list | last).percent }}%"
+  tags: [always]

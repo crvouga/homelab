@@ -227,7 +227,11 @@
     "rendererMaxMiB": 8192,
     "userMemoryMax": "90%",
     "agentMemoryMax": "30%",
-    "agentMemoryHigh": "22%",
+    "agentMemoryHighTiers": [
+      { "fromMemoryMiB": 0, "percent": 22 },
+      { "fromMemoryMiB": 24576, "percent": 25 },
+      { "fromMemoryMiB": 49152, "percent": 28 }
+    ],
     "agentSwapMax": "2G",
     "zram": {
       "memoryDivisor": 4,
