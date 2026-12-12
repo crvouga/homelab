@@ -179,6 +179,18 @@ const guardsRunning: Probe = async (run) => {
         `${unit} is not running. Reapply converge; runaway memory or disk use is unguarded until then.`,
       ];
   }
+  const guard = await run([
+    'systemctl',
+    'show',
+    'personal-fleet-pressure-guard.service',
+    '--property=ExecStart',
+    '--value',
+  ]);
+  if (guard.ok && guard.stdout.includes('--dry-run'))
+    return [
+      'PRESSURE_GUARD_DRY_RUN',
+      'The pressure guard only logs what it would stop, so sustained CPU, I/O or reclaim stalls are never relieved. Reapply converge; it removes drop-ins that change the guard.',
+    ];
   const reaper = await run([
     'systemctl',
     'show',

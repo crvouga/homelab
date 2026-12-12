@@ -44,6 +44,25 @@ Feature: A quiet session survives another workload's stalls
     When the guard samples host I/O PSI "80,80,80,80,80,80" every 10 seconds with 85 device bytes per second, threshold 50, duration 30 and cooldown 120
     Then it records 1 kills and only "agents/t3code-terminal-a.scope" receives a kill
 
+  Scenario Outline: Agents that outgrow memory stall on re-reads, and the one re-reading most is stopped
+    Agents that outgrow memory have their file cache evicted and read back
+    by the kernel, so every agent stalls and none causes most of the disk traffic.
+    After the grace period the guard stops the scope with the most refaults,
+    even though another scope is larger.
+    Given these scopes hold memory in the worker cgroup tree:
+      | scope                                     | memory | swap | bytes per second | io psi | cpu percent | refaults per second |
+      | agents/thread.slice/t3code-claude-c.scope | 800    | 10   | 450              | 80     | 0           | 900                 |
+      | agents/thread.slice/t3code-claude-d.scope | 1600   | 10   | 260              | 80     | 0           | 500                 |
+      | agents/thread.slice/t3code-claude-e.scope | 1200   | 10   | 140              | 80     | 0           | 300                 |
+    When the guard samples host I/O PSI "<psi>" every 10 seconds with 1000 device bytes per second, threshold 50, duration 30 and cooldown 120
+    Then it records <kills> kills and only "<scope>" receives a kill
+
+    Examples:
+      | psi               | kills | scope                                     |
+      | 80,80,80,80,80,80 | 1     | agents/thread.slice/t3code-claude-c.scope |
+      | 80,80,80,20,20,20 | 0     | none                                      |
+      | 20,20,20,20,20,20 | 0     | none                                      |
+
   Scenario: Sustained CPU saturation sheds the agent that kept a core busy
     A host at 80% full CPU pressure for the grace period stops the one leaf
     that itself stayed at or above that share. A spike in one interval, and a

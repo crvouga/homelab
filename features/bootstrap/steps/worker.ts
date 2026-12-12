@@ -681,6 +681,8 @@ Given(
       writeFileSync(join(path, 'cgroup.kill'), '');
       writeFileSync(join(path, 'rate'), row['bytes per second']!);
       writeFileSync(join(path, 'cpu'), row['cpu percent'] ?? '0');
+      if (row['refaults per second'] !== undefined)
+        writeFileSync(join(path, 'refaults'), row['refaults per second']);
       writeFileSync(join(path, 'io.pressure'), `full avg10=${row['io psi']}\n`);
       if (!state.scopes.includes(scope!)) state.scopes.push(scope!);
     }
@@ -737,6 +739,9 @@ for i, psi in enumerate(args.psi):
         (group / 'io.stat').write_text(f'1:0 rbytes=0 wbytes={rate * second}')
         cpu = 0 if group == args.cgroup_root else int((group / 'cpu').read_text())
         (group / 'cpu.stat').write_text(f'usage_usec {cpu * 10000 * second}')
+        if (group / 'refaults').exists():
+            pages = int((group / 'refaults').read_text()) * second
+            (group / 'memory.stat').write_text(f'workingset_refault_anon 0\\nworkingset_refault_file {pages}\\n')
     guard.sample(args,second)
 for call in systemctl.call_args_list:
     assert call.args == (['/usr/bin/systemctl', '--no-block', 'start', 'personal-fleet-worktree-reaper.service'],)

@@ -1,5 +1,5 @@
 #!/usr/bin/python3
-"""Shed an attributed CPU or I/O offender; request settled-worktree cleanup on memory pressure."""
+"""Shed an attributed CPU, I/O or reclaim offender; request settled-worktree cleanup on memory pressure."""
 import argparse
 import json
 from pathlib import Path
@@ -38,6 +38,13 @@ def io_bytes(group):
     return devices
 
 
+def refaults(group):
+    # Pages evicted under reclaim and read back in. When agents outgrow their
+    # memory, this is the I/O: no single writer, every scope re-reading.
+    stat = dict(line.split() for line in (group / 'memory.stat').read_text().splitlines() if line.strip())
+    return int(stat['workingset_refault_anon']) + int(stat['workingset_refault_file'])
+
+
 def io_delta(previous, current):
     # A new device or a counter reset cannot establish an interval of activity.
     return {device: count - previous[device] for device, count in current.items()
@@ -64,6 +71,7 @@ class Guard:
         self.next_reaper_request = 0
         self.previous = {}
         self.cpu = {}
+        self.refaults = {}
         self.sampled_at = None
 
     def sample(self, args, now):
@@ -78,6 +86,8 @@ class Guard:
         active = {}
         counters = {}
         cpu_use_now = {}
+        refaults_now = {}
+        refaulted = {}
         candidates = []
 
         def sustained(key):
@@ -120,6 +130,13 @@ class Guard:
                     counters[scope] = current
                     if local < args.threshold:
                         continue
+                    try:
+                        refaults_now[scope] = refaults(scope)
+                        pages = refaults_now[scope] - self.refaults.get(scope, refaults_now[scope])
+                        if pages > 0:
+                            refaulted[scope] = (pages, size, local)
+                    except (OSError, ValueError, KeyError):
+                        pass
                     for device, count in io_delta(self.previous.get(scope, {}), current).items():
                         host = host_delta.get(device, 0)
                         # PSI alone would select a reader blocked behind another
@@ -134,8 +151,20 @@ class Guard:
                             candidates.append((count, scope, evidence))
                 except (OSError, ValueError, KeyError):
                     continue
+        if refaulted:
+            # Reclaim spreads the reads over every stalled scope, so no scope
+            # holds a majority of the device. Stop the one re-reading the most
+            # in every interval of the grace period: it is the working set
+            # that does not fit, not merely the largest scope. Its streak
+            # starts with the host's, so both are due together.
+            scope = max(refaulted, key=lambda group: (refaulted[group][0], group))
+            pages, size, local = refaulted[scope]
+            if sustained((scope, 'reclaim')) and io_due and not candidates:
+                candidates.append((pages, scope, dict(
+                    reason='memory', bytes=size, refault_pages=pages, scope_psi=local)))
         self.previous = counters
         self.cpu = cpu_use_now
+        self.refaults = refaults_now
         self.since = active
         if args.marker and not args.dry_run:
             if memory_due or io_due or cpu_due:
@@ -185,6 +214,7 @@ def main():
             guard.since.clear()
             guard.previous.clear()
             guard.cpu.clear()
+            guard.refaults.clear()
             guard.sampled_at = None
             if args.marker and not args.dry_run:
                 args.marker.unlink(missing_ok=True)
