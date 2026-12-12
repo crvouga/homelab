@@ -17,8 +17,10 @@ import { record } from './config';
 import { parseSecretsConfig, type SecretsConfig } from './secrets';
 import { parseLocation, type BucketLocation } from './state/bucket';
 import {
+  BACKGROUND_PROFILES,
   parseIdes,
   parseT3,
+  type BackgroundProfile,
   type IdeId,
   type T3Definition,
 } from './ide/definition';
@@ -58,6 +60,9 @@ export interface MachineDefinition {
   /** This worker's limit on agent sessions, over the fleet-wide
    * `worker.agentSessionLimit` (src/agent-session-limit.ts). */
   agentSessionLimit?: number;
+  /** This worker's T3 background activity profile, over
+   * `t3.backgroundActivity.workers`. */
+  backgroundActivity?: BackgroundProfile;
   /** Who restarts this machine after a power loss when it is a virtual
    * machine, such as "provider restarts instances"; shown with
    * worker:power-loss-recovery, which does not apply to one. */
@@ -485,6 +490,7 @@ function worker(value: unknown, path: string): MachineDefinition {
       'exposure',
       'features',
       'agentSessionLimit',
+      'backgroundActivity',
       'powerRecoveryNote',
       'labels',
       'billing',
@@ -544,6 +550,7 @@ function worker(value: unknown, path: string): MachineDefinition {
       ? {}
       : { features: features(fields['features'], `${path}.features`) }),
     ...sessionLimit(fields, path),
+    ...backgroundActivity(fields, path),
     ...(fields['powerRecoveryNote'] === undefined
       ? {}
       : {
@@ -554,6 +561,22 @@ function worker(value: unknown, path: string): MachineDefinition {
             'one line of at most 120 characters'
           ),
         }),
+  };
+}
+/** A worker's own T3 background activity profile. */
+function backgroundActivity(
+  fields: Record<string, unknown>,
+  path: string
+): Pick<MachineDefinition, 'backgroundActivity'> {
+  const value = fields['backgroundActivity'];
+  if (value === undefined) return {};
+  return {
+    backgroundActivity: text(
+      value,
+      new RegExp(`^(?:${BACKGROUND_PROFILES.join('|')})$`),
+      `${path}.backgroundActivity`,
+      `one of ${BACKGROUND_PROFILES.join(', ')}`
+    ) as BackgroundProfile,
   };
 }
 /** A worker's own limit on agent sessions (src/agent-session-limit.ts). */

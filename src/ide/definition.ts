@@ -12,7 +12,27 @@ export interface T3Definition {
   /** Allow first pairing during sync; absent asks on an interactive terminal. */
   pairOnEnrollment?: boolean;
   meshAccess?: 'full-access';
+  /** The T3 background activity profile each kind of machine is held to;
+   * a machine not covered keeps what it has (src/t3/background-activity.ts). */
+  backgroundActivity?: BackgroundActivityDeclaration;
 }
+
+/** The presets T3 offers for how much its server does in the background.
+ * `custom` is a person's own combination and is never declared. */
+export const BACKGROUND_PROFILES = [
+  'balanced',
+  'performance',
+  'battery-saver',
+] as const;
+export type BackgroundProfile = (typeof BACKGROUND_PROFILES)[number];
+export interface BackgroundActivityDeclaration {
+  manager?: BackgroundProfile;
+  /** Every worker, unless the worker names its own. */
+  workers?: BackgroundProfile;
+}
+const PROFILE = z.enum(BACKGROUND_PROFILES, {
+  error: `a background activity profile is one of ${BACKGROUND_PROFILES.join(', ')}.`,
+});
 
 function invalid(detail: string): never {
   throw new FleetUsageError(`Invalid fleet.json: ${detail}`);
@@ -36,8 +56,19 @@ const T3Schema = z.strictObject(
     meshAccess: z
       .literal('full-access', { error: 't3.meshAccess must be full-access.' })
       .optional(),
+    backgroundActivity: z
+      .strictObject(
+        { manager: PROFILE.optional(), workers: PROFILE.optional() },
+        {
+          error:
+            't3.backgroundActivity holds only manager and workers, each a profile.',
+        }
+      )
+      .optional(),
   },
-  { error: 't3 holds only pairOnEnrollment and meshAccess.' }
+  {
+    error: 't3 holds only pairOnEnrollment, meshAccess and backgroundActivity.',
+  }
 );
 
 export function parseIdes(value: unknown): IdeId[] {
@@ -53,13 +84,26 @@ export function parseT3(value: unknown): T3Definition {
     const issue = parsed.error.issues[0];
     invalid(
       issue?.code === 'unrecognized_keys'
-        ? 't3 holds only pairOnEnrollment and meshAccess.'
-        : (issue?.message ?? 't3 holds only pairOnEnrollment and meshAccess.')
+        ? 't3 holds only pairOnEnrollment, meshAccess and backgroundActivity.'
+        : (issue?.message ??
+            't3 holds only pairOnEnrollment, meshAccess and backgroundActivity.')
     );
   }
-  const { pairOnEnrollment, meshAccess } = parsed.data;
+  const { pairOnEnrollment, meshAccess, backgroundActivity } = parsed.data;
   return {
     ...(meshAccess !== undefined ? { meshAccess } : {}),
+    ...(backgroundActivity !== undefined
+      ? {
+          backgroundActivity: {
+            ...(backgroundActivity.manager !== undefined
+              ? { manager: backgroundActivity.manager }
+              : {}),
+            ...(backgroundActivity.workers !== undefined
+              ? { workers: backgroundActivity.workers }
+              : {}),
+          },
+        }
+      : {}),
     ...(pairOnEnrollment !== undefined ? { pairOnEnrollment } : {}),
   };
 }

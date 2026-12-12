@@ -10,6 +10,7 @@ import './steps/mesh';
 import './steps/work-in-progress';
 import './steps/super';
 import './steps/remote-mesh';
+import './steps/background-activity';
 
 runFeatures({
   directory: import.meta.dir,

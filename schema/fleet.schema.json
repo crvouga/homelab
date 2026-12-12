@@ -225,6 +225,10 @@
             "pattern": "^https://[A-Za-z0-9.-]{1,253}$",
             "description": "This worker’s existing managed T3 Connect HTTPS origin. Used by check --workers. Do not include credentials."
           },
+          "backgroundActivity": {
+            "enum": ["balanced", "performance", "battery-saver"],
+            "description": "This worker's T3 background activity profile, over t3.backgroundActivity.workers. Unset, converge leaves the profile the worker has."
+          },
           "agentSessionLimit": {
             "type": "integer",
             "minimum": 1,
@@ -675,6 +679,20 @@
         "meshAccess": {
           "const": "full-access",
           "description": "Maintain directed full-access T3 grants between all enrolled environments."
+        },
+        "backgroundActivity": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "The T3 background activity profile each kind of machine is held to: converge sets it through T3's own settings, check measures it and reports drift (an upgrade that resets it, a person who changed it). A machine not named keeps the profile it has; custom is never declared.",
+          "properties": {
+            "manager": {
+              "enum": ["balanced", "performance", "battery-saver"]
+            },
+            "workers": {
+              "enum": ["balanced", "performance", "battery-saver"],
+              "description": "Every worker, unless the worker names its own backgroundActivity."
+            }
+          }
         },
         "pairOnEnrollment": {
           "type": "boolean",

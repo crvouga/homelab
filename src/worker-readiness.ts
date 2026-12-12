@@ -6,6 +6,10 @@ import {
   t3Protection,
 } from './platform/resource-verify';
 import { workerCapacity } from './worker-capacity';
+import {
+  backgroundActivityChecks,
+  declaredProfile,
+} from './t3/background-activity';
 import { userInfo, hostname } from 'node:os';
 import { hostId } from './topology';
 import { configPath, fleet } from './fleet-config';
@@ -47,6 +51,11 @@ export async function workerReadiness(
     features.session === 'desktop' ? rendererCheck(run) : [],
     t3Protection(exposure.t3Port, run),
     workerCapacity(root, nodeId, run),
+    // Measured where T3 runs, so an upgrade that reset the profile shows.
+    backgroundActivityChecks(declaredProfile(fleet, nodeId), {
+      run,
+      apply: false,
+    }),
   ]);
   // Sample the idle worker before either smoke test adds its own load.
   const docker = features.containers
