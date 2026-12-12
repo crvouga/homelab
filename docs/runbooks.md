@@ -14,7 +14,7 @@ It reads a code by where it stands, never by the word it ends with. The CLI
 proxy documents the codes of its own commands in
 [its README](../cliproxy/README.md); the ones converge reports are here.
 
-There are 497 codes; 113 need a person.
+There are 501 codes; 113 need a person.
 
 ## Bootstrap of a new or returning worker
 
@@ -365,6 +365,10 @@ runaway, write `1` to that agent scope’s `cgroup.kill`.
 - `T3_PRIVATE_ROUTE_CONFLICT`: t3 private route conflict.
 - `T3_PRIVATE_ROUTE_REQUIRED`: t3 private route required.
 - `T3_PRIVATE_ROUTE_UNVERIFIED`: t3 private route unverified.
+- `T3_BACKGROUND_ACTIVITY_DRIFT`: the T3 on this machine runs another background activity profile than `t3.backgroundActivity` (or the worker's own `backgroundActivity`) declares in fleet.json: a person changed it, an upgrade of T3 reset it, or the machine was enrolled after the profile was set elsewhere. `homelab check --workers` and `converge --dry-run` only report it. Run `homelab converge`: it sets the profile through T3's own settings and touches no other preference or running thread.
+- `T3_BACKGROUND_ACTIVITY_UNSUPPORTED`: the T3 server on this machine reports no background activity setting, so it predates the profile. Update the T3 pin (`mise.toml`) and converge, or remove the declaration for this machine from fleet.json.
+- `T3_BACKGROUND_ACTIVITY_UNREADABLE`: the T3 server on this machine did not answer its settings, so the profile could not be measured. Check `t3:service` and `t3:version` on it, then rerun converge or check.
+- `T3_BACKGROUND_ACTIVITY_NOT_APPLIED`: converge asked T3 for the declared profile and T3 still reports another. Check the T3 version (`t3:version`) and rerun converge; report it as a homelab issue if it persists.
 - `T3_CLIENT_SETTINGS_UNVERIFIED`: check the manager’s T3 client-settings.json, fleet state availability and the worker desktop service, then rerun converge. A pending desktop restart is retried.
 - `T3_DESKTOP_ACTIVATION_FAILED`: open the verified manager bundle named in the remedy and rerun converge.
 - `T3_DESKTOP_ACTIVATION_SCHEDULED`: the detached Ansible job waits for converge to exit, then restarts T3 and verifies the pinned release. The remedy names its result file. If the job failed, check the result and rerun converge.
@@ -730,6 +734,8 @@ See the GNOME desktop sharing and manager keychain procedures in
 - `TAILSCALE_SSH_VERIFICATION_FAILED`: confirm both devices have tailnet SSH authorization, the expected host keys, and unconditional access for the enrolled accounts. Check the manager distribution and the sudo privileges of the accounts applying the change.
 
 ### Directed T3 grants
+
+To hold T3's background activity profile (`balanced`, `performance` or `battery-saver`) on the machines, declare it in fleet.json: `"t3": {"backgroundActivity": {"manager": "balanced", "workers": "battery-saver"}}`, and give one worker its own with `"backgroundActivity"` on its entry. A machine not covered keeps the profile it has, and `custom` cannot be declared. `homelab converge --dry-run` and `homelab check` report drift as `t3:background-activity`, which also catches an upgrade of T3 that resets it; `homelab converge` sets it through T3's own settings, naming only the profile, so threads that are running and every other preference stay as they are. A machine enrolled later is brought to it by its first converge. Each machine's own T3 server is asked, so the check reads the manager's and each worker's after they run.
 
 To authorize every enrolled environment's agents to work with full access on every other enrolled environment, set `t3.meshAccess` to `"full-access"` in fleet.json. Preview with `homelab converge --dry-run`. Each `t3:mesh-link` names the source, destination and measured grant. An unreachable environment or changed identity is reported by `t3:mesh-member`. Restore its T3 service and enrolled tailnet connection, then run converge. Sync adopts healthy grants in place and replaces incorrect grants or grants expiring within seven days. Scheduled sync retries outstanding pairs. Use `homelab check` to measure the links from their sources.
 

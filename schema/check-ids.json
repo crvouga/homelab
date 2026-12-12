@@ -1344,6 +1344,14 @@
       }
     },
     {
+      "id": "t3:background-activity",
+      "meaning": "T3 holds the background activity profile the fleet declares for this machine.",
+      "severity": "required",
+      "repair": {
+        "manual": "Approve first T3 pairing in interactive converge or with t3.pairOnEnrollment; a replaced worker is paired by replace or the next converge, and converge applies the rest."
+      }
+    },
+    {
       "id": "t3:client-settings",
       "meaning": "The complete T3 desktop preferences match the manager’s snapshot.",
       "severity": "required",

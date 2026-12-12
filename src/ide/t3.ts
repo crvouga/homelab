@@ -9,6 +9,12 @@ import { verifyT3Endpoint } from '../t3-endpoint';
 import { observedIdentity, verifyT3Linked } from '../t3-linked-check';
 import { T3_RESTARTED_SUMMARY } from '../platform/t3-policy';
 import { ansibleCommand } from '../platform/ansible';
+import { fleet } from '../fleet-config';
+import {
+  backgroundActivityChecks,
+  declaredProfile,
+  type BackgroundActivityOptions,
+} from '../t3/background-activity';
 
 /** Where T3 keeps its data on this machine. */
 const t3Home = (): string =>
@@ -18,6 +24,9 @@ const t3Home = (): string =>
 export interface T3Inputs {
   t3Home?: string;
   policyPath?: string;
+  /** How the machine's own T3 server is reached, for the background
+   * activity profile. */
+  server?: BackgroundActivityOptions;
 }
 
 /** T3 Code, the first supported IDE. Its install, service and policy on
@@ -28,6 +37,11 @@ export function t3Ide(inputs: T3Inputs = {}): Ide {
   const home = () => inputs.t3Home ?? t3Home();
   const settings = async (context: MachineContext): Promise<Check[]> => [
     await retireManagedProviders(home(), context.apply),
+    ...(await backgroundActivityChecks(
+      declaredProfile(fleet, context.id),
+      context,
+      { home: home(), ...inputs.server }
+    )),
   ];
   return {
     id: 't3',
