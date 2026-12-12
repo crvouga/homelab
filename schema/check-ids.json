@@ -612,6 +612,14 @@
       }
     },
     {
+      "id": "manager:build-pressure",
+      "meaning": "Builds are bounded in compile tasks, and simulator helpers and build services run in the background.",
+      "severity": "required",
+      "repair": {
+        "manual": "The manager converges itself in converge; what needs an administrator is granted once with ansible-playbook -e user=$(id -un) -K ansible/macos/manager-privilege.yml."
+      }
+    },
+    {
       "id": "manager:clock",
       "meaning": "The manager keeps its clock on network time.",
       "severity": "required",

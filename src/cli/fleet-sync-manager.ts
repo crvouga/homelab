@@ -384,7 +384,8 @@ export async function convergeManagerPolicy(
         (await launcherCheck(run)).status === 'pass' &&
         (await watchLoaded(run, uid)) &&
         (await jobLoaded(run, uid, macos.diskGc.label)) &&
-        (await jobLoaded(run, uid, macos.worktreeReaper.label)),
+        (await jobLoaded(run, uid, macos.worktreeReaper.label)) &&
+        (await jobLoaded(run, uid, macos.buildPressure.label)),
       ...(receipts ? { directory: receipts } : {}),
       ...(scratch ? { scratch } : {}),
       ...(now === undefined ? {} : { now }),

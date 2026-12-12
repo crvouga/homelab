@@ -292,6 +292,8 @@ export const CHECK_MEANINGS: Record<string, string> = {
   'manager:updates': 'No macOS update is pending on the manager.',
   'manager:vault-renewal':
     'The manager is logged in to Vault and its launch agent renews the session.',
+  'manager:build-pressure':
+    'Builds are bounded in compile tasks, and simulator helpers and build services run in the background.',
   'manager:worktree-reaper':
     'The manager schedules settled worktree orphan cleanup and its last run did not fail.',
   'manager:watch':
