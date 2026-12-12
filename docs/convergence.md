@@ -41,6 +41,7 @@ is missing from it.
 | `ansible/macos/worker-host-key.yml`        | A worker's pinned SSH host key in the manager's known_hosts                      |
 | `ansible/macos/vault-renew.yml`            | The launch agent that renews the manager's own Vault session                     |
 | `ansible/github/git.yml`                   | The Git identity and GitHub credentials of every node                            |
+| `ansible/github/quota.yml`                 | Cached GitHub status reads, trace summaries and agent guidance                   |
 
 Every playbook passes `ansible-lint` in the production profile, every command
 in it says when it changes something and runs, or is skipped, in a dry run

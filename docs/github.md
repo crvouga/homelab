@@ -39,11 +39,27 @@ All of it is optional:
 - `manager`: `"fleet"` (the default) signs the manager in as the fleet login,
   like a worker. `{ "login": "…" }` names a person's own login: it is checked
   and never replaced.
-- `credential`: `"shared"` (one token) or `"per-node"` (one per node, so one
-  can be revoked alone and nodes do not share a rate limit).
+- `credential`: `"shared"` (one token) or `"per-node"` (individually revocable).
+  User credentials for the same login share quota, even on separate nodes.
 - `scopes`, `repositories`, `organizations`: what `github:permissions` and
   `github:org-access` hold the token to.
 - `sandbox`: the repository `check-github` may use.
+
+## Shared GitHub reads
+
+With a declared Git identity, converge installs private helpers under
+`~/.local/share/homelab/github/` and marked instructions for Codex and Claude.
+Run `python3 ~/.local/share/homelab/github/quota.py [seconds] [end_epoch]`
+for recent T3 response counts, quota snapshots by resource and reset, and
+local pause spans. Missing traces are not evidence of zero traffic. Counts
+are not points. Use `gh api rate_limit` for a current CLI snapshot too.
+
+`python3 ~/.local/share/homelab/github/read.py OWNER/REPO NUMBER` reads PR
+state; `OWNER/REPO FULL_SHA ci.yml` reads the latest matching workflow run.
+These background reads serialize locally and use gh's 30-second HTTP cache.
+Exit 75 means defer until the returned Unix `retryAt`; honor that across
+callers. Only the helper observes this cooldown and 10% reserve. It never
+intercepts writes, changes authentication or controls T3's native requests.
 
 ## How a node is signed in
 
