@@ -61,6 +61,25 @@ Exit 75 means defer until the returned Unix `retryAt`; honor that across
 callers. Only the helper observes this cooldown and 10% reserve. It never
 intercepts writes, changes authentication or controls T3's native requests.
 
+Headless Ubuntu workers also load `t3-github.mjs` in the native `t3 serve`
+process. The play probes the pinned executable before changing its user unit.
+The module removes its own preload from the environment inherited by tools.
+It shares up to 64 successful GitHub.com GraphQL PR reads for 30 seconds
+in process memory, keyed by a digest of headers and body. Writes clear the
+cache before and after dispatch. Errors and `no-store` responses are not
+cached. Replayed JSON does not replay old quota headers. On exhaustion,
+subsequent GraphQL reads on that credential return a local 429 through
+the reset or Retry-After plus jitter. No automatic retry or credential
+fallback is added. This does not enforce a fleet-wide reserve.
+
+`journalctl --user -u t3code-headless.service -g '^homelab-github:'`
+shows startup and cumulative outbound, joined, reused, deferred and limited
+read counts. Compare these to server spans: a cached response or local
+cooldown is still a T3 span. Check for nonzero `sent` during PR activity
+after an upgrade. Desktop clients, including the signed manager app, do not
+load the worker module. Remove the preload from the unit and restart when
+idle to roll back; the packaged executable and database are unchanged.
+
 ## How a node is signed in
 
 `bootstrap/worker-github.ts` runs at every `sync` and, on a worker, every
