@@ -119,8 +119,8 @@ Feature: A headless worker runs the pinned T3 server, with no display
     The agents T3 starts are transient scopes of the user manager
     (`systemd-run --user --scope`, in app-t3code-agents.slice), never part of
     the unit that started them, so their limits, the pressure guard's cgroup
-    paths and a restart of T3 do not depend on which unit runs it. What the
-    unit itself declares is the same for both.
+    paths and a restart of T3 do not depend on which unit runs it. Only the
+    native headless server loads the GitHub read guard.
 
     Scenario Outline: The server's unit declares the stop, recovery and reserve settings of the desktop app
       Then "ansible/ubuntu/t3-headless.yml" declares the unit "t3code-headless.service" with these lines:
@@ -142,8 +142,13 @@ Feature: A headless worker runs the pinned T3 server, with no display
         | OOMScoreAdjust=100                                            |
         | ManagedOOMPreference=avoid                                    |
         | Environment=TMPDIR=/var/tmp                                   |
-        | Environment=NODE_OPTIONS=--max-old-space-size={{ sizing.agentBuildMiB }} |
         | Environment=BASH_ENV=/usr/local/lib/personal-fleet-agent-tool/agent-tool.bash |
+
+    Scenario: The headless GitHub guard keeps the same build heap as the desktop
+      Then "ansible/ubuntu/t3-headless.yml" declares the unit "t3code-headless.service" with these lines:
+        | Environment="NODE_OPTIONS=--max-old-space-size={{ sizing.agentBuildMiB }} --require=%h/.t3/bin/t3-github.mjs" |
+      And "ansible/ubuntu/t3-desktop.yml" declares the unit "t3code-desktop.service" with these lines:
+        | Environment=NODE_OPTIONS=--max-old-space-size={{ sizing.agentBuildMiB }} |
 
     Scenario: The server's unit delegates nothing, because it has no renderers to bound
       The desktop app's unit delegates the memory controller and keeps its own

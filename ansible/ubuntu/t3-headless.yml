@@ -59,6 +59,7 @@
         owner: '{{ development_user }}'
         force: true
     - name: Check whether the server is running before an update
+      tags: [github_guard]
       become: true
       become_user: '{{ development_user }}'
       environment:
@@ -92,7 +93,28 @@
         state: directory
         owner: '{{ development_user }}'
         mode: '0700'
+    - name: Install the headless server's GitHub read guard
+      tags: [github_guard]
+      ansible.builtin.copy:
+        src: t3-github.mjs
+        dest: '{{ development_home }}/.t3/bin/t3-github.mjs'
+        owner: '{{ development_user }}'
+        mode: '0600'
+      register: t3_github_guard
+    - name: Verify the native server loads the guard before changing the service
+      tags: [github_guard]
+      become_user: '{{ development_user }}'
+      environment:
+        NODE_OPTIONS: '--require={{ development_home }}/.t3/bin/t3-github.mjs'
+      ansible.builtin.command:
+        argv: ['{{ t3_server_path }}', serve, --help]
+      register: t3_github_probe
+      changed_when: false
+      failed_when: >-
+        t3_github_probe.rc != 0 or 'homelab-github: active' not in t3_github_probe.stderr
+      when: not ansible_check_mode
     - name: Declare the T3 server as a lingering user service
+      tags: [github_guard]
       ansible.builtin.copy:
         dest: '{{ development_home }}/.config/systemd/user/t3code-headless.service'
         owner: '{{ development_user }}'
@@ -110,7 +132,7 @@
           # /tmp is RAM with a per-user quota that agent and build caches
           # exhaust; agents use disk-backed /var/tmp (aged by tasks/resources.yml).
           Environment=TMPDIR=/var/tmp
-          Environment=NODE_OPTIONS=--max-old-space-size={{ sizing.agentBuildMiB }}
+          Environment="NODE_OPTIONS=--max-old-space-size={{ sizing.agentBuildMiB }} --require=%h/.t3/bin/t3-github.mjs"
           # Every noninteractive Bash an agent starts reads this hook first: it
           # gives the command a bounded tool scope and queues heavy builds
           # (tasks/resources.yml). Shells outside the agent slice run unchanged.
@@ -139,6 +161,7 @@
     - name: Repoint recovery to this revision
       ansible.builtin.import_tasks: tasks/recovery.yml
     - name: Enable the T3 server for every boot, with nobody logged in
+      tags: [github_guard]
       become: true
       become_user: '{{ development_user }}'
       environment:
@@ -162,9 +185,10 @@
     # app). Otherwise personal-worker-recovery restarts it at the first idle
     # check, and t3:running-version reports T3_RESTART_PENDING until then.
     - name: Restart T3 when it is idle
+      tags: [github_guard]
       ansible.builtin.import_tasks: tasks/t3-restart.yml
       vars:
         t3_unit: t3code-headless.service
       when:
         - t3_headless_was_active.rc == 0
-        - t3_headless_unit is changed
+        - t3_headless_unit is changed or t3_github_guard is changed
