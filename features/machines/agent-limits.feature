@@ -2,8 +2,7 @@ Feature: An agent that uses too much is slowed first and killed last
   A heavy build in one agent scope is slowed by reclaim at memory.high before
   the kernel kills one of its processes at memory.max, and no agent takes
   every core. The tool wrapper that puts each shell command in its own scope
-  applies the same limits to it, so the kill lands on the tool and not on the
-  agent. The numbers are in the Ubuntu policy and follow the worker's memory
+  caps it, so the kill lands on the tool and not on the agent. The numbers are in the Ubuntu policy and follow the worker's memory
   and cores.
 
   Scenario: An agent scope is slowed before it is killed
@@ -22,5 +21,8 @@ Feature: An agent that uses too much is slowed first and killed last
   Scenario: An agent scope cannot take every core
     Then every agent scope has a CPU quota sized from the cores of the worker
 
-  Scenario: A shell tool is bounded by memory and CPU in its own scope
-    Then the tool wrapper bounds each tool by memory.high and a CPU quota
+  Scenario: A shell tool is killed at its cap, not slowed into a hang
+    A tool scope with no swap left that is throttled above memory.high stalls
+    in the kernel for hours, and the agent cannot tell that from work. A tool
+    is therefore capped by memory.max and a CPU quota, with no memory.high.
+    Then the tool wrapper bounds each tool by memory.max and a CPU quota, with no memory.high

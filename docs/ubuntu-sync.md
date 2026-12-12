@@ -622,15 +622,20 @@ single-tool hard cap; the combined agent slice still has its hard memory and
 swap limits. A 1 GiB provider reserve protects its working memory. The pressure
 guard never kills that shared scope to relieve CPU or I/O pressure.
 
-On Ubuntu, a Bash tool command that runs with `BASH_ENV` set to the fleet's
-tracked startup hook (`/usr/local/lib/personal-fleet-agent-tool/agent-tool.bash`)
-is re-executed in a `homelab-tool-*.scope` under the combined agent slice, with
-its own memory cap of up to 4 GiB, 512 MiB swap cap and `OOMPolicy=stop`.
-Nested shells stay in that tool's cap. An oversized tool fails without killing
-the provider. The hook preserves shell arguments, stdin/stdout and exit
-status. Cancellation stops its tool scope. The managed Python helper and
-budget are installed by Ansible. No release of the fleet sets `BASH_ENV` for
-an agent now: the agents are T3's, so a project opts in itself.
+On Ubuntu, both T3 units (`t3code-headless.service`, `t3code-desktop.service`)
+set `BASH_ENV` to the fleet's tracked startup hook
+(`/usr/local/lib/personal-fleet-agent-tool/agent-tool.bash`), so every
+noninteractive Bash that T3 or an agent starts reads it first. The hook acts
+only on a shell inside `app-t3code-agents.slice` that is not a person's
+terminal (`t3code-terminal-*`): that command is re-executed in a
+`homelab-tool-*.scope` under the combined agent slice, with its own memory cap
+of up to 4 GiB, 512 MiB swap cap and `OOMPolicy=stop`. Every other shell, T3's
+own among them, runs unchanged, and a missing hook is ignored by Bash. Nested
+shells stay in that tool's cap. An oversized tool fails without killing the
+provider. The hook preserves shell arguments, stdin/stdout and exit status.
+Cancellation stops its tool scope. The managed Python helper and budget are
+installed by Ansible. An agent started before T3 restarted into the unit that
+sets the hook runs without it until its session ends.
 
 Before creating a tool scope, a worker-wide lock serializes admission. The
 helper checks host available memory and every ancestor cgroup's remaining
@@ -639,12 +644,19 @@ and requires a further reserve of up to 2 GiB. On small workers, the
 reserve and provider allowance each use at most a quarter of the agent slice,
 and the tool cap shrinks to fit the remaining half. It refuses excess demand with
 `AGENT_TOOL_REFUSED` and exit 75; finish jobs or move work to another worker
-before retrying. It fails closed when it cannot measure admission. This is a
-bounded supported workload envelope, not a guarantee for unlimited work.
+before retrying. When it cannot measure admission at all (no bounded agent
+slice, an unreadable budget, a user manager that does not answer) before a
+tool scope was asked for, it runs the command without one and says so on stderr
+(`AGENT_TOOL_UNISOLATED`): the agent slice's own limits still hold, and a
+worker in that state keeps its agents working instead of refusing every
+command. This is a bounded supported workload envelope, not a guarantee for
+unlimited work.
 
-Each tool scope is also slowed before it is killed and bounded in CPU:
-`MemoryHigh` is `agentTool.highPercent` of its cap, and `CPUQuota` is
-`agentCpu.toolPercentOfCores` of the worker's cores (never under one CPU). Each
+A tool scope has no `MemoryHigh`: a tool above that line that cannot reclaim
+is throttled by the kernel for hours instead of being killed, a hang an agent
+cannot tell from work, so it is killed at its cap and told why. Its CPU is
+bounded: `CPUQuota` is `agentCpu.toolPercentOfCores` of the worker's cores
+(never under one CPU). Each
 agent scope (`t3code-*.scope`) has the same `MemoryHigh` below its
 `MemoryMax` (`agentMemoryHighTiers`, `agentMemoryMax`) and a `CPUQuota` of
 `agentCpu.scopePercentOfCores` of the cores, and all agents together leave
@@ -691,7 +703,8 @@ allows shared by the agents that run (`TURBO_CONCURRENCY`, `UV_THREADPOOL_SIZE`,
 and `-Dorg.gradle.workers.max` in `GRADLE_OPTS`); a value the agent set is kept.
 
 Known heavy tools (`heavyTools.names`: gradle, turbo, tsc, biome, `bun test`,
-ansible-playbook) are sent through a worker-wide queue by exported shell
+ansible-playbook, the build, test, check and clippy of cargo, `go build`,
+`go test`, vitest, jest and `docker build`) are sent through a worker-wide queue by exported shell
 functions, and `homelab-heavy COMMAND ...` queues any other command. There is
 one slot per `heavyTools.coresPerSlot` cores. A tool that finds no slot, or a
 worker whose CPU or I/O pressure is above `heavyTools.pressureThreshold`

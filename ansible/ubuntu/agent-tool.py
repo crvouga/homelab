@@ -84,16 +84,22 @@ def heavy_functions(names):
     """Shell functions, exported through the environment, that send a known
     heavy tool through the worker-wide queue (heavy.py). Only the first word of
     a name is a function; a second word (`bun test`) limits it to that
-    subcommand and the rest of the tool is run as it was."""
-    functions = {}
+    subcommand, several names of one tool (`cargo build`, `cargo test`) queue
+    each of them, and the rest of the tool is run as it was. A name of the tool
+    alone queues all of it."""
+    subcommands = {}
     for name in names:
         words = name.split()
-        tool = words[0]
+        chosen = subcommands.setdefault(words[0], [])
+        if chosen is not None:
+            subcommands[words[0]] = None if len(words) == 1 else chosen + [words[1]]
+    functions = {}
+    for tool, chosen in subcommands.items():
         queued = 'homelab-heavy %s "$@"' % tool
-        if len(words) == 1:
+        if chosen is None:
             body = queued
         else:
-            body = 'if [ "$1" = %s ]; then %s; else command %s "$@"; fi' % (words[1], queued, tool)
+            body = 'case "$1" in %s) %s;; *) command %s "$@";; esac' % ('|'.join(chosen), queued, tool)
         functions['BASH_FUNC_%s%%%%' % tool] = '() {  %s\n}' % body
     return functions
 
@@ -108,8 +114,8 @@ def oom_message(returncode, events, cap_mib, tool):
                 'Start fewer parallel jobs (TURBO_CONCURRENCY, gradle --max-workers, bun test --concurrency) '
                 'and run it again; the cap is shared out by what other agents on the worker use.'
                 % (tool, cap_mib))
-    return ('AGENT_TOOL_KILLED: %s ended with SIGKILL. If memory was the cause, its cap was %d MiB '
-            '(memory.high slows it before that); start fewer parallel jobs and run it again.'
+    return ('AGENT_TOOL_KILLED: %s ended with SIGKILL. If memory was the cause, its cap was %d MiB; '
+            'start fewer parallel jobs and run it again.'
             % (tool, cap_mib))
 
 
@@ -143,14 +149,26 @@ def read_events(path):
         return {}
 
 
+def unisolated(argv, reason):
+    """Run the command as it was asked, without a tool scope, and say why.
+    Used only before a tool scope was asked for: a worker whose admission
+    cannot be measured (a converge in progress, a user manager that does not
+    answer) keeps its agents working instead of refusing every command. The
+    agent slice's own limits still hold."""
+    sys.stderr.write('AGENT_TOOL_UNISOLATED: %s; the command runs without a tool scope.\n' % reason)
+    env = dict(os.environ)
+    env.pop('BASH_ENV', None)
+    os.execve('/bin/bash', ['/bin/bash', *argv], env)
+
+
 def main():
+    global STARTED
     policy = json.loads(Path(__file__).with_name('agent-tool-policy.json').read_text())
     runtime = Path(os.environ['XDG_RUNTIME_DIR'])
     own = (Path('/proc/self/cgroup').read_text().strip().split('0::', 1)[1])
     prefix = own.split('/app-t3code-agents.slice/', 1)
     if len(prefix) != 2:
-        sys.stderr.write('AGENT_TOOL_REFUSED: shell tool is outside the managed agent budget; run homelab converge.\n')
-        return 75
+        unisolated(sys.argv[1:], 'the shell is outside the managed agent budget')
     root = Path('/sys/fs/cgroup' + prefix[0] + '/app-t3code-agents.slice')
     maximum = (root / 'memory.max').read_text().strip()
     if maximum == 'max':
@@ -172,21 +190,24 @@ def main():
         unit = 'homelab-tool-' + uuid.uuid4().hex + '.scope'
         env = dict(os.environ)
         env.pop('BASH_ENV', None)
-        agents = sum(1 for _ in root.glob('t3code-*.scope'))
+        # T3 may start agents in a slice of their own under the agent slice.
+        agents = sum(1 for _ in root.rglob('t3code-*.scope'))
         quota, jobs = cpu_limits(policy, len(os.sched_getaffinity(0)), agents)
         env = default_environment(env, jobs)
         env.update(heavy_functions(policy.get('heavy', {}).get('names', [])))
-        high = budget * policy.get('highPercent', 80) // 100 // (1024 * 1024) * (1024 * 1024)
         child = subprocess.Popen([
             '/usr/bin/systemd-run', '--user', '--scope', '--quiet', '--collect',
             '--slice=app-t3code-agents.slice', '--unit=' + unit,
-            '--property=MemoryHigh=' + str(high),
+            # No MemoryHigh: above it the kernel throttles a tool that cannot
+            # reclaim for hours instead of killing it, a hang the agent cannot
+            # tell from work. At the cap it is killed and told why at once.
             '--property=MemoryMax=' + str(budget),
             '--property=CPUQuota=%d%%' % quota,
             '--property=MemorySwapMax=' + str(policy['swapMiB']) + 'M',
             '--property=OOMPolicy=stop', '--property=IOAccounting=yes',
             '--property=TimeoutStopSec=10s',
             '--', '/bin/bash', *sys.argv[1:]], env=env)
+        STARTED = True
         def cancel(signum, _frame):
             subprocess.run(['/usr/bin/systemctl', '--user', 'stop', unit], check=False)
             child.wait()
@@ -226,9 +247,16 @@ def main():
     return code
 
 
+# Whether a tool scope was asked for. After that the command may already be
+# running, so a failure is never answered by running it a second time.
+STARTED = False
+
+
 if __name__ == '__main__':
     try:
         sys.exit(main())
     except (OSError, ValueError, KeyError):
+        if not STARTED:
+            unisolated(sys.argv[1:], 'memory admission could not be measured (run homelab converge)')
         sys.stderr.write('AGENT_TOOL_REFUSED: memory admission could not be measured; run homelab converge.\n')
         sys.exit(75)

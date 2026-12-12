@@ -143,6 +143,7 @@ Feature: A headless worker runs the pinned T3 server, with no display
         | ManagedOOMPreference=avoid                                    |
         | Environment=TMPDIR=/var/tmp                                   |
         | Environment=NODE_OPTIONS=--max-old-space-size={{ sizing.agentBuildMiB }} |
+        | Environment=BASH_ENV=/usr/local/lib/personal-fleet-agent-tool/agent-tool.bash |
 
     Scenario: The server's unit delegates nothing, because it has no renderers to bound
       The desktop app's unit delegates the memory controller and keeps its own
