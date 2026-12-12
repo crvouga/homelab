@@ -103,6 +103,7 @@
       register: t3_github_guard
     - name: Verify the native server loads the guard before changing the service
       tags: [github_guard]
+      become: true
       become_user: '{{ development_user }}'
       environment:
         NODE_OPTIONS: '--require={{ development_home }}/.t3/bin/t3-github.mjs'
