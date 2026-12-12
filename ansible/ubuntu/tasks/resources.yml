@@ -699,12 +699,29 @@
       WantedBy=multi-user.target
   register: pressure_guard_unit
 
+# The unit above is the whole declaration. A drop-in left by hand (one that
+# added --dry-run) silently kept a worker's guard from stopping anything.
+- name: Find drop-ins that change the agent pressure guard
+  ansible.builtin.find:
+    paths: /etc/systemd/system/personal-fleet-pressure-guard.service.d
+    file_type: any
+  register: pressure_guard_drop_in_files
+
+- name: Remove drop-ins that change the agent pressure guard
+  ansible.builtin.file:
+    path: '{{ item.path }}'
+    state: absent
+  loop: '{{ pressure_guard_drop_in_files.files }}'
+  loop_control:
+    label: '{{ item.path }}'
+  register: pressure_guard_drop_ins
+
 - name: Run the agent pressure guard
   ansible.builtin.systemd_service:
     name: personal-fleet-pressure-guard.service
     enabled: true
-    daemon_reload: '{{ pressure_guard_unit.changed }}'
-    state: '{{ "restarted" if pressure_guard_unit.changed or pressure_guard_script.changed else "started" }}'
+    daemon_reload: '{{ pressure_guard_unit.changed or pressure_guard_drop_ins.changed }}'
+    state: '{{ "restarted" if pressure_guard_unit.changed or pressure_guard_script.changed or pressure_guard_drop_ins.changed else "started" }}'
 
 - name: Retain bounded worker pressure evidence across SSH outages and reboots
   ansible.builtin.import_tasks: workload-evidence.yml

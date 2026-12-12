@@ -16,6 +16,7 @@ Feature: A worker's memory and disk guards are measured where they run
       | systemctl is-active personal-fleet-disk-gc.timer                 | prints active\n                                                        |
       | systemctl is-active personal-fleet-agent-limits.path | prints active |
       | systemctl is-active personal-fleet-worktree-reaper.timer | prints active |
+      | systemctl show personal-fleet-pressure-guard.service --property=ExecStart --value | prints { path=/usr/bin/python3 ; argv[]=/usr/bin/python3 -I -B /usr/local/lib/personal-fleet-pressure-guard.py --threshold 50 ; } |
       | systemctl show personal-fleet-worktree-reaper.service --property=Result --value | prints success |
       | systemctl is-enabled personal-fleet-disk-gc.timer | prints enabled |
       | busctl get-property … LastTriggerUSec | prints t 100000000000 |
@@ -183,6 +184,7 @@ Feature: A worker's memory and disk guards are measured where they run
       | A stopped worktree reaper timer | systemctl is-active personal-fleet-worktree-reaper.timer | prints inactive | WORKTREE_REAPER_INACTIVE |
       | Worktree cleanup failed | systemctl show personal-fleet-worktree-reaper.service --property=Result --value | prints exit-code | WORKTREE_REAPER_FAILED |
       | A stopped disk guard       | systemctl is-active personal-fleet-disk-guard.service | fails printing failed\n                   | DISK_GUARD_INACTIVE |
+      | A pressure guard left in dry-run | systemctl show personal-fleet-pressure-guard.service --property=ExecStart --value | prints { path=/usr/bin/python3 ; argv[]=/usr/bin/python3 -I -B /usr/local/lib/personal-fleet-pressure-guard.py --threshold 50 --dry-run ; } | PRESSURE_GUARD_DRY_RUN |
       | A stopped disk GC timer    | systemctl is-active personal-fleet-disk-gc.timer      | fails printing inactive\n                 | DISK_GC_TIMER_MISSING |
       | A user cap with no host reserve | systemctl show --property=MemoryMax -- user.slice | prints MemoryMax=8589934592 | MEMORY_RESERVE_MISSING |
       | Uncapped user memory       | systemctl show --property=MemoryMax -- user.slice     | prints MemoryMax=infinity\n               | MEMORY_RESERVE_MISSING  |
