@@ -63,6 +63,9 @@ intercepts writes, changes authentication or controls T3's native requests.
 
 Headless Ubuntu workers also load `t3-github.mjs` in the native `t3 serve`
 process. The play probes the pinned executable before changing its user unit.
+The `t3code-headless.service.d/60-homelab-github.conf` drop-in survives a
+base unit rewrite by an older deployment. Converge checks the effective
+systemd environment after reload. A pending restart is not activation.
 The module removes its own preload from the environment inherited by tools.
 It shares up to 64 successful GitHub.com GraphQL PR reads for 30 seconds
 in process memory, keyed by a digest of headers and body. Writes clear the
@@ -77,8 +80,9 @@ shows startup and cumulative outbound, joined, reused, deferred and limited
 read counts. Compare these to server spans: a cached response or local
 cooldown is still a T3 span. Check for nonzero `sent` during PR activity
 after an upgrade. Desktop clients, including the signed manager app, do not
-load the worker module. Remove the preload from the unit and restart when
-idle to roll back; the packaged executable and database are unchanged.
+load the worker module. To roll back, retire the drop-in through Ansible,
+reload the user manager and restart when idle. The packaged executable
+and database are unchanged.
 
 ## How a node is signed in
 
