@@ -14,7 +14,7 @@ It reads a code by where it stands, never by the word it ends with. The CLI
 proxy documents the codes of its own commands in
 [its README](../cliproxy/README.md); the ones converge reports are here.
 
-There are 502 codes; 113 need a person.
+There are 508 codes; 113 need a person.
 
 ## Bootstrap of a new or returning worker
 
@@ -644,6 +644,8 @@ runaway, write `1` to that agent scope’s `cgroup.kill`.
 - **Fix:** Run `homelab converge`, which applies the playbook in check mode first, then for real. What needs root (power settings, reading network time, newsyslog) comes from the one grant: `ansible-playbook -e user=$(id -un) -K ansible/macos/manager-privilege.yml`, run again after an upgrade that changed it.
 - **Escalate:** The grant needs an administrator's password, once.
 
+**Builds on the manager.** `manager:build-pressure` measures two declared controls (`buildPressure` in `ansible/macos/policy.json`, installed by the manager playbook): Xcode's bound on concurrent compile tasks, set to the cores less `reservedCores` (never under the minimum) and read when a build starts, so it applies to new builds and interrupts none; and the job `dev.homelab.build-pressure`, which every ten seconds puts the simulator runtime's media analysis and poster helpers (children of `launchd_sim`) and Xcode's build services (children of `xcodebuild`) into background scheduling and lowers their priority. A helper is matched by its own name and its direct parent's name, so the host's media daemon, browsers, foreground apps and unrelated simulators keep their priority, and a process that replaces another is found on the next pass. Background scheduling yields to other work; it is not a hard cap. The check's summary gives the effective compile task bound and what the last pass matched and adjusted. A user LaunchAgent that did the same by hand duplicates it: boot it out and delete it after the first converge that passes this check.
+
 - `MANAGER_CLOCK_UNOBSERVED`: manager clock unobserved: the grant that lets converge read network time is missing. **Needs a person.**
 - `MANAGER_JOB_LOG_ROTATION_MISSING`: manager job log rotation missing: the newsyslog drop-in the grant installs is missing or outdated. **Needs a person.**
 - `MANAGER_PLAYBOOK_CHECK_FAILED`: manager playbook check failed: nothing was applied.
@@ -654,6 +656,12 @@ runaway, write `1` to that agent scope’s `cgroup.kill`.
 - `MANAGER_WATCH_FAILING`: the last run of the notify job failed; the check names its exit code. Read the job's error log the remedy names and run `homelab notify` on the manager to see the same failure.
 - `MANAGER_CLOCK_NOT_SYNCHRONISED`: network time is off on the manager, and every worker's clock is measured against it. `manager:clock` fails and `ansible/macos/manager.yml` asserts the same. Turn on Set time and date automatically in System Settings > General > Date & Time. **Needs a person.**
 - `MANAGER_WATCH_NOT_LOADED`: the launchd job that runs notify on a schedule is not loaded, so no heartbeat reaches the bucket and no notification is sent. Run `homelab converge` on the manager, which installs and loads it.
+- `MANAGER_BUILD_PRESSURE_NOT_LOADED`: the launchd job that keeps managed builds from starving the manager's desktop (`dev.homelab.build-pressure`) is not loaded, so simulator helpers and Xcode build services run at foreground priority. Run `homelab converge` on the manager, which installs and loads it with `ansible/macos/manager.yml`.
+- `MANAGER_BUILD_PRESSURE_FAILING`: the last pass of the build pressure job failed. Read `~/.local/share/personal/fleet/manager/logs/dev.homelab.build-pressure.err.log`, then run `homelab converge`.
+- `MANAGER_BUILD_PRESSURE_STALE`: the job is loaded but its report (`~/Library/Caches/homelab/build-pressure.json`) is older than the policy allows, so the manager slept or the job cannot write it. Read the log above and check `manager:power`.
+- `MANAGER_BUILD_PRESSURE_UNSUPPORTED`: this macOS does not accept a control the job uses (named in the summary, `taskpolicy` for background scheduling or `renice` for priority), so the helpers it matches are only partly lowered. The compile task bound still applies. Update macOS, or report it as a homelab issue naming the control.
+- `MANAGER_BUILD_PRESSURE_UNMEASURED`: the core count could not be read, so the compile task bound could not be compared. Rerun `homelab check`.
+- `MANAGER_BUILD_CONCURRENCY_OVERRIDDEN`: Xcode holds another bound on concurrent compile tasks (`IDEBuildOperationMaxNumberOfConcurrentCompileTasks`) than the policy derives from the cores (all but `buildPressure.xcodeCompileTasks.reservedCores`, never under the minimum), or none. A person set it, or the preference was cleared. Run `defaults delete com.apple.dt.Xcode IDEBuildOperationMaxNumberOfConcurrentCompileTasks` and `homelab converge`; new builds take the bound and running builds are not interrupted.
 - `MANAGER_WORKTREE_REAPER_NOT_LOADED`: the manager's settled-worktree orphan cleanup job is not loaded. Run `homelab converge` on the manager to install and load `dev.homelab.worktree-reaper`.
 - `MANAGER_WORKTREE_REAPER_FAILING`: the last orphan cleanup run failed. Read `~/.local/share/personal/fleet/manager/logs/dev.homelab.worktree-reaper.out.log` and its `.err.log` companion. Unreadable or replaced T3 thread evidence prevents cleanup. Ensure T3's local state is readable by its user, then run `homelab converge`; never remove evidence to force cleanup.
 - `MANAGER_DISK_GC_NOT_LOADED`: the launchd job that runs the manager's disk GC (`dev.homelab.disk-gc`) is not loaded, so nothing removes idle worktrees, unused tool versions or old homelab checkouts on the manager. Run `homelab converge` on the manager, which installs and loads it with `ansible/macos/manager.yml`.

@@ -559,6 +559,147 @@
       when: reaper_agent.changed or reaper_loaded.rc != 0
       changed_when: true
 
+# A simulator build starts helpers at the priority of a foreground app, and
+# several at once take most cores. Two supported, persistent controls: Xcode's
+# own bound on concurrent compile tasks (a default read when a build starts, so
+# running builds are not interrupted) and a job that puts the simulator
+# runtime's media analysis and poster helpers, and Xcode's build services, into
+# background scheduling. The job matches a helper by its name and its direct
+# parent only, so the host's media daemon, browsers and apps keep their
+# priority, and it finds a replacement process on its next pass.
+- name: Keep managed builds from starving the manager's desktop
+  tags: [build-pressure]
+  hosts: localhost
+  connection: local
+  become: false
+  gather_facts: false
+  vars_files:
+    - policy.json
+  vars:
+    pressure_home: "{{ lookup('ansible.builtin.env', 'HOME') }}"
+    pressure_label: '{{ buildPressure.label }}'
+    pressure_script: '{{ pressure_home }}/{{ buildPressure.script }}'
+    pressure_report: '{{ pressure_home }}/{{ buildPressure.report }}'
+    pressure_plist: '{{ pressure_home }}/Library/LaunchAgents/{{ pressure_label }}.plist'
+    pressure_logs: '{{ pressure_home }}/{{ jobLogs.directory }}'
+  tasks:
+    - name: Read the user id for the build pressure launchd domain
+      ansible.builtin.command:
+        argv: [/usr/bin/id, -u]
+      check_mode: false
+      changed_when: false
+      register: pressure_uid
+    - name: Read the number of cores
+      ansible.builtin.command:
+        argv: [/usr/sbin/sysctl, -n, hw.ncpu]
+      check_mode: false
+      changed_when: false
+      register: pressure_cores
+    - name: Read the compile task bound Xcode holds
+      ansible.builtin.command:
+        argv:
+          [
+            /usr/bin/defaults,
+            read,
+            '{{ buildPressure.xcodeCompileTasks.domain }}',
+            '{{ buildPressure.xcodeCompileTasks.key }}',
+          ]
+      check_mode: false
+      changed_when: false
+      failed_when: false
+      register: pressure_tasks
+    - name: Bound the compile tasks of one build to the cores the desktop can spare
+      ansible.builtin.command:
+        argv:
+          [
+            /usr/bin/defaults,
+            write,
+            '{{ buildPressure.xcodeCompileTasks.domain }}',
+            '{{ buildPressure.xcodeCompileTasks.key }}',
+            -int,
+            '{{ pressure_bound }}',
+          ]
+      vars:
+        pressure_bound: '{{ [pressure_cores.stdout | trim | int - buildPressure.xcodeCompileTasks.reservedCores, buildPressure.xcodeCompileTasks.minimum] | max }}'
+      when: (pressure_tasks.stdout | trim) != (pressure_bound | string)
+      changed_when: true
+    - name: Create the directories of the build pressure job
+      ansible.builtin.file:
+        path: '{{ item }}'
+        state: directory
+        mode: '0700'
+      loop:
+        - '{{ pressure_script | dirname }}'
+        - '{{ pressure_report | dirname }}'
+        - '{{ pressure_logs }}'
+        - '{{ pressure_home }}/Library/LaunchAgents'
+    - name: Install the build pressure job outside every revision
+      ansible.builtin.copy:
+        src: '{{ playbook_dir }}/build-pressure.py'
+        dest: '{{ pressure_script }}'
+        mode: '0644'
+    - name: Install the build pressure launch agent
+      ansible.builtin.copy:
+        dest: '{{ pressure_plist }}'
+        mode: '0644'
+        content: |
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <!-- Managed by homelab: build pressure -->
+          <plist version="1.0"><dict>
+            <key>Label</key><string>{{ pressure_label | e }}</string>
+            <key>ProgramArguments</key><array>
+              <string>/usr/bin/python3</string>
+              <string>-I</string>
+              <string>-B</string>
+              <string>{{ pressure_script | e }}</string>
+              <string>--policy</string><string>{{ buildPressure | to_json | e }}</string>
+              <string>--report</string><string>{{ pressure_report | e }}</string>
+            </array>
+            <key>WorkingDirectory</key><string>{{ pressure_home | e }}</string>
+            <key>StartInterval</key><integer>{{ buildPressure.intervalSeconds }}</integer>
+            <key>ProcessType</key><string>Background</string>
+            <key>Nice</key><integer>10</integer>
+            <key>Umask</key><integer>63</integer>
+            <key>StandardOutPath</key><string>{{ pressure_logs | e }}/{{ pressure_label | e }}.out.log</string>
+            <key>StandardErrorPath</key><string>{{ pressure_logs | e }}/{{ pressure_label | e }}.err.log</string>
+          </dict></plist>
+      register: pressure_agent
+    - name: Inspect whether the build pressure job is loaded
+      ansible.builtin.command:
+        argv:
+          [
+            /bin/launchctl,
+            print,
+            'gui/{{ pressure_uid.stdout }}/{{ pressure_label }}',
+          ]
+      changed_when: false
+      check_mode: false
+      failed_when: false
+      register: pressure_loaded
+    - name: Unload a stale build pressure job definition
+      ansible.builtin.command:
+        argv:
+          [
+            /bin/launchctl,
+            bootout,
+            'gui/{{ pressure_uid.stdout }}/{{ pressure_label }}',
+          ]
+      when: pressure_agent.changed and pressure_loaded.rc == 0
+      failed_when: false
+      changed_when: true
+    - name: Load the build pressure job
+      ansible.builtin.command:
+        argv:
+          [
+            /bin/launchctl,
+            bootstrap,
+            'gui/{{ pressure_uid.stdout }}',
+            '{{ pressure_plist }}',
+          ]
+      when: pressure_agent.changed or pressure_loaded.rc != 0
+      changed_when: true
+
 # A skewed clock breaks TLS, token validation and Vault logins with errors
 # that never mention time, and every worker's offset is measured against the
 # manager's. macOS keeps its own time service; this asserts it is on.
@@ -619,7 +760,7 @@
         mode: '0600'
         content: |
           # Managed by homelab: manager job logs
-          {% for label in [fleetSync.label, fleetWatch.label, diskGc.label, worktreeReaper.label] %}
+          {% for label in [fleetSync.label, fleetWatch.label, diskGc.label, worktreeReaper.label, buildPressure.label] %}
           {% for stream in ['out', 'err'] %}
           {{ logs_directory }}/{{ label }}.{{ stream }}.log 600 {{ jobLogs.keep }} {{ jobLogs.maxKiB }} * NZ
           {% endfor %}

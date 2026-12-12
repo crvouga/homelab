@@ -48,6 +48,29 @@
     "label": "dev.homelab.worktree-reaper",
     "script": ".local/share/personal/fleet/manager/worktree-reaper.py"
   },
+  "buildPressure": {
+    "label": "dev.homelab.build-pressure",
+    "script": ".local/share/personal/fleet/manager/build-pressure.py",
+    "report": "Library/Caches/homelab/build-pressure.json",
+    "intervalSeconds": 10,
+    "staleSeconds": 120,
+    "niceStep": 10,
+    "niceCeiling": 10,
+    "xcodeCompileTasks": {
+      "key": "IDEBuildOperationMaxNumberOfConcurrentCompileTasks",
+      "domain": "com.apple.dt.Xcode",
+      "reservedCores": 3,
+      "minimum": 2
+    },
+    "background": [
+      { "name": "mediaanalysisd(-access)?", "parent": "launchd_sim" },
+      {
+        "name": "PosterBoard|posterboardd|PosterKit.*",
+        "parent": "launchd_sim"
+      },
+      { "name": "SWBBuildService|XCBBuildService", "parent": "xcodebuild" }
+    ]
+  },
   "jobLogs": {
     "directory": ".local/share/personal/fleet/manager/logs",
     "maxKiB": 1024,
