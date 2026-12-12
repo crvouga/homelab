@@ -98,16 +98,16 @@ mise_macos_x64_sha256 = "048b6f7858c66efc1d862911045a2df51dfaa2f2b13f8fbdb7ddf5a
 mise_macos_arm64_sha256 = "6d227bb105a16b01d4a60b3c91c2a9e65787657dbefb30c5569b66548d064e51"
 # Official native server distribution (Ubuntu workers, and the manager's
 # pinned CLI); bootstrap/native-t3.ts owns installation. From the release's SHA256SUMS.
-t3_version = "0.1.16-nightly.20261212.6093"
-t3_linux_x64_sha256 = "0a38d0fe1a469446d588dee4732620a00cbde74b69d58fe9e4fe5a95457cf7cb"
-t3_linux_arm64_sha256 = "34578adb0582b1b9a922e428ddf506250cf32686981a9be104e0522eb9609e27"
-t3_darwin_arm64_sha256 = "df0c1c81e231d467ad83cd0adcd9ca9e17ade62b9d19b673265180eb902c9c21"
+t3_version = "0.1.16-nightly.20261212.6106"
+t3_linux_x64_sha256 = "3549a85885f2ddcffd48f94795d997d248ae452379c92359e44458ec712504e6"
+t3_linux_arm64_sha256 = "7cedee2de1c4b3ecaa2bb7baa98785418ac0acdf3dee2c369e7e797aa450108c"
+t3_darwin_arm64_sha256 = "25fcafa2901be445d1c2efa59d314ba90fee2696c258000a9e534c281083dba6"
 # Official T3 Code desktop .deb (same release). Workers run this GUI app as their
 # only T3 process; it embeds the server. Upstream SHA256SUMS omits .deb files,
 # so these digests were computed from the release assets.
-t3_desktop_darwin_arm64_sha256 = "1f19b23727a15f8c321f62284507773c400248c4d8c2d862295872913de3c8de"
-t3_desktop_amd64_sha256 = "5008869eac1c5bf27dc4d18d55acc050d150821f4fabcff75753c2a522acf427"
-t3_desktop_arm64_sha256 = "f981f302934f14169acbb23dc87dff40139d2cb0a57a6313d15e93ab289a119b"
+t3_desktop_darwin_arm64_sha256 = "ab489efa0f2d55593816a9d76f490873145ab81b470df5a4202f71eb78bbb3a5"
+t3_desktop_amd64_sha256 = "1e65e67061efb9fbad9e135b23025c0e55cbbbc56f90065a8dd1886fae2b9084"
+t3_desktop_arm64_sha256 = "3b852ed3d5e65e45d4dec535f0160fb09b1f74983b47c326327a29bbbf3bad10"
 # Official AWS v2 Windows MSI, same version as tools.aws; checked before execution.
 aws_windows_msi_sha256 = "65b82923074b154e3ec5375716b886e3c5bd5483714cc94ba1e67a04dfbb6715"
 # Docker Desktop supplies the macOS engine, Compose and Buildx as one vendor bundle.
