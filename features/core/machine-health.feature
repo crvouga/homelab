@@ -250,6 +250,9 @@ Feature: The health of a machine itself
         | /bin/launchctl print gui/501/dev.homelab.notify | state = not running |
         | /bin/launchctl print gui/501/dev.homelab.disk-gc | state = not running |
         | /bin/launchctl print gui/501/dev.homelab.worktree-reaper | state = not running |
+        | /bin/launchctl print gui/501/dev.homelab.build-pressure | state = not running |
+        | /usr/sbin/sysctl -n hw.ncpu | 10 |
+        | /usr/bin/defaults read com.apple.dt.Xcode IDEBuildOperationMaxNumberOfConcurrentCompileTasks | 7 |
         | cat /etc/newsyslog.d/homelab-dev.conf | # Managed by homelab: manager job logs␊/Users/dev/.local/share/personal/fleet/manager/logs/personal-fleet-sync.out.log dev:staff 600 3 1024 * NZ␊/Users/dev/.local/share/personal/fleet/manager/logs/personal-fleet-sync.err.log dev:staff 600 3 1024 * NZ␊/Users/dev/.local/share/personal/fleet/manager/logs/dev.homelab.notify.out.log dev:staff 600 3 1024 * NZ␊/Users/dev/.local/share/personal/fleet/manager/logs/dev.homelab.notify.err.log dev:staff 600 3 1024 * NZ |
 
     Scenario: A healthy manager still reports unsupported resource guards
@@ -309,6 +312,53 @@ Feature: The health of a machine itself
       Then the check "manager:watch" warns
       And the summary of the check "manager:watch" mentions "MANAGER_WATCH_FAILING exit 1"
       And the remedy of the check "manager:watch" mentions "dev.homelab.notify.err.log"
+
+    Scenario: A manager whose build pressure job is not loaded fails with a convergence remedy
+      Given the command "/bin/launchctl print gui/501/dev.homelab.build-pressure" fails
+      When the health of the manager is checked
+      Then the check "manager:build-pressure" fails
+      And the summary of the check "manager:build-pressure" mentions "MANAGER_BUILD_PRESSURE_NOT_LOADED"
+      And the remedy of the check "manager:build-pressure" mentions "homelab converge"
+
+    Scenario: A failed pass warns and names its log
+      Given the command "/bin/launchctl print gui/501/dev.homelab.build-pressure" prints "state = not running␊last exit code = 1"
+      When the health of the manager is checked
+      Then the check "manager:build-pressure" warns
+      And the summary of the check "manager:build-pressure" mentions "MANAGER_BUILD_PRESSURE_FAILING exit 1"
+      And the remedy of the check "manager:build-pressure" mentions "dev.homelab.build-pressure.err.log"
+
+    Scenario: The effective admission settings are reported with the last pass
+      On a ten-core manager the policy keeps three cores for the desktop, so
+      one build runs at most seven compile tasks. The helpers it found are
+      the ones a pass matched.
+      Given the manager's build pressure job reported '{"version":1,"time":NOW-5,"matched":3,"adjusted":2,"failed":0,"alreadyBackground":1,"controls":{"taskpolicy":"ok","renice":"ok"}}', where NOW is the time now
+      When the health of the manager is checked
+      Then the check "manager:build-pressure" passes
+      And the summary of the check "manager:build-pressure" mentions "Builds use at most 7 compile tasks"
+      And the summary of the check "manager:build-pressure" mentions "last pass matched 3, adjusted 2"
+
+    Scenario: A local override of the compile task bound is found
+      Given the command "/usr/bin/defaults read com.apple.dt.Xcode IDEBuildOperationMaxNumberOfConcurrentCompileTasks" prints "16"
+      When the health of the manager is checked
+      Then the check "manager:build-pressure" fails
+      And the summary of the check "manager:build-pressure" mentions "MANAGER_BUILD_CONCURRENCY_OVERRIDDEN expected 7 observed 16"
+      And the remedy of the check "manager:build-pressure" mentions "defaults delete com.apple.dt.Xcode"
+
+    Scenario: A bound that was never set is found
+      Given the command "/usr/bin/defaults read com.apple.dt.Xcode IDEBuildOperationMaxNumberOfConcurrentCompileTasks" fails
+      When the health of the manager is checked
+      Then the summary of the check "manager:build-pressure" mentions "MANAGER_BUILD_CONCURRENCY_OVERRIDDEN expected 7 observed unset"
+
+    Scenario Outline: A job that <what> warns
+      Given the manager's build pressure job reported '<report>', where NOW is the time now
+      When the health of the manager is checked
+      Then the check "manager:build-pressure" warns
+      And the summary of the check "manager:build-pressure" mentions "<summary>"
+
+      Examples:
+        | what                                   | report | summary |
+        | has not reported for two minutes | {"version":1,"time":NOW-300,"matched":0,"adjusted":0,"failed":0,"controls":{"taskpolicy":"ok","renice":"ok"}} | MANAGER_BUILD_PRESSURE_STALE |
+        | cannot use taskpolicy on this macOS | {"version":1,"time":NOW,"matched":2,"adjusted":0,"failed":2,"controls":{"taskpolicy":"unsupported","renice":"ok"}} | MANAGER_BUILD_PRESSURE_UNSUPPORTED taskpolicy unsupported |
 
     Scenario: A manager with no worktree orphan cleanup fails with a convergence remedy
       Given the command "/bin/launchctl print gui/501/dev.homelab.worktree-reaper" fails

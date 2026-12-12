@@ -28,6 +28,7 @@ export async function managerHealth(
     await managerWatch(run, uid),
     await managerDiskGc(run, uid, home),
     await managerWorktreeReaper(run, uid),
+    await managerBuildPressure(run, uid, home),
     await managerJobLogs(run, home, user, uid),
     managerResourceCoverage(),
     await managerLegacyAgents(run, home, uid),
@@ -143,6 +144,161 @@ export async function managerWorktreeReaper(
     id,
     status: 'pass',
     summary: `Settled worktree orphan cleanup runs on a schedule (${label}).`,
+  };
+}
+
+/** What the build pressure job reported on its last pass. */
+interface PressureReport {
+  time: number;
+  matched: number;
+  adjusted: number;
+  failed: number;
+  controls: Record<string, string>;
+}
+
+function pressureReport(text: string): PressureReport | undefined {
+  try {
+    const value = JSON.parse(text) as Partial<PressureReport>;
+    return typeof value.time === 'number' &&
+      typeof value.matched === 'number' &&
+      typeof value.adjusted === 'number' &&
+      typeof value.failed === 'number' &&
+      typeof value.controls === 'object' &&
+      value.controls !== null
+      ? (value as PressureReport)
+      : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/** Builds are kept from starving the desktop by controls declared in
+ * `buildPressure` (ansible/macos/policy.json) and installed by manager.yml:
+ * Xcode's bound on concurrent compile tasks, and a job that puts the
+ * simulator runtime's helpers and Xcode's build services into background
+ * scheduling. This measures the effective settings: the job is loaded and
+ * has run lately, the system supports the controls it uses, and Xcode holds
+ * the declared bound. A local override of the bound shows here.
+ */
+export async function managerBuildPressure(
+  run: Runner,
+  uid: number,
+  home: string,
+  now = Date.now() / 1000
+): Promise<Check> {
+  const id = 'manager:build-pressure';
+  const policy = macos.buildPressure;
+  const label = policy.label;
+  const loaded = await run(['/bin/launchctl', 'print', `gui/${uid}/${label}`], {
+    timeoutMs: 10_000,
+  });
+  if (!loaded.ok)
+    return {
+      id,
+      status: 'fail',
+      summary: 'MANAGER_BUILD_PRESSURE_NOT_LOADED',
+      remedy: {
+        action: `Run homelab converge on the manager: it installs and loads ${label} with ansible/macos/manager.yml. Until then simulator builds and their helpers run at foreground priority.`,
+      },
+    };
+  const log = `~/${macos.jobLogs.directory}/${label}.err.log`;
+  const exit = /last exit code = (-?\d+)/.exec(loaded.stdout)?.[1];
+  if (exit !== undefined && exit !== '0')
+    return {
+      id,
+      status: 'warn',
+      summary: `MANAGER_BUILD_PRESSURE_FAILING exit ${exit}`,
+      remedy: {
+        action: `Its last pass failed. Read ${log}, then run homelab converge on the manager.`,
+      },
+    };
+  const bound = policy.xcodeCompileTasks;
+  const [cores, held, saved] = await Promise.all([
+    run(['/usr/sbin/sysctl', '-n', 'hw.ncpu'], { timeoutMs: 10_000 }),
+    run(['/usr/bin/defaults', 'read', bound.domain, bound.key], {
+      timeoutMs: 10_000,
+    }),
+    run(['cat', `${home}/${policy.report}`], { timeoutMs: 10_000 }),
+  ]);
+  const declared = Math.max(
+    Number(cores.stdout.trim()) - bound.reservedCores,
+    bound.minimum
+  );
+  if (!cores.ok || !Number.isFinite(declared))
+    return {
+      id,
+      status: 'warn',
+      summary: 'MANAGER_BUILD_PRESSURE_UNMEASURED',
+      remedy: { action: 'The core count could not be read; rerun check.' },
+    };
+  if (!held.ok || held.stdout.trim() !== String(declared))
+    return {
+      id,
+      status: 'fail',
+      summary: `MANAGER_BUILD_CONCURRENCY_OVERRIDDEN expected ${declared} observed ${held.ok ? held.stdout.trim().slice(0, 12) : 'unset'}`,
+      remedy: {
+        action: `Xcode does not hold the declared bound on concurrent compile tasks (${bound.key}): a person set another value, or the preference was cleared. Remove the local setting (defaults delete ${bound.domain} ${bound.key}) and run homelab converge. New builds take the bound; running builds are not interrupted.`,
+      },
+    };
+  return pressureOutcome(saved.ok ? pressureReport(saved.stdout) : undefined, {
+    declared,
+    label,
+    log,
+    now,
+  });
+}
+
+/** What the last pass reported, against the bound the manager holds. */
+function pressureOutcome(
+  report: PressureReport | undefined,
+  {
+    declared,
+    label,
+    log,
+    now,
+  }: {
+    declared: number;
+    label: string;
+    log: string;
+    now: number;
+  }
+): Check {
+  const id = 'manager:build-pressure';
+  const policy = macos.buildPressure;
+  if (!report)
+    return {
+      id,
+      status: 'pass',
+      summary: `Builds use at most ${declared} compile tasks; the job runs on a schedule (${label}) and has not reported a pass yet.`,
+    };
+  if (now - report.time > policy.staleSeconds)
+    return {
+      id,
+      status: 'warn',
+      summary: 'MANAGER_BUILD_PRESSURE_STALE',
+      remedy: {
+        action: `The job is loaded but has not reported a pass in ${policy.staleSeconds} seconds: launchd does not run it while the manager sleeps, or it cannot write ${policy.report}. Read ${log} and check manager:power.`,
+      },
+    };
+  const unsupported = Object.entries(report.controls)
+    .filter(([, state]) => state !== 'ok')
+    .map(
+      ([control, state]) =>
+        `${control.replace(/[^a-z]/g, '')} ${String(state).replace(/[^a-z]/g, '')}`
+    );
+  if (unsupported.length)
+    return {
+      id,
+      status: 'warn',
+      summary: `MANAGER_BUILD_PRESSURE_UNSUPPORTED ${unsupported.join(', ')}`,
+      remedy: {
+        action: `This macOS does not accept a control the job uses, so the helpers it matches are only partly lowered. Compile tasks are still bounded at ${declared}. Update macOS, or report it as a homelab issue with the control named here.`,
+      },
+    };
+  return {
+    id,
+    status: 'pass',
+    summary: `Builds use at most ${declared} compile tasks; simulator helpers and build services run in the background (${label}, last pass matched ${report.matched}, adjusted ${report.adjusted}).`,
   };
 }
 
