@@ -207,6 +207,10 @@
           # exhaust; agents use disk-backed /var/tmp (aged by tasks/resources.yml).
           Environment=TMPDIR=/var/tmp
           Environment=NODE_OPTIONS=--max-old-space-size={{ sizing.agentBuildMiB }}
+          # Every noninteractive Bash an agent starts reads this hook first: it
+          # gives the command a bounded tool scope and queues heavy builds
+          # (tasks/resources.yml). Shells outside the agent slice run unchanged.
+          Environment=BASH_ENV=/usr/local/lib/personal-fleet-agent-tool/agent-tool.bash
           # An unattended worker leaves the login keyring locked. Chromium's
           # basic password store keeps T3 off libsecret, and disabling
           # DbusSecretPortal keeps Electron's async key provider off the XDG

@@ -149,8 +149,12 @@ Then(
   }
 );
 
-Then('the tool wrapper bounds each tool by memory.high and a CPU quota', () => {
-  const tool = readFileSync(join(UBUNTU, 'agent-tool.py'), 'utf8');
-  expect(tool).toContain("'--property=MemoryHigh=' + str(high)");
-  expect(tool).toContain("'--property=CPUQuota=%d%%' % quota");
-});
+Then(
+  'the tool wrapper bounds each tool by memory.max and a CPU quota, with no memory.high',
+  () => {
+    const tool = readFileSync(join(UBUNTU, 'agent-tool.py'), 'utf8');
+    expect(tool).toContain("'--property=MemoryMax=' + str(budget)");
+    expect(tool).not.toContain("'--property=MemoryHigh=");
+    expect(tool).toContain("'--property=CPUQuota=%d%%' % quota");
+  }
+);
