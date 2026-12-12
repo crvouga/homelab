@@ -114,8 +114,33 @@
       failed_when: >-
         t3_github_probe.rc != 0 or 'homelab-github: active' not in t3_github_probe.stderr
       when: not ansible_check_mode
-    - name: Declare the T3 server as a lingering user service
+    - name: Check for an existing headless service drop-in directory
       tags: [github_guard]
+      ansible.builtin.stat:
+        path: '{{ development_home }}/.config/systemd/user/t3code-headless.service.d'
+      register: t3_dropin_directory
+    - name: Create the headless service drop-in directory
+      tags: [github_guard]
+      become: true
+      become_user: '{{ development_user }}'
+      ansible.builtin.file:
+        path: '{{ development_home }}/.config/systemd/user/t3code-headless.service.d'
+        state: directory
+        mode: '0700'
+      when: not t3_dropin_directory.stat.exists
+    - name: Keep the GitHub guard when a previous revision rewrites the base unit
+      tags: [github_guard]
+      become: true
+      become_user: '{{ development_user }}'
+      ansible.builtin.copy:
+        dest: '{{ development_home }}/.config/systemd/user/t3code-headless.service.d/60-homelab-github.conf'
+        owner: '{{ development_user }}'
+        mode: '0600'
+        content: |
+          [Service]
+          Environment="NODE_OPTIONS=--max-old-space-size={{ sizing.agentBuildMiB }} --require=%h/.t3/bin/t3-github.mjs"
+      register: t3_github_dropin
+    - name: Declare the T3 server as a lingering user service
       ansible.builtin.copy:
         dest: '{{ development_home }}/.config/systemd/user/t3code-headless.service'
         owner: '{{ development_user }}'
@@ -133,7 +158,7 @@
           # /tmp is RAM with a per-user quota that agent and build caches
           # exhaust; agents use disk-backed /var/tmp (aged by tasks/resources.yml).
           Environment=TMPDIR=/var/tmp
-          Environment="NODE_OPTIONS=--max-old-space-size={{ sizing.agentBuildMiB }} --require=%h/.t3/bin/t3-github.mjs"
+          Environment=NODE_OPTIONS=--max-old-space-size={{ sizing.agentBuildMiB }}
           # Every noninteractive Bash an agent starts reads this hook first: it
           # gives the command a bounded tool scope and queues heavy builds
           # (tasks/resources.yml). Shells outside the agent slice run unchanged.
@@ -172,6 +197,29 @@
         name: t3code-headless.service
         daemon_reload: true
         enabled: true
+    - name: Verify the effective headless unit retains the guard and heap limit
+      tags: [github_guard]
+      become: true
+      become_user: '{{ development_user }}'
+      environment:
+        XDG_RUNTIME_DIR: '/run/user/{{ development_uid }}'
+      ansible.builtin.command:
+        argv:
+          [
+            systemctl,
+            --user,
+            show,
+            t3code-headless.service,
+            --property=Environment,
+            --value,
+          ]
+      register: t3_github_environment
+      no_log: true
+      changed_when: false
+      failed_when: >-
+        t3_github_environment.rc != 0 or
+        ('NODE_OPTIONS=--max-old-space-size=' ~ sizing.agentBuildMiB ~ ' --require=' ~ development_home ~ '/.t3/bin/t3-github.mjs') not in t3_github_environment.stdout
+      when: not ansible_check_mode
     - name: Start the T3 server without restarting a running one
       become: true
       become_user: '{{ development_user }}'
@@ -192,4 +240,4 @@
         t3_unit: t3code-headless.service
       when:
         - t3_headless_was_active.rc == 0
-        - t3_headless_unit is changed or t3_github_guard is changed
+        - (t3_headless_unit is defined and t3_headless_unit is changed) or t3_github_guard is changed or t3_github_dropin is changed

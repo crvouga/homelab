@@ -274,6 +274,10 @@
       ansible.builtin.file:
         path: '{{ development_home }}/.config/systemd/user/t3code-headless.service'
         state: absent
+    - name: Retire only the managed headless GitHub drop-in
+      ansible.builtin.file:
+        path: '{{ development_home }}/.config/systemd/user/t3code-headless.service.d/60-homelab-github.conf'
+        state: absent
     # Starting needs the auto-login graphical session, which a machine has only
     # after its first reboot; the running state is measured after this play.
     - name: Reconcile the desktop listener with the recovery timer

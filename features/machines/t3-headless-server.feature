@@ -142,13 +142,14 @@ Feature: A headless worker runs the pinned T3 server, with no display
         | OOMScoreAdjust=100                                            |
         | ManagedOOMPreference=avoid                                    |
         | Environment=TMPDIR=/var/tmp                                   |
+        | Environment=NODE_OPTIONS=--max-old-space-size={{ sizing.agentBuildMiB }} |
         | Environment=BASH_ENV=/usr/local/lib/personal-fleet-agent-tool/agent-tool.bash |
 
-    Scenario: The headless GitHub guard keeps the same build heap as the desktop
-      Then "ansible/ubuntu/t3-headless.yml" declares the unit "t3code-headless.service" with these lines:
+    Scenario: Replacing the base service leaves its GitHub guard and build heap in a drop-in
+      Then "ansible/ubuntu/t3-headless.yml" declares the unit "t3code-headless.service.d/60-homelab-github.conf" with these lines:
+        | [Service] |
         | Environment="NODE_OPTIONS=--max-old-space-size={{ sizing.agentBuildMiB }} --require=%h/.t3/bin/t3-github.mjs" |
-      And "ansible/ubuntu/t3-desktop.yml" declares the unit "t3code-desktop.service" with these lines:
-        | Environment=NODE_OPTIONS=--max-old-space-size={{ sizing.agentBuildMiB }} |
+      And "ansible/ubuntu/t3-headless.yml" declares the unit "t3code-headless.service" with no line containing "--require="
 
     Scenario: The server's unit delegates nothing, because it has no renderers to bound
       The desktop app's unit delegates the memory controller and keeps its own
