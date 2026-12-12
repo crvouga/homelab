@@ -189,10 +189,13 @@
       # OOMPolicy=continue permits surviving processes to continue; it cannot protect the provider itself.
       # IOAccounting=yes: the pressure guard needs each agent's io.stat to tell a writer from a reader it blocks.
       # MemoryHigh sits below MemoryMax: a heavy build is slowed by reclaim
-      # before the kernel kills one of its processes. CPUQuota keeps one
+      # before the kernel kills one of its processes. It is a share of this
+      # worker's memory that grows with its size (agentMemoryHighTiers): a
+      # full development stack in one scope reclaims constantly under a share
+      # that suits a small worker. The hard cap is the same on every worker. CPUQuota keeps one
       # session from taking every core (agentCpu, sized from the core count).
       [Scope]
-      MemoryHigh={{ resourceSafety.agentMemoryHigh }}
+      MemoryHigh={{ worker_agent_memory_high }}
       MemoryMax={{ resourceSafety.agentMemoryMax }}
       MemorySwapMax={{ resourceSafety.agentSwapMax }}
       CPUQuota={{ [worker_size.cpus | int * resourceSafety.agentCpu.scopePercentOfCores, resourceSafety.agentCpu.minScopeCpus * 100] | max }}%
@@ -262,7 +265,7 @@
       # Managed by personal converge. Detached builds share the agent budget.
       [{{ item }}]
       Slice=app-t3code-agents.slice
-      MemoryHigh={{ resourceSafety.agentMemoryHigh }}
+      MemoryHigh={{ worker_agent_memory_high }}
       MemoryMax={{ resourceSafety.agentMemoryMax }}
       MemorySwapMax={{ resourceSafety.agentSwapMax }}
       CPUQuota={{ [worker_size.cpus | int * resourceSafety.agentCpu.scopePercentOfCores, resourceSafety.agentCpu.minScopeCpus * 100] | max }}%
@@ -355,7 +358,7 @@
     path: '{{ item.path }}'
     state: absent
   loop: '{{ agent_override_files.files }}'
-  when: item.path is match('^.*/(?:app-t3code-agents(?:-[^/]*)?\\.slice|t3code-codex-[^/]+\\.scope)\\.d/50-[^/]+\\.conf$') or item.path is match('^.*/app-t3code\\.slice\\.d/50-TasksMax(?:Scale)?\\.conf$') or item.path is match('^.*/app\\.slice\\.d/50-MemorySwapMax\\.conf$')
+  when: item.path is match('^.*/(?:app-t3code-agents(?:-[^/]*)?\\.slice|t3code-[^/]*\\.scope)\\.d/50-[^/]+\\.conf$') or item.path is match('^.*/app-t3code\\.slice\\.d/50-TasksMax(?:Scale)?\\.conf$') or item.path is match('^.*/app\\.slice\\.d/50-MemorySwapMax\\.conf$')
   register: agent_overrides
 # These files outrank user-.slice.d. Putting TasksMax back into one of
 # them would hide the drop-in again, so this task only removes them.

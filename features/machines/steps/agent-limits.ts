@@ -40,15 +40,46 @@ Then(
   'an agent scope is slowed at memory.high below the memory.max where the kernel kills it',
   () => {
     const lines = written('t3code-.scope.d/60-personal-fleet.conf').split('\n');
-    const high = lines.indexOf(
-      'MemoryHigh={{ resourceSafety.agentMemoryHigh }}'
-    );
+    const high = lines.indexOf('MemoryHigh={{ worker_agent_memory_high }}');
     const max = lines.indexOf('MemoryMax={{ resourceSafety.agentMemoryMax }}');
     expect(high).toBeGreaterThanOrEqual(0);
     expect(max).toBeGreaterThan(high);
-    expect(percent(policy()['agentMemoryHigh'])).toBeLessThan(
-      percent(policy()['agentMemoryMax'])
-    );
+    for (const tier of tiers())
+      expect(tier.percent).toBeLessThan(percent(policy()['agentMemoryMax']));
+  }
+);
+
+interface Tier {
+  fromMemoryMiB: number;
+  percent: number;
+}
+
+const tiers = (): Tier[] => policy()['agentMemoryHighTiers'] as Tier[];
+
+Then(
+  'an agent scope on a larger worker begins reclaim at a higher share of memory',
+  () => {
+    const declared = tiers();
+    expect(declared[0]?.fromMemoryMiB).toBe(0);
+    for (const [i, tier] of declared.entries()) {
+      const before = declared[i - 1];
+      if (!before) continue;
+      expect(tier.fromMemoryMiB).toBeGreaterThan(before.fromMemoryMiB);
+      expect(tier.percent).toBeGreaterThan(before.percent);
+    }
+    const sizing = readFileSync(join(UBUNTU, 'tasks/sizing.yml'), 'utf8');
+    expect(sizing).toContain('resourceSafety.agentMemoryHighTiers');
+    expect(sizing).toContain('worker_agent_memory_high:');
+  }
+);
+
+Then(
+  'the hard memory cap of an agent scope is the same share on every worker',
+  () => {
+    const max = written('t3code-.scope.d/60-personal-fleet.conf');
+    expect(max).toContain('MemoryMax={{ resourceSafety.agentMemoryMax }}');
+    expect(max).toContain('MemorySwapMax={{ resourceSafety.agentSwapMax }}');
+    expect(percent(policy()['agentMemoryMax'])).toBe(30);
   }
 );
 
@@ -101,7 +132,7 @@ Then(
     const lines = written(
       'run-.{{ item | lower }}.d/60-personal-fleet.conf'
     ).split('\n');
-    expect(lines).toContain('MemoryHigh={{ resourceSafety.agentMemoryHigh }}');
+    expect(lines).toContain('MemoryHigh={{ worker_agent_memory_high }}');
     expect(lines.some((line) => line.startsWith('CPUQuota='))).toBe(true);
   }
 );

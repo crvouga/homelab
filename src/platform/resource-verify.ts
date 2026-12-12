@@ -1,6 +1,6 @@
 import policy from '../../ansible/ubuntu/policy.json';
 import { userInfo } from 'node:os';
-import { threshold } from '../worker-sizing';
+import { agentMemoryHighPercent, threshold } from '../worker-sizing';
 import { diskGcReportCheck, readDiskGcReport } from '../disk-gc-report';
 import type { Check, Runner } from '../types';
 
@@ -332,8 +332,92 @@ const agentsBounded: Probe = async (run) => {
         `Shared provider scope MemoryMin expected at least ${reserve}, observed ${value}`
       );
   }
-  return undefined;
+  return agentScopesBounded(run);
 };
+
+const SIZE_UNITS: Record<string, number> = { K: 1024, M: MIB, G: 1024 * MIB };
+
+/** Bytes of a systemd size such as `2G`, or of a percentage of `mib`. */
+function declaredBytes(declared: string, mib: number): number {
+  const share = /^(\d+)%$/.exec(declared);
+  if (share) return Math.floor((mib * MIB * Number(share[1])) / 100);
+  const size = /^(\d+)([KMG])$/.exec(declared);
+  return Number(size![1]) * SIZE_UNITS[size![2]!]!;
+}
+
+/** systemd scales a percentage from the page-aligned memory it measures, so a
+ * limit may differ from MemTotal's share by a page or two. */
+const SCALING_TOLERANCE = MIB;
+
+/** Running agent scopes (`t3code-*.scope`) must carry the limits the drop-in
+ * declares, as the user manager reports them: the reclaim line for the
+ * worker's size (a Claude scope running a full development stack reclaims
+ * constantly under a share that suits a small worker), the hard cap and the
+ * swap cap. A scope created after the drop-in changed, or one a local
+ * drop-in or `systemctl set-property` still overrides, shows here. The shared
+ * provider scope's own cap is checked by its probe. None running passes. */
+async function agentScopesBounded(
+  run: Runner
+): Promise<[string, string] | undefined> {
+  const [scopes, memory] = await Promise.all([
+    run([
+      'systemctl',
+      '--user',
+      'show',
+      't3code-*.scope',
+      '--property=Id,MemoryHigh,MemoryMax,MemorySwapMax',
+    ]),
+    run(['cat', '/proc/meminfo']),
+  ]);
+  if (!scopes.ok)
+    return limitFailure(
+      'Agent scope limits could not be read from the user manager'
+    );
+  const mib = memTotalMiB(memory.stdout);
+  if (!memory.ok || !Number.isFinite(mib))
+    return limitFailure('Worker memory size could not be measured');
+  const risk = policy.resourceSafety;
+  const high = agentMemoryHighPercent(mib);
+  for (const block of scopes.stdout.trim().split(/\n\s*\n/)) {
+    if (!block.trim()) continue;
+    const fields: Record<string, string> = Object.fromEntries(
+      block.split('\n').map((line) => {
+        const at = line.indexOf('=');
+        return [line.slice(0, at), line.slice(at + 1).trim()];
+      })
+    );
+    const id = fields['Id'] ?? 'an agent scope';
+    const shared = /^t3code-codex-/.test(id);
+    const expected: [string, string, number][] = [
+      ['MemoryHigh', `${high}%`, declaredBytes(`${high}%`, mib)],
+      ...(shared
+        ? []
+        : ([
+            [
+              'MemoryMax',
+              risk.agentMemoryMax,
+              declaredBytes(risk.agentMemoryMax, mib),
+            ],
+            [
+              'MemorySwapMax',
+              risk.agentSwapMax,
+              declaredBytes(risk.agentSwapMax, mib),
+            ],
+          ] as [string, string, number][])),
+    ];
+    for (const [property, declared, bytes] of expected) {
+      const value = measuredLimit(fields[property]);
+      if (
+        !/^\d+$/.test(value) ||
+        Math.abs(Number(value) - bytes) > SCALING_TOLERANCE
+      )
+        return limitFailure(
+          `Agent scope ${id.replace(/[^\w.@:-]/g, '')} ${property} expected ${declared} (${bytes}), observed ${value}`
+        );
+    }
+  }
+  return undefined;
+}
 
 const agentSliceBounded: Probe = async (run) => {
   const [slice, memory] = await Promise.all([

@@ -646,10 +646,35 @@ Each tool scope is also slowed before it is killed and bounded in CPU:
 `MemoryHigh` is `agentTool.highPercent` of its cap, and `CPUQuota` is
 `agentCpu.toolPercentOfCores` of the worker's cores (never under one CPU). Each
 agent scope (`t3code-*.scope`) has the same `MemoryHigh` below its
-`MemoryMax` (`agentMemoryHigh`, `agentMemoryMax`) and a `CPUQuota` of
+`MemoryMax` (`agentMemoryHighTiers`, `agentMemoryMax`) and a `CPUQuota` of
 `agentCpu.scopePercentOfCores` of the cores, and all agents together leave
 `agentCpu.reservedCpus` cores to T3 and the system (the quota of
-`app-t3code-agents.slice`). A tool that is killed for memory is reported to the
+`app-t3code-agents.slice`). The reclaim line of an agent scope follows the size of the worker: the last
+tier of `agentMemoryHighTiers` the worker's memory reaches (22% below 24 GiB,
+25% from 24 GiB, 28% from 48 GiB). A full development stack and a mobile
+bundler in one Claude scope next to shared Codex jobs reclaimed constantly
+under 22% of a 64 GB worker, with memory available and nothing killed. The
+hard cap (30%) and the swap cap (2 GiB) are the same on every worker, so a
+larger line only shortens the stretch where reclaim throttles a scope. The
+drop-in, the sized line and the scopes the user manager is running are
+checked by `homelab check --workers` (`AGENT_LIMIT_OVERRIDDEN` names the scope,
+the property and the measured value), so a scope created before a converge
+or still under a local override shows until it is replaced.
+
+**Local overrides of agent scope limits.** A drop-in a person put under
+`~/.config/systemd/user/t3code-.scope.d/` or
+`/etc/systemd/user/t3code-.scope.d/` (a `MemoryHigh=` trial, say) outranks the
+managed `60-personal-fleet.conf` when it sorts later and keeps the old line
+after converge. To move to the declared line, delete the drop-in and run
+`systemctl --user daemon-reload`, then `homelab converge`; a scope that is
+already running takes the new line at the reload. `converge` itself removes
+the runtime `set-property` overrides (`50-MemoryHigh.conf`,
+`50-MemoryMax.conf`, `50-MemorySwapMax.conf` under `user.control`) of agent
+scopes, slices and the shared provider scope. To change the line for every
+worker of a size, change `agentMemoryHighTiers` in
+`ansible/ubuntu/policy.json` and keep each percentage below `agentMemoryMax`.
+
+A tool that is killed for memory is reported to the
 agent, which reads one of these lines on its stderr, and the kill is recorded in
 `~/.local/state/personal/agent-oom.ndjson` (time, program name and cap, never the
 arguments):
