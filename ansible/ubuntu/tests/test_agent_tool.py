@@ -121,6 +121,53 @@ print(json.dumps(dict(shell_exit=first.returncode, runaway_exit=hog.returncode, 
             self.assertTrue(json.loads(result.stdout)['provider_survived'])
 
 
+@unittest.skipUnless(__import__('os').environ.get('HOMELAB_TEST_SYSTEMD') == '1', 'disposable systemd scopes only when opted in')
+class HookReach(unittest.TestCase):
+    """The T3 units set the hook for every shell under them: only an agent's
+    command is isolated, and a worker that cannot admit runs it instead of
+    refusing every command."""
+
+    def fixture(self, directory, policy):
+        import json
+        root = Path(directory)
+        source = Path(__file__).parents[1]
+        (root / 'agent-tool.py').write_text((source / 'agent-tool.py').read_text())
+        (root / 'agent-tool-policy.json').write_text(policy if isinstance(policy, str) else json.dumps(policy))
+        hook = root / 'agent-tool.bash'
+        hook.write_text((source / 'agent-tool.bash').read_text().replace('/usr/local/lib/personal-fleet-agent-tool/agent-tool.py', str(root / 'agent-tool.py')))
+        return hook
+
+    def run_in(self, unit, slice_, hook, command='cat /proc/self/cgroup; printf ran'):
+        import os
+        import subprocess
+        env = dict(os.environ, BASH_ENV=str(hook))
+        return subprocess.run(['/usr/bin/systemd-run', '--user', '--scope', '--quiet', '--collect', '--unit=' + unit,
+                               '--slice=' + slice_, '--', '/bin/bash', '-c', command],
+                              env=env, text=True, capture_output=True, timeout=60)
+
+    def test_terminals_and_shells_outside_the_agent_slice_run_unchanged(self):
+        import uuid
+        with tempfile.TemporaryDirectory() as directory:
+            hook = self.fixture(directory, dict(memoryMiB=64, reserveMiB=64, swapMiB=0))
+            for unit, slice_ in (('t3code-terminal-homelab-fixture-%s.scope', 'app-t3code-agents.slice'),
+                                 ('homelab-fixture-%s.scope', 'app-homelab-fixture.slice')):
+                result = self.run_in(unit % uuid.uuid4().hex, slice_, hook)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertTrue(result.stdout.endswith('ran'), result.stdout)
+                self.assertNotIn('/homelab-tool-', result.stdout)
+                self.assertEqual(result.stderr, '')
+
+    def test_an_agent_command_runs_when_admission_cannot_be_measured(self):
+        import uuid
+        with tempfile.TemporaryDirectory() as directory:
+            hook = self.fixture(directory, '{not json')
+            result = self.run_in('t3code-claude-homelab-fixture-%s.scope' % uuid.uuid4().hex,
+                                 'app-t3code-agents.slice', hook, 'printf "%s" "$0"; exit 7')
+            self.assertEqual(result.returncode, 7, result.stderr)
+            self.assertTrue(result.stdout.endswith('bash'), result.stdout)
+            self.assertIn('AGENT_TOOL_UNISOLATED', result.stderr)
+
+
 class Limits(unittest.TestCase):
     """CPU and tool defaults scale with the worker; nothing else is assumed."""
 
@@ -149,7 +196,25 @@ class Limits(unittest.TestCase):
     def test_heavy_tools_are_queued_through_exported_functions(self):
         functions = TOOL.heavy_functions(['gradle', 'bun test'])
         self.assertIn('homelab-heavy gradle "$@"', functions['BASH_FUNC_gradle%%'])
-        self.assertIn('if [ "$1" = test ]; then homelab-heavy bun "$@"; else command bun "$@"; fi', functions['BASH_FUNC_bun%%'])
+        self.assertIn('case "$1" in test) homelab-heavy bun "$@";; *) command bun "$@";; esac', functions['BASH_FUNC_bun%%'])
+
+    def test_several_subcommands_of_one_tool_are_each_queued(self):
+        functions = TOOL.heavy_functions(['cargo build', 'cargo test'])
+        self.assertIn('case "$1" in build|test) homelab-heavy cargo "$@";; *) command cargo "$@";; esac', functions['BASH_FUNC_cargo%%'])
+
+    def test_the_tool_alone_queues_all_of_it_whatever_the_order(self):
+        for names in (['go test', 'go'], ['go', 'go test']):
+            self.assertEqual(TOOL.heavy_functions(names)['BASH_FUNC_go%%'], '() {  homelab-heavy go "$@"\n}')
+
+    def test_the_functions_queue_only_the_chosen_subcommands_in_bash(self):
+        import os
+        import subprocess
+        env = {key: value for key, value in os.environ.items() if not key.startswith('BASH_FUNC_')}
+        env.pop('BASH_ENV', None)
+        env.update(TOOL.heavy_functions(['cargo build', 'cargo test']))
+        result = subprocess.run(['/bin/bash', '-c', 'homelab-heavy() { echo "queued $*"; }; command() { echo "direct $*"; }; cargo test -q; cargo fmt'],
+                                env=env, text=True, capture_output=True)
+        self.assertEqual(result.stdout, 'queued cargo test -q\ndirect cargo fmt\n', result.stderr)
 
     def test_the_tool_is_named_without_its_arguments(self):
         self.assertEqual(TOOL.tool_name(['-lc', '/usr/bin/tsc --noEmit -p secret-project']), 'tsc')

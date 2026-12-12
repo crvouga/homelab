@@ -355,11 +355,19 @@
         "tsc",
         "biome",
         "bun test",
-        "ansible-playbook"
+        "ansible-playbook",
+        "cargo build",
+        "cargo test",
+        "cargo check",
+        "cargo clippy",
+        "go build",
+        "go test",
+        "vitest",
+        "jest",
+        "docker build"
       ]
     },
     "agentTool": {
-      "highPercent": 80,
       "memoryMiB": 4096,
       "minimumMemoryMiB": 256,
       "reserveMiB": 2048,
